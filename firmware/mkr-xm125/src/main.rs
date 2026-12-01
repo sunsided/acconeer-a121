@@ -24,7 +24,7 @@ use embedded_hal::digital::{InputPin, OutputPin};
 use hal::clock::GenericClockController;
 use hal::delay::Delay;
 use hal::fugit::RateExtU32;
-use hal::gpio::{AlternateD, PA08, PA09, Pin, Pins};
+use hal::gpio::{AlternateD, PA08, PA09, Pin, Pins, Reset};
 use hal::pac::{CorePeripherals, Peripherals};
 use hal::sercom::i2c;
 use xm125::{DistanceConfig, Xm125};
@@ -34,6 +34,12 @@ const READY_TIMEOUT_MS: u32 = 2_000;
 
 /// Time the module needs to restart after `RESET_MODULE`, in milliseconds.
 const RESET_SETTLE_MS: u32 = 200;
+
+/// Duration of the WAKE_UP low phase before waking the module, in milliseconds.
+const WAKE_LOW_MS: u32 = 20;
+
+/// Half period of the manual SCL clock during bus recovery, in microseconds (about 100 kHz).
+const RECOVERY_HALF_PERIOD_US: u32 = 5;
 
 /// Pause between two measurements, in milliseconds.
 const MEASURE_INTERVAL_MS: u32 = 500;
@@ -54,8 +60,7 @@ fn main() -> ! {
     let mut wake_up = pins.pa10.into_push_pull_output();
     let mut mcu_int = pins.pa11.into_pull_down_input();
 
-    let sda: Pin<PA08, AlternateD> = pins.pa08.into_alternate();
-    let scl: Pin<PA09, AlternateD> = pins.pa09.into_alternate();
+    let (sda, scl) = recover_bus(pins.pa08, pins.pa09, &mut delay);
     let gclk0 = clocks.gclk0();
     let sercom2_clock = clocks
         .sercom2_core(&gclk0)
@@ -70,7 +75,11 @@ fn main() -> ! {
     .baud(100.kHz())
     .enable();
 
+    // A low phase on WAKE_UP puts the module into low power, so it restarts its interface
+    // when it wakes again; this clears a state left by an interrupted earlier session.
     defmt::info!("waking the XM125");
+    wake_up.set_low().ok();
+    delay.delay_ms(WAKE_LOW_MS);
     wake_up.set_high().ok();
     wait_ready(&mut mcu_int, &mut delay);
 
@@ -83,6 +92,10 @@ fn main() -> ! {
     let config = DistanceConfig {
         start_mm: 200,
         end_mm: 2000,
+        // More sensitive than the defaults (500, 20800): a hand is a weak reflector and
+        // drops below the CFAR threshold beyond about 45 cm with the defaults.
+        threshold_sensitivity: 800,
+        signal_quality_mdb: 30_000,
         ..DistanceConfig::default()
     };
     let mut detector = configure_fresh(device, &config, &mut mcu_int, &mut delay);
@@ -135,6 +148,49 @@ fn configure_fresh<I: embedded_hal::i2c::I2c, D: DelayNs>(
     }
 
     detector
+}
+
+/// Frees an I²C bus that a slave holds low after an interrupted transfer, then hands the
+/// pins to SERCOM2.
+///
+/// Clocks SCL by hand (open drain: drive low, or release to the pull-up) up to nine times
+/// until SDA is released, then sends a STOP condition. This is the recovery of the I²C
+/// specification (UM10204, section 3.1.16).
+fn recover_bus(
+    sda: Pin<PA08, Reset>,
+    scl: Pin<PA09, Reset>,
+    delay: &mut impl DelayNs,
+) -> (Pin<PA08, AlternateD>, Pin<PA09, AlternateD>) {
+    let mut sda = sda.into_pull_up_input();
+    let mut scl = scl.into_pull_up_input();
+    delay.delay_us(RECOVERY_HALF_PERIOD_US);
+
+    let mut clocks = 0;
+    while clocks < 9 && sda.is_low().unwrap_or(false) {
+        let mut low = scl.into_push_pull_output();
+        low.set_low().ok();
+        delay.delay_us(RECOVERY_HALF_PERIOD_US);
+        scl = low.into_pull_up_input();
+        delay.delay_us(RECOVERY_HALF_PERIOD_US);
+        clocks += 1;
+    }
+
+    if clocks > 0 {
+        defmt::warn!("I²C bus was held low; released after {} clocks", clocks);
+    }
+
+    // STOP: SDA rises while SCL is high.
+    let mut scl_low = scl.into_push_pull_output();
+    scl_low.set_low().ok();
+    let mut sda_low = sda.into_push_pull_output();
+    sda_low.set_low().ok();
+    delay.delay_us(RECOVERY_HALF_PERIOD_US);
+    let scl = scl_low.into_pull_up_input();
+    delay.delay_us(RECOVERY_HALF_PERIOD_US);
+    let sda = sda_low.into_pull_up_input();
+    delay.delay_us(RECOVERY_HALF_PERIOD_US);
+
+    (sda.into_alternate(), scl.into_alternate())
 }
 
 /// Waits until `MCU_INT` is high, or warns after [`READY_TIMEOUT_MS`] and continues.
