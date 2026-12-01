@@ -212,6 +212,8 @@ tasks:
     env:
       ACCONEER_SDK_DIR: '{{.ACCONEER_SDK_DIR | default (joinPath .ROOT_DIR "vendor/acconeer-sdk/xm125")}}'
     preconditions:
+      - sh: test -f "$ACCONEER_SDK_DIR/lib/libacconeer_a121.a"
+        msg: "Acconeer SDK not found — unzip it into vendor/acconeer-sdk/ or set ACCONEER_SDK_DIR"
       - sh: command -v probe-rs
         msg: "probe-rs not found — cargo install probe-rs-tools"
       - sh: probe-rs list 2>/dev/null | grep -q '\['
