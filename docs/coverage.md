@@ -4,7 +4,8 @@ This matrix tracks how much of the Acconeer A121 ecosystem the workspace covers.
 backlog for the roadmap: every row names a capability, the layers that should provide it and
 how far each layer is.
 
-Baseline: Acconeer A121 SDK **1.14.0** (XM125 package) and acconeer-python-exploration.
+Baseline: Acconeer A121 SDK **1.14.0** (XM125 package) and acconeer-exptool (the Python
+Exploration Tool) **7.18.2**.
 Capabilities are described in our own words. The SDK headers are licensed and are not
 reproduced here; SDK symbols are only named so a row can be traced back.
 
@@ -57,9 +58,9 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 
 | Capability | SDK / server | model | expl | rss | Notes |
 |---|---|---|---|---|---|
-| Several sensors measuring at once | session groups | ❌ | 🟡 | ❌ | decoder parses nested groups; `setup` and results accept one sensor only (M1) |
-| Several groups run in sequence | session groups | ❌ | 🟡 | ❌ | M1 |
-| Session update rate | server setup | ❌ | ✅ | — | M1: move into `SessionConfig` |
+| Several sensors measuring at once | session groups | ❌ | ❌ | ❌ | the decoder parses nested groups, but `setup` and results accept one sensor only (M1) |
+| Several groups run in sequence | session groups | ❌ | ❌ | ❌ | M1 |
+| Session update rate | server setup | ❌ | 🟡 | — | per-call `setup` argument, no caller sets it; M1 moves it into `SessionConfig` |
 
 ## 3. Sensor lifecycle and RSS core
 
@@ -97,9 +98,9 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 | IQ amplitude, phase, coherent / non-coherent mean | `acc_vector_iq_*` | — | ✅ | `sparse_iq.rs` |
 | Time constant → smoothing factor, dynamic factor | `acc_processing_helper_tc_to_sf` etc. | — | 🟡 | private in `presence.rs`; expose when a second user appears |
 | Exponential averages (float, IQ) | `acc_vector_*_update_exponential_average` | — | 🟡 | private in `presence.rs` |
-| Argmax, with edge skip | `acc_vector_float_argmax*` | — | 🟡 | no edge skip |
+| Argmax, with edge skip | `acc_vector_float_argmax*` | — | 🟡 | private in `presence.rs`, no edge skip |
 | Peak position interpolation | `acc_processing_helper_interpolate_peak_position` | — | ❌ | needed by the distance detector (M6) |
-| Depth filter | `acc_vector_float_create_depth_filter_vector` etc. | — | ❌ | needed by presence/distance (M6) |
+| Depth filter (FIR along the distance axis) | `acc_vector_float_create_depth_filter_vector` etc. | — | ❌ | needed by the distance detector and obstacle detection (M6/M7); the presence path does not use it |
 | IQ vector arithmetic | `acc_vector_iq_*` | — | — | `num-complex` covers it |
 
 ## 5. Distance detector
