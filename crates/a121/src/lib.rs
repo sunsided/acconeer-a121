@@ -29,6 +29,7 @@ pub mod exploration;
 pub mod iq;
 pub mod metadata;
 pub mod result;
+pub mod tick;
 
 pub use config::{
     ConfigError, IdleState, MAX_GROUPS, MAX_SENSORS_PER_GROUP, MAX_SUBSWEEPS, Prf, Profile,
@@ -37,6 +38,7 @@ pub use config::{
 pub use iq::Iq;
 pub use metadata::Metadata;
 pub use result::{Frame, ResultInfo};
+pub use tick::TickUnwrapper;
 
 /// Approximate distance between two adjacent base points, in meters.
 ///
