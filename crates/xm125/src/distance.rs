@@ -3,17 +3,19 @@
 use embedded_hal::delay::DelayNs;
 use embedded_hal::i2c::I2c;
 use heapless::Vec;
-use xm125_registers::common::MeasureCounter;
+use xm125_registers::common::{ApplicationId, MeasureCounter};
 use xm125_registers::distance::{
     CloseRangeLeakageCancellation, Command, CommandRegister, DetectorStatus, DistanceResult, End,
     FixedAmplitudeThresholdValue, FixedStrengthThresholdValue, MAX_PEAKS, MaxProfile,
     MaxProfileRegister, MaxStepLength, NumFramesRecordedThreshold, PeakSorting,
-    PeakSortingRegister, ReflectorShape, ReflectorShapeRegister, SignalQuality, Start,
-    ThresholdMethod, ThresholdMethodRegister, ThresholdSensitivity,
+    PeakSortingRegister, ReflectorShape, ReflectorShapeRegister,
+    SignalQuality as SignalQualityRegister, Start, ThresholdMethod, ThresholdMethodRegister,
+    ThresholdSensitivity as ThresholdSensitivityRegister,
 };
 use xm125_registers::prelude::*;
 
-use crate::{Error, PollLimits, Xm125};
+use crate::units::milli_signed;
+use crate::{Error, PollLimits, Sensitivity, SignalQuality, Xm125};
 
 /// Configuration of the distance detector. The defaults are the module's power-up values.
 ///
@@ -29,8 +31,8 @@ pub struct DistanceConfig {
     pub max_step_length: u32,
     /// Enables the close range leakage cancellation.
     pub close_range_leakage_cancellation: bool,
-    /// Signal quality in milli-dB. Higher is better SNR and more power.
-    pub signal_quality_mdb: i32,
+    /// Signal quality. Higher is better SNR and more power.
+    pub signal_quality: SignalQuality,
     /// Longest pulse profile the detector may use.
     pub max_profile: MaxProfile,
     /// How peaks are separated from noise.
@@ -41,8 +43,8 @@ pub struct DistanceConfig {
     pub num_frames_recorded_threshold: u32,
     /// Threshold for [`ThresholdMethod::FixedAmplitude`], in milli-units.
     pub fixed_amplitude_threshold: u32,
-    /// Threshold sensitivity, 0 to 1000.
-    pub threshold_sensitivity: u32,
+    /// Threshold sensitivity, from fewest (0.0) to most (1.0) detections.
+    pub threshold_sensitivity: Sensitivity,
     /// Expected reflector shape.
     pub reflector_shape: ReflectorShape,
     /// Threshold for [`ThresholdMethod::FixedStrength`], in milli-dB.
@@ -56,17 +58,147 @@ impl Default for DistanceConfig {
             end_mm: 3000,
             max_step_length: 0,
             close_range_leakage_cancellation: true,
-            signal_quality_mdb: 20_800,
+            signal_quality: SignalQuality::DEFAULT,
             max_profile: MaxProfile::Profile5,
             threshold_method: ThresholdMethod::Cfar,
             peak_sorting: PeakSorting::Strongest,
             num_frames_recorded_threshold: 100,
             fixed_amplitude_threshold: 100_000,
-            threshold_sensitivity: 500,
+            threshold_sensitivity: Sensitivity::DEFAULT,
             reflector_shape: ReflectorShape::Generic,
             fixed_strength_threshold_mdb: 0,
         }
     }
+}
+
+impl DistanceConfig {
+    /// Creates the power-up configuration with another measured interval, in millimeters.
+    ///
+    /// ```
+    /// use xm125::DistanceConfig;
+    ///
+    /// let config = DistanceConfig::new(200, 2000)
+    ///     .with_threshold_sensitivity(0.8)
+    ///     .with_signal_quality(30.0);
+    /// assert_eq!(config.threshold_sensitivity.permille(), 800);
+    /// assert_eq!(config.signal_quality.millidb(), 30_000);
+    /// ```
+    #[must_use]
+    pub fn new(start_mm: u32, end_mm: u32) -> Self {
+        Self::default().with_range_mm(start_mm, end_mm)
+    }
+
+    /// Sets the measured interval, in millimeters. The start must be less than the end.
+    #[must_use]
+    pub const fn with_range_mm(mut self, start_mm: u32, end_mm: u32) -> Self {
+        self.start_mm = start_mm;
+        self.end_mm = end_mm;
+        self
+    }
+
+    /// Sets the threshold sensitivity. A plain `f32` is a fraction from 0.0 (fewest
+    /// detections) to 1.0 (most detections), clamped; see [`Sensitivity`]. Default 0.5.
+    ///
+    /// Raise it for weak reflectors such as a hand beyond half a meter; lower it if peaks
+    /// appear without a target.
+    #[must_use]
+    pub fn with_threshold_sensitivity(mut self, sensitivity: impl Into<Sensitivity>) -> Self {
+        self.threshold_sensitivity = sensitivity.into();
+        self
+    }
+
+    /// Sets the signal quality. A plain `f32` is in dB; see [`SignalQuality`]. Higher values
+    /// average more samples per point (more HWAAS): better SNR, longer measurements, more
+    /// power. Default 20.8 dB.
+    #[must_use]
+    pub fn with_signal_quality(mut self, quality: impl Into<SignalQuality>) -> Self {
+        self.signal_quality = quality.into();
+        self
+    }
+
+    /// Sets the longest pulse profile the detector may use. Longer profiles reach farther
+    /// and resolve worse. Default [`MaxProfile::Profile5`].
+    #[must_use]
+    pub const fn with_max_profile(mut self, profile: MaxProfile) -> Self {
+        self.max_profile = profile;
+        self
+    }
+
+    /// Sets the order of the reported peaks. Default [`PeakSorting::Strongest`].
+    #[must_use]
+    pub const fn with_peak_sorting(mut self, sorting: PeakSorting) -> Self {
+        self.peak_sorting = sorting;
+        self
+    }
+
+    /// Sets the expected reflector shape. Default [`ReflectorShape::Generic`].
+    #[must_use]
+    pub const fn with_reflector_shape(mut self, shape: ReflectorShape) -> Self {
+        self.reflector_shape = shape;
+        self
+    }
+
+    /// Enables or disables the close range leakage cancellation. Default enabled.
+    #[must_use]
+    pub const fn with_close_range_leakage_cancellation(mut self, enabled: bool) -> Self {
+        self.close_range_leakage_cancellation = enabled;
+        self
+    }
+
+    /// Uses a constant false alarm rate threshold (the default method).
+    #[must_use]
+    pub const fn with_cfar_threshold(mut self) -> Self {
+        self.threshold_method = ThresholdMethod::Cfar;
+        self
+    }
+
+    /// Uses a threshold recorded over `frames` frames without targets in the interval.
+    #[must_use]
+    pub const fn with_recorded_threshold(mut self, frames: u32) -> Self {
+        self.threshold_method = ThresholdMethod::Recorded;
+        self.num_frames_recorded_threshold = frames;
+        self
+    }
+
+    /// Uses a fixed amplitude threshold, in RSS amplitude units.
+    #[must_use]
+    pub fn with_fixed_amplitude_threshold(mut self, amplitude: f32) -> Self {
+        self.threshold_method = ThresholdMethod::FixedAmplitude;
+        self.fixed_amplitude_threshold = milli_unsigned(amplitude);
+        self
+    }
+
+    /// Uses a fixed strength threshold, in dB.
+    #[must_use]
+    pub fn with_fixed_strength_threshold_db(mut self, strength_db: f32) -> Self {
+        self.threshold_method = ThresholdMethod::FixedStrength;
+        self.fixed_strength_threshold_mdb = milli_signed(strength_db);
+        self
+    }
+
+    /// Checks the values that the module would reject or misread.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidConfig`] if the start is not before the end.
+    pub fn validate<E>(&self) -> Result<(), Error<E>> {
+        if self.start_mm >= self.end_mm {
+            return Err(Error::InvalidConfig);
+        }
+
+        Ok(())
+    }
+}
+
+/// Converts a non-negative value to milli-units, rounded. Negative values and NaN become 0;
+/// values beyond the range saturate (float-to-integer `as` casts saturate).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the cast saturates by definition, which is the documented behavior"
+)]
+fn milli_unsigned(value: f32) -> u32 {
+    (value * 1000.0 + 0.5) as u32
 }
 
 /// One detected distance.
@@ -132,12 +264,13 @@ impl<I2C: I2c> DistanceDetector<I2C> {
 
     /// Writes the configuration, applies it and calibrates sensor and detector.
     ///
-    /// The configuration is locked afterwards; call [`DistanceDetector::reset_module`]
-    /// to change it.
+    /// The configuration is locked afterwards. To change it, or when the module may still
+    /// hold a configuration from an earlier run of the host, use
+    /// [`DistanceDetector::reconfigure`].
     ///
     /// # Errors
     ///
-    /// Returns [`Error::InvalidConfig`] if the start is not before the end,
+    /// Returns [`Error::InvalidConfig`] if [`DistanceConfig::validate`] fails,
     /// [`Error::AlreadyConfigured`] if a configuration was applied before,
     /// [`Error::Detector`] if setup or calibration fails, [`Error::Timeout`] and bus errors.
     pub fn configure<D: DelayNs>(
@@ -145,9 +278,7 @@ impl<I2C: I2c> DistanceDetector<I2C> {
         config: &DistanceConfig,
         delay: &mut D,
     ) -> Result<(), Error<I2C::Error>> {
-        if config.start_mm >= config.end_mm {
-            return Err(Error::InvalidConfig);
-        }
+        config.validate()?;
 
         let status = self.wait_not_busy(delay)?;
         if status.config_apply_ok() {
@@ -163,6 +294,32 @@ impl<I2C: I2c> DistanceDetector<I2C> {
         } else {
             Err(Error::Detector(status))
         }
+    }
+
+    /// Applies `config` whatever state the module is in.
+    ///
+    /// A reset of the host does not reset the module, so it can still hold a locked
+    /// configuration, a running command or an error from an earlier run. In these cases
+    /// this restarts the module, waits until it answers again, and then configures it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`DistanceDetector::configure`], [`Error::WrongApplication`]
+    /// if another application answers after the restart, and [`Error::Timeout`] if the
+    /// module does not answer within the [`PollLimits`].
+    pub fn reconfigure<D: DelayNs>(
+        &mut self,
+        config: &DistanceConfig,
+        delay: &mut D,
+    ) -> Result<(), Error<I2C::Error>> {
+        config.validate()?;
+
+        let status = self.status()?;
+        if status.config_apply_ok() || status.has_error() || status.busy() {
+            self.restart(delay)?;
+        }
+
+        self.configure(config, delay)
     }
 
     /// Measures the distance and reads all peaks in one burst.
@@ -229,6 +386,41 @@ impl<I2C: I2c> DistanceDetector<I2C> {
         Ok(self.device)
     }
 
+    /// Sends `RESET_MODULE` and polls until the restarted module answers with a fresh state.
+    ///
+    /// The module keeps answering as its old self for a moment after the command, so an
+    /// answer alone does not prove the restart. Every reason to restart (an applied
+    /// configuration, an error, a busy command) shows in the old status, so the restart is
+    /// done once the status has none of them.
+    fn restart<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<I2C::Error>> {
+        self.device
+            .write_register(CommandRegister(Command::ResetModule))?;
+
+        for _ in 0..self.limits.max_polls {
+            delay.delay_us(self.limits.interval_us);
+
+            // The module does not acknowledge while it restarts.
+            match self.restarted() {
+                Ok(true) => return Ok(()),
+                Ok(false) | Err(Error::I2c(_)) => {}
+                Err(e) => return Err(e),
+            }
+        }
+
+        Err(Error::Timeout)
+    }
+
+    /// Returns `true` if the module runs the distance detector with a fresh status.
+    fn restarted(&mut self) -> Result<bool, Error<I2C::Error>> {
+        match self.device.application_id()? {
+            ApplicationId::DistanceDetector => {}
+            other => return Err(Error::WrongApplication(other)),
+        }
+
+        let status = self.status()?;
+        Ok(!status.config_apply_ok() && !status.has_error() && !status.busy())
+    }
+
     /// Writes all configuration registers.
     fn write_config(&mut self, config: &DistanceConfig) -> Result<(), Error<I2C::Error>> {
         let device = &mut self.device;
@@ -238,7 +430,7 @@ impl<I2C: I2c> DistanceDetector<I2C> {
         device.write_register(CloseRangeLeakageCancellation(
             config.close_range_leakage_cancellation,
         ))?;
-        device.write_register(SignalQuality(config.signal_quality_mdb))?;
+        device.write_register(SignalQualityRegister(config.signal_quality.millidb()))?;
         device.write_register(MaxProfileRegister(config.max_profile))?;
         device.write_register(ThresholdMethodRegister(config.threshold_method))?;
         device.write_register(PeakSortingRegister(config.peak_sorting))?;
@@ -248,7 +440,9 @@ impl<I2C: I2c> DistanceDetector<I2C> {
         device.write_register(FixedAmplitudeThresholdValue(
             config.fixed_amplitude_threshold,
         ))?;
-        device.write_register(ThresholdSensitivity(config.threshold_sensitivity))?;
+        device.write_register(ThresholdSensitivityRegister(u32::from(
+            config.threshold_sensitivity.permille(),
+        )))?;
         device.write_register(ReflectorShapeRegister(config.reflector_shape))?;
         device.write_register(FixedStrengthThresholdValue(
             config.fixed_strength_threshold_mdb,

@@ -22,7 +22,7 @@
 //! use xm125::{DistanceConfig, Xm125};
 //!
 //! let mut detector = Xm125::new(i2c).into_distance_detector()?;
-//! let config = DistanceConfig { start_mm: 200, end_mm: 2000, ..DistanceConfig::default() };
+//! let config = DistanceConfig::new(200, 2000).with_threshold_sensitivity(0.8);
 //! detector.configure(&config, &mut delay)?;
 //!
 //! let measurement = detector.measure(&mut delay)?;
@@ -45,9 +45,11 @@
 
 mod distance;
 mod error;
+mod units;
 
 pub use distance::{DistanceConfig, DistanceDetector, Measurement, Peak};
 pub use error::Error;
+pub use units::{Sensitivity, SignalQuality};
 pub use xm125_registers as registers;
 pub use xm125_registers::{DEFAULT_DEVICE_ADDRESS, GND_DEVICE_ADDRESS, VIN_DEVICE_ADDRESS};
 
