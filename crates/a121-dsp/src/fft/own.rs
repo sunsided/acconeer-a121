@@ -162,7 +162,13 @@ struct Bluestein<T> {
 
 impl<T: Sample> Bluestein<T> {
     /// Plans an FFT of `len >= 2` points.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `len` exceeds `usize::MAX / 4`, where the inner length would overflow.
+    /// The plan needs far more memory than exists long before that.
     fn new(len: usize) -> Self {
+        assert!(len <= usize::MAX / 4, "FFT length too large");
         let inner = Radix2::new((2 * len - 1).next_power_of_two());
         let m = inner.len();
         let chirp = chirp(len);
