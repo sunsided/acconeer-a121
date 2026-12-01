@@ -168,23 +168,28 @@ fn draw_side(frame: &mut Frame, area: Rect, view: &View) {
     let [targets, presence] =
         Layout::vertical([Constraint::Fill(1), Constraint::Length(6)]).areas(area);
 
-    let rows = view.targets.iter().take(MAX_TABLE_TARGETS).map(|t| {
+    let confirmed: Vec<_> = view.tracks.iter().filter(|t| t.confirmed).collect();
+    let rows = confirmed.iter().take(MAX_TABLE_TARGETS).map(|t| {
         Row::new([
+            format!("#{}", t.id),
             format!("{:5.2} m", t.distance_m),
             format!("{:+5.2} m/s", t.velocity_mps),
-            format!("{:4.1} dB", t.snr_db),
         ])
     });
     let table = Table::new(
         rows,
         [
+            Constraint::Length(5),
             Constraint::Length(8),
             Constraint::Length(11),
-            Constraint::Length(8),
         ],
     )
-    .header(Row::new(["distance", "velocity", "SNR"]).add_modifier(Modifier::BOLD))
-    .block(Block::bordered().title(format!(" targets ({}) ", view.targets.len())));
+    .header(Row::new(["track", "distance", "velocity"]).add_modifier(Modifier::BOLD))
+    .block(Block::bordered().title(format!(
+        " tracks ({}) · CFAR targets {} ",
+        confirmed.len(),
+        view.targets.len()
+    )));
 
     frame.render_widget(table, targets);
     frame.render_widget(presence_panel(view), presence);

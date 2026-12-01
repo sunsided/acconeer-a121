@@ -11,6 +11,7 @@ use a121_dsp::integrate::NoncoherentIntegrator;
 use a121_dsp::presence::{Presence, PresenceConfig, PresenceResult};
 use a121_dsp::sparse_iq::{AmplitudeMethod, SparseIq};
 
+use crate::tracking::{Track, Tracker, TrackerConfig};
 use crate::{Error, Setup};
 
 /// Parameters of the [`Pipeline`].
@@ -29,6 +30,8 @@ pub struct PipelineConfig {
     pub waterfall_rows: usize,
     /// Presence detector parameters.
     pub presence: PresenceConfig,
+    /// Tracker parameters.
+    pub tracker: TrackerConfig,
 }
 
 impl Default for PipelineConfig {
@@ -40,6 +43,7 @@ impl Default for PipelineConfig {
             min_speed_mps: 0.05,
             waterfall_rows: 200,
             presence: PresenceConfig::default(),
+            tracker: TrackerConfig::default(),
         }
     }
 }
@@ -82,6 +86,8 @@ pub struct View {
     pub targets: Vec<Target>,
     /// Presence detector output. `None` without a configured frame rate.
     pub presence: Option<PresenceResult>,
+    /// Kalman-filtered target tracks, confirmed ones first.
+    pub tracks: Vec<Track>,
 }
 
 /// Turns frames into [`View`]s. Holds the filter state between frames.
@@ -108,6 +114,8 @@ pub struct Pipeline {
     frame_index: u64,
     /// Tick of the previous frame.
     previous_tick: Option<u32>,
+    /// Tracks the CFAR targets over frames.
+    tracker: Tracker,
     /// Ticks per second of the setup.
     ticks_per_second: u32,
     /// Smoothed frame rate.
@@ -139,6 +147,8 @@ impl Pipeline {
             .filter(|_| sweeps_per_frame > 3)
             .and_then(|rate| Presence::new(config.presence, rate, distances.to_vec()).ok());
 
+        let tracker = Tracker::new(config.tracker.clone());
+
         Ok(Self {
             integrator: NoncoherentIntegrator::new(config.integration_frames),
             sweeps_per_frame,
@@ -151,6 +161,7 @@ impl Pipeline {
             config,
             frame_index: 0,
             previous_tick: None,
+            tracker,
             ticks_per_second: setup.ticks_per_second.max(1),
             frame_rate_hz: 0.0,
         })
@@ -166,13 +177,14 @@ impl Pipeline {
             .filter(|f| f.num_sweeps() == self.sweeps_per_frame)
             .ok_or_else(|| Error::Format("frame does not match the setup".into()))?;
 
-        self.update_frame_rate(info.tick);
+        let dt_s = self.update_frame_rate(info.tick);
         let processed = self
             .sparse_iq
             .process(&frame, 0..self.sweep_len)
             .map_err(|e| Error::Format(e.to_string()))?;
         let range_doppler = self.integrator.update(&processed.distance_velocity_map);
         let targets = self.targets(&range_doppler);
+        let tracks = self.tracker.update(dt_s, &targets);
         let presence = self.presence.as_mut().and_then(|p| p.process(&frame).ok());
         self.push_waterfall(processed.amplitudes.clone());
 
@@ -187,6 +199,7 @@ impl Pipeline {
             waterfall: self.waterfall_grid(),
             targets,
             presence,
+            tracks,
         };
         self.frame_index += 1;
 
@@ -194,7 +207,10 @@ impl Pipeline {
     }
 
     /// Updates the smoothed frame rate from the tick difference to the previous frame.
-    fn update_frame_rate(&mut self, tick: u32) {
+    /// Returns the time since the previous frame in seconds, or 0 for the first frame.
+    fn update_frame_rate(&mut self, tick: u32) -> f32 {
+        let mut dt_s = 0.0;
+
         if let Some(previous) = self.previous_tick {
             let ticks = tick.wrapping_sub(previous);
             if ticks > 0 {
@@ -203,6 +219,7 @@ impl Pipeline {
                     reason = "ticks per second and tick deltas are small; f32 rounding only affects the display"
                 )]
                 let rate = self.ticks_per_second as f32 / ticks as f32;
+                dt_s = 1.0 / rate;
                 self.frame_rate_hz = if self.frame_rate_hz > 0.0 {
                     0.9 * self.frame_rate_hz + 0.1 * rate
                 } else {
@@ -212,6 +229,8 @@ impl Pipeline {
         }
 
         self.previous_tick = Some(tick);
+
+        dt_s
     }
 
     /// Runs CFAR and converts the detections to physical units.

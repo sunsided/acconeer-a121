@@ -255,8 +255,25 @@ impl App {
     }
 }
 
-/// Draws the CFAR targets as a list.
+/// Draws the confirmed tracks and the CFAR targets as lists.
 fn target_list(ui: &mut Ui, view: &View) {
+    let confirmed: Vec<_> = view.tracks.iter().filter(|t| t.confirmed).collect();
+    ui.heading(format!("Tracks ({})", confirmed.len()));
+    egui::Grid::new("tracks").striped(true).show(ui, |ui| {
+        ui.strong("ID");
+        ui.strong("distance");
+        ui.strong("velocity");
+        ui.end_row();
+
+        for track in confirmed {
+            ui.label(format!("#{}", track.id));
+            ui.label(format!("{:.2} m", track.distance_m));
+            ui.label(format!("{:+.2} m/s", track.velocity_mps));
+            ui.end_row();
+        }
+    });
+    ui.separator();
+
     ui.heading(format!("Targets ({})", view.targets.len()));
     egui::Grid::new("targets").striped(true).show(ui, |ui| {
         ui.strong("distance");

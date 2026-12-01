@@ -22,6 +22,7 @@ pub mod presets;
 pub mod record;
 pub mod session;
 pub mod source;
+pub mod tracking;
 
 pub use a121_dsp::Grid;
 pub use a121_dsp::presence::PresenceResult;

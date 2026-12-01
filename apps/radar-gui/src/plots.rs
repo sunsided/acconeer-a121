@@ -1,13 +1,16 @@
 //! The three radar plots on physical axes.
 
 use eframe::egui::{Color32, Ui, Vec2};
-use egui_plot::{Line, MarkerShape, Plot, PlotImage, PlotPoint, PlotPoints, Points, VLine};
+use egui_plot::{Line, MarkerShape, Plot, PlotImage, PlotPoint, PlotPoints, Points, Text, VLine};
 use radar_core::View;
 
 use crate::texture::HeatmapTexture;
 
 /// Color of CFAR target markers.
 const TARGET_COLOR: Color32 = Color32::from_rgb(255, 80, 80);
+
+/// Color of confirmed tracks.
+const TRACK_COLOR: Color32 = Color32::from_rgb(255, 200, 40);
 
 /// Color of the presence distance marker.
 const PRESENCE_COLOR: Color32 = Color32::from_rgb(80, 220, 120);
@@ -126,7 +129,24 @@ pub fn waterfall(
         .x_axis_label("distance [m]")
         .y_axis_label("time [s]")
         .allow_scroll(false)
-        .show(ui, |plot| plot.image(image));
+        .show(ui, |plot| {
+            plot.image(image);
+            for track in view.tracks.iter().filter(|t| t.confirmed) {
+                plot.line(track_trail(track).color(TRACK_COLOR).width(2.0));
+            }
+        });
+}
+
+/// Returns the distance history of a track as a line, with time relative to its newest point.
+fn track_trail(track: &radar_core::tracking::Track) -> Line<'static> {
+    let now = track.history.last().map_or(0.0, |&(t, _)| t);
+    let points: PlotPoints<'_> = track
+        .history
+        .iter()
+        .map(|&(t, d)| [f64::from(d), f64::from(t - now)])
+        .collect();
+
+    Line::new(format!("track #{}", track.id), points)
 }
 
 /// Draws the range-Doppler map with CFAR targets. Positive velocity (away) is up.
@@ -172,6 +192,18 @@ pub fn range_doppler(
                     .radius(7.0)
                     .color(TARGET_COLOR),
             );
+            for track in view.tracks.iter().filter(|t| t.confirmed) {
+                let position = PlotPoint::new(track.distance_m, track.velocity_mps);
+                plot.points(
+                    Points::new("tracks", vec![[position.x, position.y]])
+                        .shape(MarkerShape::Diamond)
+                        .radius(5.0)
+                        .color(TRACK_COLOR),
+                );
+                plot.text(
+                    Text::new("tracks", position, format!("  #{}", track.id)).color(TRACK_COLOR),
+                );
+            }
         });
 }
 
