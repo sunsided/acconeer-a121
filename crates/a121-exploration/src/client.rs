@@ -16,6 +16,12 @@ const MAX_HEADER_BYTES: usize = 64 * 1024;
 /// Largest accepted payload, in bytes. One full sensor buffer is 16 KiB.
 const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 
+/// Duration of the UART break that resets the server (pyserial default).
+const BREAK_DURATION: Duration = Duration::from_millis(250);
+
+/// Wait after the break until the server accepts commands (Python tool value).
+const BREAK_RECOVERY: Duration = Duration::from_secs(1);
+
 /// Largest number of log or empty messages to skip while the client waits for an answer.
 const MAX_SKIPPED_MESSAGES: usize = 10_000;
 
@@ -115,7 +121,9 @@ pub struct Client<L: Link> {
 impl Client<Box<dyn serialport::SerialPort>> {
     /// Opens a serial port, connects, and raises the baud rate to the server maximum.
     ///
-    /// The port uses RTS/CTS flow control and a read timeout of 2 seconds. Use [`Client::connect`] with an own port for other
+    /// The port uses RTS/CTS flow control and a read timeout of 2 seconds. A UART break
+    /// first resets the server to 115200 baud, like the Python tool does: a server left
+    /// at a higher baud rate by an earlier session does not answer otherwise. Use [`Client::connect`] with an own port for other
     /// settings.
     ///
     /// # Errors
@@ -124,10 +132,11 @@ impl Client<Box<dyn serialport::SerialPort>> {
     /// [`Client::connect`] and [`Client::set_baud_rate`].
     pub fn open_serial(path: &str) -> Result<Self, Error> {
         // The server UART drops bytes above 115200 baud without RTS/CTS (the Python tool enables it too).
-        let port = serialport::new(path, DEFAULT_BAUDRATE)
+        let mut port = serialport::new(path, DEFAULT_BAUDRATE)
             .flow_control(serialport::FlowControl::Hardware)
             .timeout(Duration::from_secs(2))
             .open()?;
+        reset_with_break(port.as_mut())?;
         let mut client = Self::connect(port)?;
 
         if let Some(max) = client.system_info.max_baudrate()
@@ -336,6 +345,17 @@ impl<L: Link> Client<L> {
     pub fn into_inner(self) -> L {
         self.reader.into_inner()
     }
+}
+
+/// Sends a UART break, which resets the server, then waits and drops stale input.
+fn reset_with_break(port: &mut dyn serialport::SerialPort) -> Result<(), Error> {
+    port.set_break()?;
+    std::thread::sleep(BREAK_DURATION);
+    port.clear_break()?;
+    std::thread::sleep(BREAK_RECOVERY);
+    port.clear(serialport::ClearBuffer::Input)?;
+
+    Ok(())
 }
 
 /// Writes one command line and flushes it.
