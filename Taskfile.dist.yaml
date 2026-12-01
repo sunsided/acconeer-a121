@@ -145,7 +145,7 @@ tasks:
         - name: APP
           enum: [exploration-server, distance, presence, breathing, cargo]
     vars:
-      SDK_OUT: '{{.SDK_OUT | default "vendor/acconeer-sdk/xm125/out"}}'
+      SDK_OUT: '{{.SDK_OUT | default (joinPath (.ACCONEER_SDK_DIR | default (joinPath .ROOT_DIR "vendor/acconeer-sdk/xm125")) "out")}}'
       IMAGE: >-
         {{if eq .APP "exploration-server"}}acc_exploration_server_a121.bin{{end}}{{if eq .APP "distance"}}i2c_distance_detector.bin{{end}}{{if eq .APP "presence"}}i2c_presence_detector.bin{{end}}{{if eq .APP "breathing"}}i2c_ref_app_breathing.bin{{end}}{{if eq .APP "cargo"}}i2c_example_cargo.bin{{end}}
     preconditions:
