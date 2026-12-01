@@ -201,6 +201,8 @@ struct Session<'a> {
     frame_period: Option<Duration>,
     /// Longest wait for the interrupt of one frame, in milliseconds.
     measure_timeout_ms: u32,
+    /// A measurement was started and not yet read.
+    measuring: bool,
 }
 
 impl<'a> Session<'a> {
@@ -213,7 +215,8 @@ impl<'a> Session<'a> {
             measure_timeout_ms: measure_timeout_ms(&setup.config),
             frame_period: setup
                 .update_rate
-                .map(|rate| Duration::from_millis(u64::from(seconds_to_ms(1.0 / rate)))),
+                .map(|rate| Duration::from_micros(seconds_to_us(1.0 / rate))),
+            measuring: false,
             config: setup.config,
         })
     }
@@ -232,7 +235,14 @@ impl<'a> Session<'a> {
 
         loop {
             if streaming && Instant::now() >= next_frame {
-                next_frame = Instant::now() + self.frame_period.unwrap_or_default();
+                if let Some(period) = self.frame_period {
+                    // A fixed grid keeps the rate; slots missed while busy are skipped.
+                    next_frame += period;
+                    let now = Instant::now();
+                    if next_frame < now {
+                        next_frame = now + period;
+                    }
+                }
                 self = self.stream_frame(link, buffer)?;
             }
 
@@ -247,7 +257,10 @@ impl<'a> Session<'a> {
 
             match dispatch(rss, link, received) {
                 Action::None => {}
-                Action::Setup(setup) => return Ok((self.sensor.into_idle(), setup)),
+                Action::Setup(setup) => {
+                    self.finish_measurement(buffer)?;
+                    return Ok((self.sensor.into_idle(), setup));
+                }
                 Action::Start => {
                     streaming = true;
                     next_frame = Instant::now();
@@ -255,18 +268,40 @@ impl<'a> Session<'a> {
                 }
                 Action::Stop => {
                     streaming = false;
+                    self.finish_measurement(buffer)?;
                     reply(response::stopped(link));
                 }
             }
         }
     }
 
+    /// Waits for and drops a measurement that was started ahead, so the sensor is idle.
+    fn finish_measurement(&mut self, buffer: &mut [u8]) -> Result<(), Error> {
+        if self.measuring {
+            self.measuring = false;
+            self.sensor.wait_for_interrupt(self.measure_timeout_ms)?;
+            self.sensor.read(buffer)?;
+        }
+
+        Ok(())
+    }
+
     /// Measures one frame and sends it. Recalibrates if the result asks for it.
+    ///
+    /// Without an update rate, the next measurement starts right after the read, before
+    /// the frame goes out over the UART, so the sending time does not slow the sensor's
+    /// frame rate down. `measure` does not touch `buffer`; only `read` does.
     fn stream_frame(mut self, link: &mut Link, buffer: &mut [u8]) -> Result<Self, Error> {
-        self.sensor.measure()?;
+        if !self.measuring {
+            self.sensor.measure()?;
+        }
         self.sensor.wait_for_interrupt(self.measure_timeout_ms)?;
         let (mut info, frame) = self.sensor.read(buffer)?;
         info.tick = tick();
+        self.measuring = self.frame_period.is_none() && !info.calibration_needed;
+        if self.measuring {
+            self.sensor.measure()?;
+        }
 
         let points = frame.data();
         reply(response::result(
@@ -306,6 +341,25 @@ fn measure_timeout_ms(config: &SensorConfig) -> u32 {
         .map_or(0.0, |rate| f32::from(config.sweeps_per_frame) / rate);
 
     BASE_MEASURE_TIMEOUT_MS.saturating_add(seconds_to_ms(frame_s + sweeps_s))
+}
+
+/// Converts seconds to microseconds, clamped like [`seconds_to_ms`].
+///
+/// Keeps update rates above 1 kHz from truncating to a zero period.
+fn seconds_to_us(seconds: f32) -> u64 {
+    let us = (seconds * 1_000_000.0).clamp(0.0, MAX_DURATION_MS * 1000.0);
+    if us.is_nan() {
+        return 0;
+    }
+
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "0 <= us <= MAX_DURATION_MS * 1000, checked above; fits into u64"
+    )]
+    let us = us as u64;
+
+    us
 }
 
 /// Converts seconds to milliseconds, clamped to 0 to [`MAX_DURATION_MS`].

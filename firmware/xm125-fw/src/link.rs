@@ -82,10 +82,15 @@ impl Link {
 
     /// Sends the IQ points of a frame as little-endian `(i16, i16)` pairs.
     pub fn write_iq(&mut self, points: &[Iq]) {
-        for point in points {
-            let [re0, re1] = point.re.to_le_bytes();
-            let [im0, im1] = point.im.to_le_bytes();
-            self.write_bytes(&[re0, re1, im0, im1]);
+        // Batches points so the UART gets a few large writes instead of one per point.
+        let mut chunk = [0_u8; 64];
+        for points in points.chunks(chunk.len() / 4) {
+            for (bytes, point) in chunk.as_chunks_mut::<4>().0.iter_mut().zip(points) {
+                let [re0, re1] = point.re.to_le_bytes();
+                let [im0, im1] = point.im.to_le_bytes();
+                *bytes = [re0, re1, im0, im1];
+            }
+            self.write_bytes(&chunk[..points.len() * 4]);
         }
     }
 
@@ -148,6 +153,7 @@ impl Link {
         // The rest of the line then fails to decode, and the host gets an error message.
         defmt::warn!("UART receive error: {}; line dropped", error);
         self.line.clear();
+        self.overflow = false;
     }
 }
 
