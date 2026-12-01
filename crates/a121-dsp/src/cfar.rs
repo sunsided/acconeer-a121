@@ -48,9 +48,14 @@ pub struct Detection {
 /// Runs a two-dimensional order-statistic CFAR on a magnitude map.
 ///
 /// The map holds magnitudes. The detector works on power (magnitude squared). The noise
-/// estimate is the median power of all cells. An empty map, or a map with a noise estimate
-/// of zero, has no detections. NaN cells are never detections. Detections are sorted by
-/// descending SNR.
+/// estimate is the median power of all finite cells. An empty map, a map without finite
+/// cells, or a map with a noise estimate of zero has no detections. NaN cells are never
+/// detections. Detections are sorted by descending SNR.
+///
+/// Every cell, also the cell under test, is part of the median. If more than half of the
+/// cells are above the threshold, the median is above the noise and the detector misses
+/// targets. On the A121 range-Doppler map, static clutter stays in the 3 rows around zero
+/// velocity and a person covers about 10 % of the cells, so this does not occur.
 #[must_use]
 pub fn os_cfar_2d(map: &Grid, config: &CfarConfig) -> Vec<Detection> {
     let Some(noise) = median_power(map).filter(|&n| n > 0.0) else {
@@ -104,11 +109,18 @@ fn test_cell(
     })
 }
 
-/// Returns the median power (magnitude squared) of all cells, or `None` for an empty map.
+/// Returns the median power (magnitude squared) of the finite cells, or `None` if the map
+/// has no finite cell.
 ///
-/// For an even cell count, this is the upper of the two middle values.
+/// Cells with NaN or infinite power do not count. For an even cell count, this is the
+/// upper of the two middle values.
 fn median_power(map: &Grid) -> Option<f32> {
-    let mut powers: Vec<f32> = map.data().iter().map(|m| m * m).collect();
+    let mut powers: Vec<f32> = map
+        .data()
+        .iter()
+        .map(|m| m * m)
+        .filter(|p| p.is_finite())
+        .collect();
     let middle = powers.len() / 2;
 
     if powers.is_empty() {
@@ -220,6 +232,45 @@ mod tests {
         assert_eq!(detections.len(), 1);
         assert_eq!((detections[0].row, detections[0].col), (8, 20));
         assert!((detections[0].snr_db - 22.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn median_ignores_non_finite_cells() {
+        let mut map = noise_map();
+        for col in 0..40 {
+            map.set(8, col, f32::NAN);
+            map.set(9, col, f32::INFINITY);
+        }
+        assert_eq!(median_power(&map), Some(1.0));
+
+        for v in map.data_mut() {
+            *v = f32::NAN;
+        }
+        assert_eq!(median_power(&map), None);
+        assert_eq!(os_cfar_2d(&map, &CfarConfig::default()), Vec::new());
+    }
+
+    /// Strong static clutter close to the sensor: the zero-velocity row and its two
+    /// neighbors, 40 dB above the noise in every column. A moving target 20 dB above the
+    /// noise is still found, and the clutter rows do not raise the noise estimate.
+    #[test]
+    fn finds_target_next_to_static_clutter() {
+        let mut map = noise_map();
+        for col in 0..40 {
+            map.set(7, col, 50.0);
+            map.set(8, col, 100.0);
+            map.set(9, col, 50.0);
+        }
+        map.set(3, 20, 10.0);
+
+        let detections: Vec<_> = os_cfar_2d(&map, &CfarConfig::default())
+            .into_iter()
+            .filter(|d| d.row != 8)
+            .collect();
+
+        assert_eq!(median_power(&map), Some(1.0));
+        assert_eq!(detections.len(), 1);
+        assert_eq!((detections[0].row, detections[0].col), (3, 20));
     }
 
     #[test]

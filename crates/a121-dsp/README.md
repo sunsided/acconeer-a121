@@ -12,8 +12,8 @@ Signal processing for Acconeer A121 IQ frames:
 - `integrate`: non-coherent integration of maps over frames;
 - `axes`: distance and velocity axes.
 
-Golden tests compare `sparse_iq`, `presence`, and the distance and speed detectors with the Acconeer
-Python Exploration Tool on the same frames.
+Golden tests compare `sparse_iq`, `presence`, and the distance and speed detectors with the
+Acconeer Python Exploration Tool on the same frames.
 
 ## License
 

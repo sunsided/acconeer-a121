@@ -1,0 +1,70 @@
+[package]
+name = "xm125-fw"
+description = "XM125 firmware that drives the A121 through the RSS library and serves the Exploration Server protocol over UART"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "EUPL-1.2 OR MIT OR Apache-2.0"
+authors = ["Markus Mayer <widemeadows@gmail.com>"]
+repository = "https://github.com/sunsided/acconeer-a121"
+# Links Acconeer's licensed RSS library. Never publish it or its images.
+publish = false
+
+# Own workspace: the binary builds for thumbv7em-none-eabihf only.
+[workspace]
+
+# The protocol code is a no_std library, so its tests also run on the host.
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "xm125-fw"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+a121 = { path = "../../crates/a121", default-features = false }
+heapless = { version = "0.8", features = ["serde"] }
+serde = { version = "1", default-features = false, features = ["derive"] }
+serde-json-core = "0.6"
+
+[target.'cfg(target_os = "none")'.dependencies]
+a121-rss = { path = "../../crates/a121-rss" }
+cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7"
+defmt = "1"
+defmt-rtt = "1.3.1"
+embassy-stm32 = { version = "0.6", features = ["stm32l431cb", "defmt", "time-driver-any"] }
+embassy-time = { version = "0.5", features = ["defmt"] }
+embedded-alloc = "0.7"
+embedded-hal = "1"
+embedded-hal-bus = "0.3"
+embedded-hal-nb = "1"
+nb = "1"
+static_cell = "2"
+panic-probe = { version = "1.0.0", features = ["print-defmt"] }
+
+[dev-dependencies]
+a121 = { path = "../../crates/a121", features = ["exploration"] }
+serde_json = "1"
+
+# Same lints as the host workspace. The binary denies unsafe code and allows it only for
+# the heap setup.
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_docs_in_private_items = "warn"
+mod_module_files = "deny"
+
+[profile.dev]
+opt-level = "s"
+
+[profile.release]
+codegen-units = 1
+debug = 2
+opt-level = "z"
+lto = true

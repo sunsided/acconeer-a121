@@ -1,0 +1,11 @@
+# XM125: STM32L431CB (Cortex-M4F), flashed over SWD and logged through a CMSIS-DAP probe.
+[build]
+target = "thumbv7em-none-eabihf"
+
+[target.thumbv7em-none-eabihf]
+runner = "probe-rs run --chip STM32L431CBYx"
+linker = "rust-lld"
+rustflags = ["-C", "link-arg=-Tlink.x", "-C", "link-arg=--nmagic", "-C", "link-arg=-Tdefmt.x"]
+
+[env]
+DEFMT_LOG = "info"

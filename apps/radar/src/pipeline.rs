@@ -60,7 +60,7 @@ pub struct Target {
     pub distance_m: f32,
     /// Radial velocity, in meters per second. Positive values move away.
     pub velocity_mps: f32,
-    /// Power above the local noise, in dB.
+    /// Power above the median power of the range-Doppler map, in dB.
     pub snr_db: f32,
     /// Row of the range-Doppler map.
     pub row: usize,
