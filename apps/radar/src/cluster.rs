@@ -61,10 +61,12 @@ pub fn cluster_targets(targets: &[Target], config: &ClusterConfig) -> Vec<Target
     out
 }
 
-/// Returns `true` if two targets are within both gates.
+/// Returns `true` if two targets are closer than both gates.
+///
+/// The comparison is strict, so a gate of 0 links nothing, not even identical targets.
 fn linked(a: &Target, b: &Target, config: ClusterConfig) -> bool {
-    (a.distance_m - b.distance_m).abs() <= config.range_gate_m
-        && (a.velocity_mps - b.velocity_mps).abs() <= config.velocity_gate_mps
+    (a.distance_m - b.distance_m).abs() < config.range_gate_m
+        && (a.velocity_mps - b.velocity_mps).abs() < config.velocity_gate_mps
 }
 
 /// Returns the cluster label of each target. Labels count up from 0 without gaps.
@@ -187,7 +189,7 @@ mod tests {
 
     #[test]
     fn zero_gates_keep_every_target() {
-        let targets = [target(0.80, 0.50, 20.0), target(0.81, 0.50, 15.0)];
+        let targets = [target(0.80, 0.50, 20.0), target(0.80, 0.50, 15.0)];
         let config = ClusterConfig {
             range_gate_m: 0.0,
             velocity_gate_mps: 0.0,
