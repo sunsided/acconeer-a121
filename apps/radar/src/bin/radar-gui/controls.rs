@@ -31,6 +31,18 @@ pub fn pipeline(ui: &mut Ui, config: &mut PipelineConfig) -> bool {
         .checkbox(&mut cfar.peaks_only, "local peaks only")
         .changed();
 
+    ui.separator();
+    ui.heading("Clustering");
+    let cluster = &mut config.cluster;
+    changed |= ui
+        .add(Slider::new(&mut cluster.range_gate_m, 0.0..=1.0).text("range gate [m]"))
+        .on_hover_text("Targets closer than this in distance and velocity form one object.")
+        .changed();
+    changed |= ui
+        .add(Slider::new(&mut cluster.velocity_gate_mps, 0.0..=2.0).text("velocity gate [m/s]"))
+        .on_hover_text("0 for both gates gives one track per target.")
+        .changed();
+
     changed
 }
 
