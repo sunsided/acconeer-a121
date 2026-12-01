@@ -760,6 +760,10 @@ fn merge_targets(mut targets: Vec<Target>) -> Vec<Target> {
 }
 
 /// Returns the closest pair `(i, j)` with `j < i` if it is within the merge distance.
+///
+/// The distance is the sum of the squared speed and distance differences, each divided
+/// by its merge limit. A pair merges below 1, so the limits form an ellipse and not a
+/// box. This is the metric of exptool (obstacle/_processors.py lines 396-409).
 fn closest_pair(targets: &[Target]) -> Option<(usize, usize)> {
     let mut best = None;
     let mut closest = 2.0;

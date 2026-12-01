@@ -183,7 +183,7 @@ fn split_frame(frame: &Frame<'_>, points: usize) -> Result<(Vec<Iq>, Vec<Iq>), O
     }
 
     let mut first = Vec::with_capacity(frame.num_sweeps() * points);
-    let mut rest = Vec::with_capacity(frame.data().len() - first.capacity());
+    let mut rest = Vec::with_capacity(frame.num_sweeps() * (frame.sweep_len() - points));
 
     for sweep in frame.sweeps() {
         let (a, b) = sweep.split_at(points);
@@ -192,4 +192,21 @@ fn split_frame(frame: &Frame<'_>, points: usize) -> Result<(Vec<Iq>, Vec<Iq>), O
     }
 
     Ok((first, rest))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_frame_splits_each_sweep() {
+        let data: Vec<Iq> = (0..12).map(|i| Iq::new(i, 0)).collect();
+        let frame = Frame::new(&data, 4).unwrap();
+        let (first, rest) = split_frame(&frame, 1).unwrap();
+        assert_eq!(first.iter().map(|iq| iq.re).collect::<Vec<_>>(), [0, 4, 8]);
+        assert_eq!(rest.len(), 9);
+        assert_eq!(rest[3].re, 5);
+        assert_eq!(split_frame(&frame, 4), Err(ObstacleError::FrameLayout));
+        assert_eq!(split_frame(&frame, 0), Err(ObstacleError::FrameLayout));
+    }
 }

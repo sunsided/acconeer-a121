@@ -179,9 +179,11 @@ impl Tracker {
     /// after too many frames without a measurement. Each measurement that is left starts
     /// a new filter.
     ///
-    /// The Python tool removes filters from the list that it iterates, so the filter after
-    /// a removed filter skips the frame: no prediction, no measurement. This port does the
-    /// same.
+    /// The Python tool removes filters from the list that it iterates (`for kf in kfs:` and
+    /// `kfs.remove(kf)`, obstacle/_processors.py lines 484-497). The list iterator keeps
+    /// its index, so the filter that moves into the place of the removed filter skips the
+    /// frame: no prediction, no measurement. This port does the same. The golden data
+    /// covers this case.
     pub(super) fn update(&mut self, mut distances: Vec<f64>, mut velocities: Vec<f64>) {
         let mut index = 0;
 
@@ -190,6 +192,7 @@ impl Tracker {
                 self.filters.remove(index);
             }
 
+            // Also after a removal, as the Python list iterator.
             index += 1;
         }
 
@@ -213,6 +216,8 @@ impl Tracker {
     ) -> bool {
         let limit = self.max_meas_state_diff_m;
         let filter = &mut self.filters[index];
+        // The gate uses the state before the prediction, the cost the state after it, as
+        // exptool does (obstacle/_processors.py lines 486-490 and 505-510).
         let close: Vec<usize> = distances
             .iter()
             .enumerate()
@@ -225,6 +230,8 @@ impl Tracker {
         let Some(best) = self.closest_target(index, &close, distances, velocities) else {
             let filter = &mut self.filters[index];
             filter.dead_reckoning_count += 1;
+            // A filter that is not valid yet ends at its first miss
+            // (obstacle/_processors.py line 496).
             return self.num_dead_reckoning_frames < filter.dead_reckoning_count
                 || !filter.has_init;
         };

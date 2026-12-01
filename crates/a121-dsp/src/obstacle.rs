@@ -379,6 +379,9 @@ impl DetectorConfig {
             .map_err(|_| ObstacleError::Range)?;
         let step = i64::from(self.step_length);
         let step_m = APPROX_BASE_STEP_LENGTH_M * f64::from(self.step_length);
+        // The margin is a number of points. The start is in base points, so it moves by
+        // margin * step. The point count grows by 2 * margin points, as in exptool
+        // (obstacle/_detector.py, lines 604-614).
         let start = trunc_to_i64(self.start_m / APPROX_BASE_STEP_LENGTH_M) - margin * step;
         let points = trunc_to_i64((self.end_m - self.start_m) / step_m) + 2 * margin;
 

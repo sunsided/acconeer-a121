@@ -83,10 +83,11 @@ impl SensorContext {
         }
 
         let sweep_len = usize::try_from(sensor_config.sweep_points()).unwrap_or(usize::MAX);
+        let sweeps = usize::from(sensor_config.sweeps_per_frame);
 
         if threshold_frames
             .iter()
-            .any(|f| f.frame.sweep_len() != sweep_len)
+            .any(|f| f.frame.sweep_len() != sweep_len || f.frame.num_sweeps() != sweeps)
         {
             return Err(ObstacleError::FrameLayout);
         }
@@ -165,5 +166,28 @@ mod tests {
         // Window [i - 2, i + 2).
         let filtered = max_depth_filter(&[0.0, 0.0, 0.0, 5.0, 0.0, 0.0, 0.0], 2);
         assert_eq!(filtered, [0.0, 0.0, 5.0, 5.0, 5.0, 5.0, 0.0]);
+    }
+
+    #[test]
+    fn calibration_checks_the_frame_layout() {
+        let config = DetectorConfig::default();
+        let sensor_config = config.obstacle_sensor_config().unwrap();
+        let sweep_len = usize::try_from(sensor_config.sweep_points()).unwrap();
+        let spf = usize::from(sensor_config.sweeps_per_frame);
+        let offset = vec![a121::Iq::new(0, 0); 50];
+        let offset = Frame::new(&offset, 50).unwrap();
+
+        for (sweeps, points) in [(spf - 1, sweep_len), (spf, sweep_len + 1)] {
+            let data = vec![a121::Iq::new(1, 0); sweeps * points];
+            let frame = CalibrationFrame {
+                frame: Frame::new(&data, points).unwrap(),
+                temperature: 25,
+            };
+            assert_eq!(
+                SensorContext::calibrate(&config, 1, &offset, &[frame]),
+                Err(ObstacleError::FrameLayout),
+                "{sweeps} sweeps of {points} points"
+            );
+        }
     }
 }
