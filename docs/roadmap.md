@@ -1,0 +1,91 @@
+# Roadmap
+
+Goal: a complete Rust implementation of the Acconeer A121 ecosystem, from the electrical
+interface to radar algorithms and tooling. Acconeer's RSS library is an optional backend
+and a reference; native Rust algorithms are the core.
+
+[`coverage.md`](coverage.md) is the backlog: one row per capability and layer.
+[`hardware-validation.md`](hardware-validation.md) lists what still needs a bench run.
+[`DIARY.md`](DIARY.md) records how the firmware and the RSS bindings were built.
+
+## Ground rules
+
+- Acconeer's SDK is used under its license. Nothing from it is committed or published: no
+  headers, libraries, generated bindings, firmware images or documentation text.
+- No disassembly or decompilation of Acconeer software, and no algorithms derived from the
+  RSS libraries. Native algorithms are ported only from acconeer-python-exploration
+  (Clear BSD license, SPDX `BSD-3-Clause-Clear`), with attribution, and golden-tested against it.
+- Measurements of Acconeer's firmware are references for our implementation, never
+  published as benchmarks or comparisons.
+- Every change that uses SDK material adds a dated entry to `DIARY.md`.
+
+## Layers
+
+1. **Applications:** tracking, breathing, fusion, mapping, classification. This is where a
+   Rust ecosystem can go further than the vendor tools.
+2. **Radar DSP** (`a121-dsp`): sparse IQ, CFAR, filters, peaks, detectors, compensation.
+3. **Common sparse-IQ interface** (`a121`): `SessionConfig`, `Frame`, `Metadata`, results.
+4. **Backends:** Exploration Server client (`a121`, feature `exploration`); Acconeer RSS
+   (`a121-rss`, `firmware/xm125-fw`), also the reference for differential tests; XM125
+   I²C applications (`xm125`); a native A121 driver (research track, M11).
+5. **Hardware:** A121 on the XM125 / XE125.
+
+## Milestones
+
+| ID | Milestone | Status |
+|---|---|---|
+| M0 | Coverage matrix | done (#6) |
+| M1 | Sessions with groups and several sensors | done (#7) |
+| M2 | `a121-rss`: RSS bindings, built against a local SDK | done (#8); detector wrappers open |
+| M3 | `xm125-fw`: own XM125 firmware serving the Exploration Server protocol | done (#11), runs on hardware; SWD/defmt open |
+| M4 | Exploration Server client completeness | done (#10) |
+| M5 | XM125 I²C apps: distance, presence, breathing, cargo | done (#14, #20); door open has no header |
+| M6 | Native distance, presence and speed detectors | done (#15, #19) |
+| M7 | Native applications | batches 1–3 done (#17, #19, #21); obstacle detection and bilateration open |
+| M8 | Tooling: exptool H5 import, version matrix, diagnostics | open |
+| M9 | Hardware-in-the-loop characterization | open |
+| M10 | Compensation techniques in native DSP | open |
+| M11 | Native A121 backend | research track, gated |
+| M12 | Where a Rust ecosystem can lead | open |
+
+## M9: hardware-in-the-loop characterization
+
+Measurable ground truth instead of guesses. Ignored-by-default HIL tests and a
+characterization command over the Exploration Server or `xm125-fw`: distance bias against
+a tape-measured reflector, phase noise, SNR, calibration repeatability over many
+calibrations, temperature drift, acquisition latency and frame timing, power if a meter is
+available. Results go to `docs/characterization/` as dated data with setup notes, as
+references for our implementation only.
+
+## M10: compensation techniques
+
+From Acconeer's public documentation and exptool only: loopback-based timing and phase
+reference, phase-jitter compensation, IQ-imbalance correction, direct leakage
+cancellation (coherent background subtraction), temperature compensation (exptool's
+published factors first, then tables from M9). Each one validated against M9 data and,
+internally, against RSS output on the same frames.
+
+## M11: native A121 backend (research track)
+
+Treated as experimental electrical-engineering research, not a port.
+
+- **Gate:** nothing starts before a written legal check and the maintainer's decision. The
+  check covers the Acconeer license (reverse engineering and benchmark clauses), the scope
+  of the EU Software Directive (Art. 5(3), Art. 6) and Acconeer's patents (the Clear BSD
+  license of exptool grants no patent rights).
+- **Inputs, if the check allows:** public A121 documentation, black-box observation of SPI
+  traffic through our own HAL callbacks, our own measurements. No disassembly, no RSS
+  internals. Every step in `DIARY.md`.
+- RSS stays the differential-test reference, for internal comparisons only.
+- Rare silicon and calibration faults cannot be found on a handful of sensors, so a native
+  backend needs explicit fault detection and a documented "not production-grade" status.
+
+## M12: where a Rust ecosystem can lead
+
+- `no_std`, allocation-free `a121-dsp`, then fixed-point and SIMD variants.
+- Composable processing pipelines.
+- Multi-target Kalman tracking (exists; tracker gating can improve).
+- Radar and IMU fusion; occupancy mapping and SLAM hooks.
+- Uncertainty estimates with every measurement.
+- A deterministic replay regression suite: recordings with golden outputs.
+- Formal verification of driver state machines (Kani on the `xm125` and `a121-rss` typestates).
