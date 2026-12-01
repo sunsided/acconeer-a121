@@ -296,12 +296,10 @@ fn assert_result(actual: &ProcessorResult, expected: &Value, what: &str) {
     let Some(maps) = expected.get("subsweeps") else {
         return;
     };
-    for (i, (a, e)) in actual
-        .subsweeps
-        .iter()
-        .zip(maps.as_array().unwrap())
-        .enumerate()
-    {
+    let maps = maps.as_array().unwrap();
+    assert_eq!(actual.subsweeps.len(), maps.len(), "{what} subsweep maps");
+    for (i, (a, e)) in actual.subsweeps.iter().zip(maps).enumerate() {
+        assert_eq!(a.points, a.r.len(), "{what} points {i}");
         assert_all_close(&a.fft_map, &nums(&e["fft_map"]), &format!("{what} map {i}"));
         assert_all_close(
             &a.fft_map_threshold,
@@ -327,7 +325,13 @@ fn run_scenario(scenario: &Value) {
     let sweep_len = usize::try_from(config.sensor_config().unwrap().sweep_points()).unwrap();
 
     for (f, frame) in scenario["frames"].as_array().unwrap().iter().enumerate() {
-        for input in frame["inputs"].as_array().unwrap() {
+        if let Some(speed) = frame["robot_speed"].as_f64() {
+            detector.update_robot_speed(speed);
+        }
+
+        let inputs = frame["inputs"].as_array().unwrap();
+        assert_eq!(inputs.len(), sensor_ids.len(), "{name} frame {f} inputs");
+        for input in inputs {
             let sensor_id: u8 = int(&input["sensor_id"]);
             let iq = samples(&input["iq"]);
             let result = detector
@@ -348,8 +352,8 @@ fn run_scenario(scenario: &Value) {
             );
             assert_close(
                 result.current_velocity,
-                config.max_robot_speed,
-                &format!("{what} velocity"),
+                num(&frame["current_velocity"]),
+                &format!("{what} robot speed"),
             );
         }
     }

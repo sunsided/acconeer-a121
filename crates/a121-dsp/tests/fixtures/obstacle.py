@@ -107,11 +107,17 @@ SCENARIOS = [
     {
         "name": "close",
         "sensor_ids": [1],
-        "config": dict(start_m=0.15, end_m=0.35, step_length=4, profile=1, sweeps_per_frame=8,
+        "config": dict(start_m=0.15, end_m=0.45, step_length=4, profile=1, sweeps_per_frame=8,
                        max_robot_speed=0.1, update_rate=10.0, num_frames_in_recorded_threshold=4,
                        enable_close_proximity_detection=True),
-        "targets": {1: [(0.3, -0.05, 1000, 0, 30)]},
+        # The target at 0.16 m lasts one frame. Its Kalman filter ends in the next frame, so
+        # the filter of the target at 0.40 m skips that frame, as exptool iterates a list
+        # that it shrinks.
+        "targets": {1: [(0.3, -0.05, 1000, 0, 30), (0.16, 0.0, 1200, 10, 11),
+                        (0.40, -0.03, 1200, 10, 28)]},
         "close": (18, 23),
+        # Frame index: robot speed set with update_robot_speed before the frame.
+        "robot_speed": {5: 0.07, 12: -0.02},
         "frames": 28,
     },
 ]
@@ -196,6 +202,9 @@ def scenario_golden(scenario, rng):
     detector.start()
     frames = []
     for index in range(scenario["frames"]):
+        robot_speed = scenario.get("robot_speed", {}).get(index)
+        if robot_speed is not None:
+            detector.update_robot_speed(robot_speed)
         result = detector.get_next()
         results = {}
         for sensor_id in sensor_ids:
@@ -216,7 +225,10 @@ def scenario_golden(scenario, rng):
                     for e in r.subsweeps_extra_results
                 ]
             results[str(sensor_id)] = entry
-        frames.append({"inputs": client.log[-1], "results": results})
+        frames.append({
+            "inputs": client.log[-1], "results": results, "robot_speed": robot_speed,
+            "current_velocity": float(result.current_velocity),
+        })
     detector.stop()
 
     return {
