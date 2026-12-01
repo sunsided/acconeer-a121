@@ -1,0 +1,237 @@
+# A121 coverage matrix
+
+This matrix tracks how much of the Acconeer A121 ecosystem the workspace covers. It is the
+backlog for the roadmap: every row names a capability, the layers that should provide it and
+how far each layer is.
+
+Baseline: Acconeer A121 SDK **1.14.0** (XM125 package) and acconeer-python-exploration.
+Capabilities are described in our own words. The SDK headers are licensed and are not
+reproduced here; SDK symbols are only named so a row can be traced back.
+
+## Legend
+
+| Mark | Meaning |
+|---|---|
+| ✅ | done |
+| 🟡 | partial (see notes) |
+| ❌ | missing |
+| — | does not apply to this layer |
+| ⛔ | excluded on purpose (reason in notes) |
+
+Layers (columns):
+
+- **model**: types and validation in `a121` (no_std).
+- **expl**: Exploration Server client (`a121`, feature `exploration`).
+- **rss**: direct sensor access through Acconeer's RSS library (`a121-rss`, planned).
+- **i2c**: XM125 I²C applications (`xm125-registers`, `xm125`, `xm125-sim`).
+- **native**: own Rust implementation (`a121-dsp`).
+
+Milestones (M0–M8) refer to the roadmap.
+
+## 1. Sensor and subsweep configuration
+
+All parameters exist per subsweep (up to 4). The sensor-level setters in the SDK act on
+subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
+`SensorConfig::subsweeps`.
+
+| Capability | SDK | model | expl | rss | Notes |
+|---|---|---|---|---|---|
+| Number of subsweeps (1–4) | `acc_config_num_subsweeps_*` | ✅ | ✅ | ❌ | |
+| Sweeps per frame | `acc_config_sweeps_per_frame_*` | ✅ | ✅ | ❌ | |
+| Sweep rate | `acc_config_sweep_rate_*` | ✅ | ✅ | ❌ | `Option`, `None` = off |
+| Frame rate | `acc_config_frame_rate_*` | ✅ | ✅ | ❌ | `Option`, `None` = off |
+| Continuous sweep mode | `acc_config_continuous_sweep_mode_*` | ✅ | ✅ | ❌ | |
+| Double buffering | `acc_config_double_buffering_*` | ✅ | ✅ | ❌ | |
+| Inter-frame / inter-sweep idle state | `acc_config_inter_*_idle_state_*` | ✅ | ✅ | ❌ | ordering validated |
+| Start point, number of points, step length | `acc_config*_start_point_*` etc. | ✅ | ✅ | ❌ | step-length rule validated |
+| Profile 1–5 | `acc_config*_profile_*` | ✅ | ✅ | ❌ | |
+| HWAAS (1–511) | `acc_config*_hwaas_*` | ✅ | ✅ | ❌ | |
+| Receiver gain (0–23) | `acc_config*_receiver_gain_*` | ✅ | ✅ | ❌ | |
+| Enable TX, loopback | `acc_config*_enable_tx_*`, `*_enable_loopback_*` | ✅ | ✅ | ❌ | loopback vs. profile 2 validated |
+| Phase enhancement, IQ imbalance compensation | `acc_config*_phase_enhancement_*` etc. | ✅ | ✅ | ❌ | |
+| PRF (6 values) | `acc_config*_prf_*` | ✅ | ✅ | ❌ | 19.5 MHz needs profile 1; MMD/MUR helpers |
+| Validation | (inside RSS) | ✅ | — | ❌ | own rules in `config/error.rs`; cross-check against RSS once M2 lands |
+| Config logging | `acc_config_log` | ✅ | — | — | `Debug` |
+
+## 2. Sessions: groups and multiple sensors
+
+| Capability | SDK / server | model | expl | rss | Notes |
+|---|---|---|---|---|---|
+| Several sensors measuring at once | session groups | ❌ | 🟡 | ❌ | decoder parses nested groups; `setup` and results accept one sensor only (M1) |
+| Several groups run in sequence | session groups | ❌ | 🟡 | ❌ | M1 |
+| Session update rate | server setup | ❌ | ✅ | — | M1: move into `SessionConfig` |
+
+## 3. Sensor lifecycle and RSS core
+
+| Capability | SDK | expl | rss | Notes |
+|---|---|---|---|---|
+| Create / destroy sensor | `acc_sensor_create`, `_destroy` | 🟡 | ❌ | the server owns the sensor |
+| Calibrate | `acc_sensor_calibrate` | 🟡 | ❌ | implicit in server setup |
+| Calibration info (temperature) | `acc_sensor_get_cal_info` | 🟡 | ❌ | `Metadata::calibration_temperature` |
+| Validate calibration | `acc_sensor_validate_calibration` | ❌ | ❌ | |
+| Store / restore calibration result | `acc_cal_result_t` | ❌ | ❌ | needed for low-power use |
+| Prepare | `acc_sensor_prepare` | 🟡 | ❌ | server `setup` |
+| Measure, wait for interrupt, read | `acc_sensor_measure`, `_read` | 🟡 | ❌ | server streaming |
+| Sensor connected | `acc_sensor_connected` | 🟡 | ❌ | from server sensor info |
+| Sensor status dump | `acc_sensor_status` | ❌ | ❌ | |
+| Hibernate on / off | `acc_sensor_hibernate_*` | ❌ | ❌ | |
+| HAL: SPI transfer, max transfer size, memory, log | `acc_hal_a121_t` | — | ❌ | M2, over embedded-hal 1.0 |
+| HAL integration: supply, enable, interrupt, sensor count | `acc_hal_integration_*` | — | ❌ | M2/M3 |
+| Log level | `acc_rss_set_log_level` | ❌ | ❌ | |
+| Buffer size for a config | `acc_rss_get_buffer_size` | — | ❌ | model has a point budget, not bytes |
+| Assembly test (6 hardware tests) | `acc_rss_assembly_test_*` | — | ❌ | M2/M3 diagnostics |
+| RSS version | `acc_version_get*` | 🟡 | ❌ | string from server, no hex |
+
+## 4. Processing, metadata and results
+
+| Capability | SDK | model | native | Notes |
+|---|---|---|---|---|
+| Processing create / execute | `acc_processing_*` | 🟡 | — | IQ decoding on the host (`iq.rs`) |
+| Metadata: frame/sweep length, subsweep offsets/lengths, max sweep rate, high-speed mode | `acc_processing_metadata_t` | ✅ | — | plus base step length, tick period |
+| Result: saturated, frame delayed, calibration needed, temperature, frame | `acc_processing_result_t` | ✅ | — | plus tick |
+| Complex int16 IQ | `acc_int16_complex_t` | ✅ | — | |
+| Points → metres | `acc_processing_points_to_meter` | ✅ | ✅ | |
+| Metres → points | `acc_processing_meter_to_points` | ❌ | ❌ | |
+| Temperature adjustment factors | `acc_processing_get_temperature_adjustment_factors` | ❌ | ❌ | |
+| Per-point / per-sweep IQ vectors | `acc_get_iq_*_vector` | ✅ | — | `Frame` accessors |
+| IQ amplitude, phase, coherent / non-coherent mean | `acc_vector_iq_*` | — | ✅ | `sparse_iq.rs` |
+| Time constant → smoothing factor, dynamic factor | `acc_processing_helper_tc_to_sf` etc. | — | 🟡 | private in `presence.rs`; expose when a second user appears |
+| Exponential averages (float, IQ) | `acc_vector_*_update_exponential_average` | — | 🟡 | private in `presence.rs` |
+| Argmax, with edge skip | `acc_vector_float_argmax*` | — | 🟡 | no edge skip |
+| Peak position interpolation | `acc_processing_helper_interpolate_peak_position` | — | ❌ | needed by the distance detector (M6) |
+| Depth filter | `acc_vector_float_create_depth_filter_vector` etc. | — | ❌ | needed by presence/distance (M6) |
+| IQ vector arithmetic | `acc_vector_iq_*` | — | — | `num-complex` covers it |
+
+## 5. Distance detector
+
+| Capability | SDK | i2c | rss | native | Notes |
+|---|---|---|---|---|---|
+| Start / end range | `acc_detector_distance_config_start_*`, `_end_*` | ✅ | ❌ | ❌ | |
+| Max step length, max profile | `..._max_step_length_*`, `_max_profile_*` | ✅ | ❌ | ❌ | |
+| Close-range leakage cancellation | `..._close_range_leakage_cancellation_*` | ✅ | ❌ | ❌ | |
+| Signal quality | `..._signal_quality_*` | ✅ | ❌ | ❌ | |
+| Threshold: fixed amplitude, fixed strength, recorded, CFAR | `..._threshold_method_*` | ✅ | ❌ | ❌ | |
+| Threshold sensitivity, recorded-threshold frames | `..._threshold_sensitivity_*` etc. | ✅ | ❌ | ❌ | |
+| Peak sorting, reflector shape | `..._peak_sorting_*`, `_reflector_shape_*` | ✅ | ❌ | ❌ | |
+| Calibrate, update calibration | `acc_detector_distance_calibrate`, `_update_calibration` | 🟡 | ❌ | ❌ | I²C has full recalibrate only |
+| Store / restore detector calibration | `acc_detector_cal_result_*` | ❌ | ❌ | ❌ | |
+| Sizes, frames per result | `acc_detector_distance_get_*` | — | ❌ | ❌ | |
+| Result: distances, strengths (≤ 10), near edge, calibration needed, temperature | result struct | ✅ | ❌ | ❌ | |
+| Result: underlying frame, metadata, config | result struct | ⛔ | ❌ | ❌ | not exposed over I²C |
+
+## 6. Presence detector
+
+| Capability | SDK | i2c | rss | native | Notes |
+|---|---|---|---|---|---|
+| Intra / inter detection and thresholds | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
+| Inter-frame timeout, fast/slow cutoff, deviation and output time constants | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
+| Intra-frame and output time constants | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
+| Frame rate, app-driven frame rate | `..._frame_rate_*` | ❌ | ❌ | 🟡 | app-driven missing |
+| Range, step length, auto step length, profile, auto profile | `..._start_*` etc. | ❌ | ❌ | ❌ | native needs a hand-built `SensorConfig` today |
+| HWAAS, sweeps per frame, signal quality, automatic subsweeps | `acc_detector_presence_config_*` | ❌ | ❌ | ❌ | |
+| Reset filters (on prepare, on demand) | `acc_detector_presence_reset_filters` etc. | ❌ | ❌ | ❌ | |
+| Result: detected, intra/inter score, distance, depthwise scores | result struct | ❌ | ❌ | ✅ | |
+| Metadata: range in metres, points, profile, config | `acc_detector_presence_metadata_t` | ❌ | ❌ | ❌ | |
+
+## 7. Speed detector
+
+Not part of the C SDK; exptool only (Welch PSD over sweeps per point, speed = f·λ/2, peak above
+median × threshold, interpolated).
+
+| Capability | native | Notes |
+|---|---|---|
+| Welch PSD speed estimate with direction | ❌ | M6; evaluate `ruststft` ≥ 0.4.2 (complex STFT) |
+| Velocity from Doppler FFT + CFAR + tracker | ✅ | different method, in `a121-dsp` and `apps/radar` |
+
+## 8. XM125 I²C applications
+
+| Application | App ID | Register protocol | i2c | Notes |
+|---|---|---|---|---|
+| Common registers: version, protocol status, measure counter, app ID, reset | all | `acc_reg_protocol` | ✅ | |
+| I²C address selection (0x51 / 0x52 / 0x53) | all | — | ✅ | |
+| Distance detector: status, result, 10 peaks, 13 config registers | 1 | `distance_reg_protocol` | ✅ | |
+| Distance: measure on wake-up | 1 | `distance_reg_protocol` | 🟡 | register only |
+| Distance: apply-only / calibrate-only commands | 1 | `distance_reg_protocol` | 🟡 | enum only, no driver method |
+| Distance: UART log commands | 1 | `distance_reg_protocol` | 🟡 | enum only |
+| Presence detector | 2 | `presence_reg_protocol` | ❌ | M5, first |
+| Breathing reference app | 3 | `ref_app_breathing_reg_protocol` | ❌ | M5 |
+| Cargo example | 4 | `example_cargo_reg_protocol` | ❌ | M5 |
+| Door open detection | 5 | no header in SDK 1.14 | ❌ | blocked on documentation |
+
+## 9. Exploration Server protocol
+
+Baseline: acconeer-exptool 7.18.2.
+
+| Capability | expl | Notes |
+|---|---|---|
+| Framing: JSON header line, optional binary payload | ✅ | adds size limits (header 64 KiB, payload 1 MiB) |
+| Message parse order | ✅ | same order as exptool |
+| `get_system_info` | 🟡 | accessors for RSS version, ticks per second, max baud rate only; no `sensor == "a121"` check |
+| `get_sensor_info` | 🟡 | not called on connect; empty list not rejected |
+| `start_streaming` / `stop_streaming` | ✅ | stop drains by message count, not by timeout |
+| `set_uart_baudrate` | 🟡 | automatic max works; public setter does not check 115200..max |
+| `setup`, one group, one sensor | ✅ | |
+| `setup` with several groups and sensors, extended results | ❌ | M1 |
+| Send stored calibration in `setup` | ❌ | M4 |
+| Parse calibration info in setup response | ❌ | M4 |
+| Setup response metadata | ✅ | |
+| Result info fields | ✅ | |
+| Result payload split per group and sensor | 🟡 | one sensor only (M1) |
+| Empty result message | 🟡 | skipped silently; exptool treats it as an error |
+| Error message | 🟡 | no log context appended |
+| Log messages | 🟡 | parsed and dropped; the protocol has no set-log-level command |
+| Older-server fallbacks (calibration reuse, 5.2 / 15.6 MHz PRF, IQ imbalance key) | ❌ | always sends the latest keys; servers before RSS 1.9.1 reject setup |
+| Tick unwrapping (u32 wrap) | 🟡 | apps use wrapping deltas only |
+| Time drift monitor | ❌ | |
+| Link timeout scaled from update rate | ❌ | fixed 2 s |
+| Session state checks | ✅ | |
+| Serial transport (RTS/CTS, break on connect) | ✅ | |
+| TCP transport | ✅ | no default port 6110 |
+| Direct USB bulk transport (XC120 / XE121) | ❌ | no such hardware here; low priority |
+| Device auto-detection by VID/PID | ❌ | |
+| Mock server (synthetic frames from a config) | ❌ | replay of recordings exists |
+
+## 10. Applications
+
+All from exptool `a121/algo`; native ports land in `a121-dsp` (M6/M7). The shared helpers in
+`algo/_utils.py` (peak finding and interpolation, temperature compensation, distance filter,
+double-buffering frame filter, PRF/profile selection, strength) are a prerequisite for most of
+them; only distance and FFT-velocity axes exist today.
+
+| Application | Depends on | Needs | native | Notes |
+|---|---|---|---|---|
+| Sparse IQ processing | — | — | ✅ | single subframe per call |
+| Presence processor | — | — | ✅ | all points, no subsweep selection |
+| Presence detector (config → sensor config, subsweep split) | presence processor | — | ❌ | M6 |
+| Distance detector | `_utils` | several groups and sensor IDs | ❌ | M6; I²C variant in `xm125` |
+| Speed detector | — | — | ❌ | M6, see section 7 |
+| Phase tracking | — | — | ❌ | M7 |
+| Breathing | presence processor | — | ❌ | M7 |
+| Vibration | double-buffer filter | continuous sweep mode, 1–2 subsweeps | ❌ | M7 |
+| Touchless button | `_utils` | 1–2 subsweeps | ❌ | M7 |
+| Tank level | distance detector | several groups | ❌ | M7 |
+| Waste level | — | — | ❌ | M7 |
+| Smart presence | presence detector | config swap | ❌ | M7 |
+| Parking | `_utils` | 1–2 subsweeps | ❌ | M7 |
+| Hand motion | presence processor | config swap | ❌ | M7 |
+| Surface velocity | `_utils` | continuous sweeps | ❌ | M7 |
+| Obstacle detection | touchless button, `_utils` | several sensors, subsweeps | 🟡 | range-Doppler + threshold + Kalman exist; no background calibration, depth filter, robot-speed angle |
+| Cargo | distance + presence detectors | alternating configs | ❌ | M7 |
+| Bilateration | distance detector | exactly 2 sensors | ❌ | M7; needs M1 and two sensors |
+
+Rust-only extras not in exptool: non-coherent integration over frames, 2D CA-CFAR on the
+range-Doppler map, multi-target Kalman tracker.
+
+## 11. Recording
+
+| Capability | radar | Notes |
+|---|---|---|
+| Own `.a121rec` format (JSON header + binary frames) | ✅ | |
+| Per-frame result info and IQ | ✅ | tick stored raw, not unwrapped |
+| Session config with groups and sensor IDs | 🟡 | `SensorConfig` only (M1) |
+| Server / client info, UUID, timestamp in header | ❌ | |
+| Several sessions per file | ❌ | |
+| Stored calibrations | ❌ | |
+| Algorithm config and context | ❌ | |
+| Read exptool `.h5` recordings | ❌ | M8 |
+| Write exptool `.h5` recordings | ❌ | M8, only if needed |

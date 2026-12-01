@@ -19,6 +19,9 @@ desktop radar views.
 | [`xm125-sim`](crates/xm125-sim) | no | Register-level model of the I²C distance detector for host tests on [`fake-bus`](https://crates.io/crates/fake-bus) (not published) |
 | [`radar`](apps/radar) | no | The apps and their shared core: sources, recordings, processing pipeline, Kalman target tracking (not published) |
 
+[`docs/coverage.md`](docs/coverage.md) tracks which A121 SDK, Exploration Server and
+application capabilities each crate covers, and what is still missing.
+
 ## Apps
 
 The `radar` crate builds two binaries (features `tui` and `gui`, both on by default):
