@@ -87,7 +87,8 @@ impl fmt::Display for Sensitivity {
     }
 }
 
-/// Signal quality of the distance detector in dB, stored as milli-dB like the register.
+/// Signal quality of the distance and presence detectors in dB, stored as milli-dB like the
+/// registers.
 ///
 /// Higher values average more samples per point (more HWAAS): better SNR, longer
 /// measurements and more power.
@@ -103,8 +104,11 @@ impl fmt::Display for Sensitivity {
 pub struct SignalQuality(i32);
 
 impl SignalQuality {
-    /// 20.8 dB: the module's power-up value.
+    /// 20.8 dB: the power-up value of the distance detector.
     pub const DEFAULT: Self = Self(20_800);
+
+    /// 15 dB: the power-up value of the presence detector.
+    pub const PRESENCE_DEFAULT: Self = Self(15_000);
 
     /// Creates a signal quality from milli-dB, the unit of the register.
     #[must_use]
@@ -164,6 +168,17 @@ pub(crate) fn milli_signed(value: f32) -> i32 {
     };
 
     rounded as i32
+}
+
+/// Converts a non-negative value to milli-units, rounded. Negative values and NaN become 0;
+/// values beyond the range saturate (float-to-integer `as` casts saturate).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the cast saturates by definition, which is the documented behavior"
+)]
+pub(crate) fn milli_unsigned(value: f32) -> u32 {
+    (value * 1000.0 + 0.5) as u32
 }
 
 #[cfg(test)]

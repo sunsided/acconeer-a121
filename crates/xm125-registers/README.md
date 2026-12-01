@@ -5,10 +5,12 @@ A typed map of the registers of the Acconeer XM125 I²C applications, built on
 32-bit big-endian values.
 
 - `common`: version, protocol status, measure counter, application ID;
-- `distance`: the I²C Distance Detector application.
+- `distance`: the I²C Distance Detector application;
+- `presence`: the I²C Presence Detector application.
 
-`no_std`; enable `defmt` for `defmt::Format` on all types. The map follows the "XM125 I2C
-Distance Detector User Guide" and was checked against the SDK header.
+`no_std`; enable `defmt` for `defmt::Format` on all types. The maps follow the "XM125 I2C
+Distance Detector User Guide" and the "XM125 I2C Presence Detector User Guide", and were
+checked against the SDK headers.
 
 ## License
 

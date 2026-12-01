@@ -13,6 +13,9 @@
 //!     Xm125 --> DistanceDetector: into_distance_detector()
 //!     DistanceDetector --> DistanceDetector: configure() / measure() / recalibrate()
 //!     DistanceDetector --> Xm125: reset_module()
+//!     Xm125 --> PresenceDetector: into_presence_detector()
+//!     PresenceDetector --> PresenceDetector: configure() / start() / read_result() / stop()
+//!     PresenceDetector --> Xm125: reset_module()
 //! ```
 //!
 //! ## Example
@@ -32,6 +35,24 @@
 //! # Ok(()) }
 //! ```
 //!
+//! The presence detector runs on its own after [`PresenceDetector::start`]; the host reads
+//! the last result when it wants:
+//!
+//! ```no_run
+//! # fn demo<I: embedded_hal::i2c::I2c, D: embedded_hal::delay::DelayNs>(i2c: I, mut delay: D) -> Result<(), xm125::Error<I::Error>> {
+//! use xm125::{PresenceConfig, Xm125};
+//!
+//! let mut detector = Xm125::new(i2c).into_presence_detector()?;
+//! detector.reconfigure(&PresenceConfig::new(300, 2500).with_frame_rate_hz(10.0), &mut delay)?;
+//! detector.start(&mut delay)?;
+//!
+//! let result = detector.read_result()?;
+//! if result.detected {
+//!     // result.distance_mm
+//! }
+//! # Ok(()) }
+//! ```
+//!
 //! ## Pins
 //!
 //! The driver uses the bus only. The application needs `WAKE_UP` high and waits for
@@ -43,12 +64,15 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod app;
 mod distance;
 mod error;
+mod presence;
 mod units;
 
 pub use distance::{DistanceConfig, DistanceDetector, Measurement, Peak};
 pub use error::Error;
+pub use presence::{PresenceConfig, PresenceDetector, PresenceResult};
 pub use units::{Sensitivity, SignalQuality};
 pub use xm125_registers as registers;
 pub use xm125_registers::{DEFAULT_DEVICE_ADDRESS, GND_DEVICE_ADDRESS, VIN_DEVICE_ADDRESS};
@@ -138,8 +162,25 @@ impl<I2C: I2c> Xm125<I2C> {
     /// Returns [`Error::WrongApplication`] if another application runs, and the errors
     /// of [`Xm125::application_id`].
     pub fn into_distance_detector(mut self) -> Result<DistanceDetector<I2C>, Error<I2C::Error>> {
+        self.expect_application(ApplicationId::DistanceDetector)?;
+        Ok(DistanceDetector::new(self))
+    }
+
+    /// Checks that the module runs the presence detector and returns its handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::WrongApplication`] if another application runs, and the errors
+    /// of [`Xm125::application_id`].
+    pub fn into_presence_detector(mut self) -> Result<PresenceDetector<I2C>, Error<I2C::Error>> {
+        self.expect_application(ApplicationId::PresenceDetector)?;
+        Ok(PresenceDetector::new(self))
+    }
+
+    /// Fails with [`Error::WrongApplication`] unless the module runs `expected`.
+    fn expect_application(&mut self, expected: ApplicationId) -> Result<(), Error<I2C::Error>> {
         match self.application_id()? {
-            ApplicationId::DistanceDetector => Ok(DistanceDetector::new(self)),
+            id if id == expected => Ok(()),
             other => Err(Error::WrongApplication(other)),
         }
     }

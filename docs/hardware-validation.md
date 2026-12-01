@@ -13,6 +13,19 @@ Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
 ## Pending
 
+### XM125 I²C presence app (#14)
+
+Firmware: stock `i2c_presence_detector.bin` on the XM125, `firmware/mkr-xm125` with
+`--features presence` on the MKR (`task flash APP=presence`, then
+`task fw:run -- --features presence`).
+
+- [ ] Detection on GPIO: `MISC_GPIO0` (XE125 header) is high while presence is detected,
+  low otherwise. Check with a meter or LED.
+- [ ] Reset the MKR while the detector runs: `reconfigure()` restarts the module and the log
+  continues without a power cycle.
+- [ ] The status after `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits. Record
+  which other OK bits the real module sets (needs a status log line).
+
 ### Exploration Server client gaps (M4)
 
 Firmware: stock Exploration Server. Run the automated part with
@@ -70,6 +83,21 @@ bootloader (DFU), because SWD did not attach (see below); there is no defmt log 
 
 ## Done
 
+- 2026-12-01, #14, stock I²C presence app, MKR with `--features presence`:
+  - The driver wakes the module, checks app ID 2, reads RSS 1.14.0, configures
+    300..2500 mm and starts without `configuration failed` or `start failed`.
+  - The first three results are all zero (no frame yet, temperature 0 °C).
+  - Static object only, about 15 cm in front of the sensor (outside the 300..2500 mm range):
+    PRESENT at 420 mm for about 12 s after start, inter score 1.8 → 3.7 → 1.1, then
+    `presence false`. Likely the strong close reflector leaking into the start of the range
+    while the detector filters settle.
+  - Sticky flag: one read shows `presence false (sticky true)`, the next `sticky false`.
+  - Person moving at 0.6–1.0 m: PRESENT throughout, inter score up to 35, intra up to 9,
+    distances 640 and 940 mm. Some reads report 300 or 420 mm, probably the near-range
+    leakage of the close object. Distances come in coarse steps, which follow from the profile
+    and step length the app picks for the range.
+  - Open: whether a strong reflector just before the range start causes PRESENT in steady
+    state, or only while the filters settle. Retest with the object removed, then at 15 cm.
 - 2026-12-01, #11, `xm125-fw` flashed over the UART bootloader:
   `python3 -m acconeer.exptool.flash flash XE125 --image xm125-fw.bin --port /dev/ttyUSB0`
   (the `.bin` from `llvm-objcopy -O binary`).
