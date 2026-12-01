@@ -1,0 +1,72 @@
+# Acconeer A121 / XM125 in Rust
+
+Rust crates and tools for the [Acconeer](https://www.acconeer.com/) A121 pulsed coherent
+radar and the XM125 module: the SDK data model, a client for the Exploration Server,
+signal processing, an `embedded-hal` driver for the I²C applications, and terminal and
+desktop radar views.
+
+> **Unofficial.** This project is not affiliated with or endorsed by Acconeer AB.
+> "Acconeer", "A121" and "XM125" are used to name the hardware these crates work with.
+
+## Crates
+
+| Crate | `no_std` | What it does |
+|---|---|---|
+| [`a121`](crates/a121) | yes | Sensor and subsweep configuration with the SDK's validation rules, metadata, result info, IQ frames |
+| [`a121-exploration`](crates/a121-exploration) | no | Client for the Exploration Server protocol over serial (USB/UART) or TCP |
+| [`a121-dsp`](crates/a121-dsp) | no | Range-Doppler map, 2D CA-CFAR, non-coherent integration, presence detector |
+| [`xm125-registers`](crates/xm125-registers) | yes | Typed register map of the XM125 I²C applications (distance detector, common registers) |
+| [`xm125`](crates/xm125) | yes | `embedded-hal` 1.0 driver for the XM125 I²C distance detector |
+| [`xm125-sim`](crates/xm125-sim) | no | Register-level model of the I²C distance detector for host tests on [`fake-bus`](https://crates.io/crates/fake-bus) |
+| `radar-core` | no | Shared core of the apps: sources, recordings, processing pipeline, Kalman target tracking |
+
+## Apps
+
+- **`radar-tui`**: range profile, waterfall, range-Doppler map with CFAR targets, tracks
+  and presence, in the terminal.
+- **`radar-gui`**: the same views on physical axes (egui), plus a live editor for the
+  sensor configuration.
+
+Both read a live Exploration Server or replay a recording:
+
+```sh
+task run:gui                                   # XE125 on /dev/ttyUSB0
+task run:tui PORT=/dev/ttyACM0 -- --preset presence
+task run:gui:replay FILE=recording-1764600000.a121rec
+```
+
+## Hardware
+
+- **XE125 over USB**: flash the Exploration Server firmware with the Acconeer flash tool,
+  then use `a121-exploration` and the apps. The client resets the server with a UART break
+  and uses RTS/CTS flow control at up to 2 Mbaud.
+- **XM125 over I²C**: flash an I²C application (for example the distance detector) and use
+  `xm125` from any `embedded-hal` 1.0 host. Default address `0x52`, up to 400 kHz.
+
+The Acconeer SDK, its firmware images and libraries are not part of this repository. Get
+them from the [Acconeer developer site](https://developer.acconeer.com/).
+
+## Development
+
+```sh
+task ci        # format check, pedantic clippy, docs, tests
+task --list    # all tasks
+```
+
+## License
+
+Licensed under any of
+
+- European Union Public Licence, Version 1.2 ([LICENSE-EUPL](LICENSE-EUPL) or
+  <https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
+  <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
+
+at your option. `a121-dsp` contains ports of the Acconeer Python Exploration Tool
+algorithms, which are under the Clear BSD license (`BSD-3-Clause-Clear`); those parts
+are licensed under both. [`REUSE.toml`](REUSE.toml) lists the files.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for
+inclusion in this work by you shall be licensed as above, without any additional terms
+or conditions.

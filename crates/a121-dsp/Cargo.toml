@@ -4,9 +4,11 @@ description = "Signal processing for Acconeer A121 IQ frames: range-Doppler maps
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+# Ports of Clear BSD code from the Acconeer Python Exploration Tool, see README.
+license = "(EUPL-1.2 OR MIT OR Apache-2.0) AND BSD-3-Clause-Clear"
 authors.workspace = true
 repository.workspace = true
+readme = "README.md"
 keywords = ["radar", "acconeer", "a121", "cfar", "dsp"]
 categories = ["science", "hardware-support"]
 

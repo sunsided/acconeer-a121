@@ -16,28 +16,28 @@ members = [
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-license = "MIT OR Apache-2.0"
-authors = ["Markus Mayer"]
+license = "EUPL-1.2 OR MIT OR Apache-2.0"
+authors = ["Markus Mayer <widemeadows@gmail.com>"]
 repository = "https://github.com/sunsided/acconeer"
 
 [workspace.dependencies]
-a121 = { path = "crates/a121" }
-a121-exploration = { path = "crates/a121-exploration" }
+a121 = { version = "0.1.0", path = "crates/a121" }
+a121-exploration = { version = "0.1.0", path = "crates/a121-exploration" }
 radar-core = { path = "crates/radar-core" }
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.30"
 eframe = "0.37"
 egui_plot = "0.38"
 minikalman = "0.9.1"
-a121-dsp = { path = "crates/a121-dsp" }
+a121-dsp = { version = "0.1.0", path = "crates/a121-dsp" }
 heapless = "0.8"
 bitfield-struct = "0.13.0"
 defmt = "1.0.1"
 embedded-hal = "1.0.0"
 fake-bus = "0.1.0"
 hardware-registers = { version = "0.5.0", default-features = false, features = ["i2c"] }
-xm125-registers = { path = "crates/xm125-registers" }
-xm125-sim = { path = "crates/xm125-sim" }
+xm125-registers = { version = "0.1.0", path = "crates/xm125-registers" }
+xm125-sim = { version = "0.1.0", path = "crates/xm125-sim" }
 num-complex = { version = "0.4", default-features = false }
 rustfft = "6.4"
 serde = { version = "1", default-features = false, features = ["derive"] }
