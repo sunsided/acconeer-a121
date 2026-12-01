@@ -42,10 +42,18 @@ fn connects_to_an_a121_server() {
 fn rejects_baud_rates_out_of_range() {
     let mut client = open();
     let max = client.system_info().max_baudrate().expect("max baud rate");
-    assert!(matches!(client.set_baud_rate(9600), Err(Error::BaudRate { .. })));
-    assert!(matches!(client.set_baud_rate(max + 1), Err(Error::BaudRate { .. })));
+    assert!(matches!(
+        client.set_baud_rate(9600),
+        Err(Error::BaudRate { .. })
+    ));
+    assert!(matches!(
+        client.set_baud_rate(max + 1),
+        Err(Error::BaudRate { .. })
+    ));
 
-    client.setup_single(&SensorConfig::default(), None).expect("setup");
+    client
+        .setup_single(&SensorConfig::default(), None)
+        .expect("setup");
     assert!(!stream(&mut client, 5));
 }
 
