@@ -10,6 +10,9 @@
 //! - [`common`]: version, protocol status, measure counter and application ID.
 //! - [`distance`]: the I²C Distance Detector application.
 //! - [`presence`]: the I²C Presence Detector application.
+//! - [`breathing`]: the I²C Breathing Reference Application.
+//! - [`cargo`]: the I²C Cargo Example Application. Its status and command registers are
+//!   at other addresses than in the other applications.
 //!
 //! ## Wire format
 //!
@@ -17,12 +20,15 @@
 //! sends two address bytes and four data bytes; a read writes two address bytes and reads
 //! four data bytes. Longer transfers auto-increment the address by one per four bytes.
 //!
-//! The register maps follow the "XM125 I2C Distance Detector User Guide" and the "XM125 I2C
-//! Presence Detector User Guide" by Acconeer AB.
+//! The register maps follow the XM125 I²C user guides of the Distance Detector, the Presence
+//! Detector, the Breathing Reference Application and the Cargo Example Application by
+//! Acconeer AB.
 #![no_std]
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+pub mod breathing;
+pub mod cargo;
 pub mod common;
 pub mod distance;
 pub mod presence;

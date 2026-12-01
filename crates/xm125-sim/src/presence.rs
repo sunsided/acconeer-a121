@@ -4,6 +4,7 @@
 //! [`Xm125Model::set_presence`] against the configured interval and thresholds, and
 //! updates the result registers.
 
+use xm125_registers::common::ApplicationId;
 use xm125_registers::presence::Command;
 
 use crate::{RESULT_ADDRESS, Xm125Model};
@@ -115,11 +116,11 @@ pub struct Presence {
 #[derive(Debug, Copy, Clone, Default)]
 pub(crate) struct State {
     /// `START_DETECTOR` ran and `STOP_DETECTOR` did not.
-    running: bool,
+    pub(crate) running: bool,
     /// The simulated target. `None` is an empty room.
-    target: Option<Presence>,
+    pub(crate) target: Option<Presence>,
     /// The next frame reports a detector error.
-    fail_next: bool,
+    pub(crate) fail_next: bool,
     /// The frame rate the detector achieves, in millihertz. 0 until the first start.
     pub(crate) actual_frame_rate: u32,
 }
@@ -151,12 +152,13 @@ impl Xm125Model {
         self.presence.target = target;
     }
 
-    /// Makes the next frame report a detector error in the presence result.
+    /// Makes the next frame fail: a detector error in the presence result, or an
+    /// application error in the status of the breathing application.
     pub fn fail_detector(&mut self) {
         self.presence.fail_next = true;
     }
 
-    /// Returns `true` while the presence detector runs.
+    /// Returns `true` while the presence detector or the breathing application runs.
     #[must_use]
     pub fn is_running(&self) -> bool {
         self.presence.running
@@ -171,10 +173,15 @@ impl Xm125Model {
             && self.result[0] & DETECTED != 0
     }
 
-    /// Runs one frame of a running presence detector and updates the result registers.
-    /// Does nothing while the detector is stopped.
+    /// Runs one frame of a running presence detector or breathing application and updates
+    /// the result registers. Does nothing while the application is stopped.
     pub fn run_frame(&mut self) {
         if !self.presence.running {
+            return;
+        }
+
+        if self.application == ApplicationId::RefAppBreathing {
+            self.run_breathing_frame();
             return;
         }
 
@@ -270,7 +277,7 @@ impl Xm125Model {
     }
 
     /// Returns a configuration register, or 0 for an address without one.
-    fn config_value(&self, address: u16) -> u32 {
+    pub(crate) fn config_value(&self, address: u16) -> u32 {
         self.config.get(&address).copied().unwrap_or(0)
     }
 }

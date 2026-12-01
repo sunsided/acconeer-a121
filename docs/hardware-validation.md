@@ -59,6 +59,47 @@ Firmware: stock `i2c_presence_detector.bin` on the XM125, `firmware/mkr-xm125` w
 - [ ] The status after `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits. Record
   which other OK bits the real module sets (needs a status log line).
 
+### XM125 I²C breathing app (M5)
+
+Firmware: stock `i2c_ref_app_breathing.bin` on the XM125, `firmware/mkr-xm125` with
+`--features breathing` on the MKR. Needs the user at the bench: `task flash APP=breathing`,
+then `task fw:run -- --features breathing`.
+
+- [ ] The driver wakes the module, checks app ID 3, configures 300..1500 mm and starts
+  without `configuration failed` or `start failed`. The status after
+  `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits.
+- [ ] The first reads show state `Init`; with nobody in range the state becomes
+  `NoPresence`.
+- [ ] A person sits still at about 0.8 m: the state goes to `DetermineDistance` for about
+  5 s, then to `EstimateBreathingRate`. After about 20 s (the time series length) a rate
+  appears with `ready` set. Count breaths for one minute and compare; record both values.
+- [ ] The person moves an arm: the state becomes `IntraPresence` and no new rate comes.
+- [ ] Sticky flag: one read shows `sticky true` after a new rate, the next read `false`.
+- [ ] Reset the MKR while the app runs: `reconfigure()` restarts the module and the log
+  continues without a power cycle.
+
+### XM125 I²C cargo app (M5)
+
+Firmware: stock `i2c_example_cargo.bin` on the XM125, `firmware/mkr-xm125` with
+`--features cargo` on the MKR. Needs the user at the bench: `task flash APP=cargo`, then
+`task fw:run -- --features cargo`.
+
+- [ ] The driver wakes the module, checks app ID 4 and configures a 10 ft container with
+  presence enabled, without `configuration failed`. This also checks the status register at
+  `0x0004` and the command register at `0x0030` on real hardware.
+- [ ] Record the status after `APPLY_CONFIGURATION`. The user guide's example expects all
+  eight OK bits (0 to 7) and nothing else.
+- [ ] Fill level: put a flat reflector at 1.00 m and 2.00 m. `cargo at` reads the distance;
+  `fill level` is the container length (about 3 m for 10 ft) minus it. Record the length
+  that the app uses (level + distance).
+- [ ] Presence burst: each burst takes about 5 s and ends without `Timeout`. A person who
+  moves in front of the sensor gives `presence true`; an empty scene gives `false`. Record
+  the actual presence update rate and the max scores.
+- [ ] Read back the tuning registers (`0x0012`, `0x0013`, `0x0015` to `0x0019`) before
+  the first configuration and record them: the user guide gives no power-up values.
+- [ ] Reset the MKR during a presence burst: `reconfigure()` waits for the burst to end,
+  restarts the module and the log continues without a power cycle.
+
 ### Exploration Server client gaps (M4)
 
 Firmware: stock Exploration Server. Run the automated part with

@@ -5,7 +5,7 @@ use core::fmt;
 
 use xm125_registers::UnknownValue;
 use xm125_registers::common::ApplicationId;
-use xm125_registers::{distance, presence};
+use xm125_registers::{breathing, cargo, distance, presence};
 
 /// An error of the XM125 driver. `E` is the error type of the I²C bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,10 +24,17 @@ pub enum Error<E> {
     /// The presence detector reported an error. Reset the module with
     /// [`PresenceDetector::reset_module`](crate::PresenceDetector::reset_module).
     PresenceDetector(presence::DetectorStatus),
+    /// The breathing application reported an error. Restart the module with
+    /// [`BreathingApp::reconfigure`](crate::BreathingApp::reconfigure).
+    Breathing(breathing::AppStatus),
+    /// The cargo application reported an error. Restart the module with
+    /// [`CargoApp::reconfigure`](crate::CargoApp::reconfigure).
+    Cargo(cargo::ApplicationStatus),
     /// The detector stayed busy longer than the [`PollLimits`](crate::PollLimits).
     Timeout,
     /// The result register reports a failed measurement: `MEASURE_DISTANCE_ERROR` of the
-    /// distance detector, or `DETECTOR_ERROR` of the presence detector.
+    /// distance detector, `DETECTOR_ERROR` of the presence detector, or a cargo result that
+    /// is not valid (the measurement is not activated in the configuration).
     MeasureFailed,
     /// The configuration cannot change after it was applied. Reset the module first.
     AlreadyConfigured,
@@ -60,6 +67,20 @@ impl<E: fmt::Debug> fmt::Display for Error<E> {
                 write!(
                     f,
                     "presence detector error, status {:#010x}",
+                    status.into_bits()
+                )
+            }
+            Self::Breathing(status) => {
+                write!(
+                    f,
+                    "breathing application error, status {:#010x}",
+                    status.into_bits()
+                )
+            }
+            Self::Cargo(status) => {
+                write!(
+                    f,
+                    "cargo application error, status {:#010x}",
                     status.into_bits()
                 )
             }

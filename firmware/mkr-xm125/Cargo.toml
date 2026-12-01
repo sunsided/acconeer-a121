@@ -15,6 +15,10 @@ publish = false
 [features]
 # Drive the I²C Presence Detector instead of the Distance Detector.
 presence = []
+# Drive the I²C Breathing Reference Application instead.
+breathing = []
+# Drive the I²C Cargo Example Application instead.
+cargo = []
 
 [dependencies]
 atsamd-hal = { version = "0.23", default-features = false, features = ["samd21g", "samd21g-rt", "defmt"] }

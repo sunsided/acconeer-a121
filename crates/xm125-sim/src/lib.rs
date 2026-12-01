@@ -1,12 +1,11 @@
 //! # Acconeer XM125 I²C application model
 //!
-//! A register-level model of the I²C Distance Detector and Presence Detector applications
-//! on the XM125, for host tests of drivers on a [`fake_bus::FakeI2c`] bus ([`FakeI2c`]).
-//! [`Xm125Model::new`] runs the distance detector, [`Xm125Model::presence`] the presence
-//! detector.
+//! A register-level model of the XM125 I²C applications, for host tests of drivers on a
+//! [`fake_bus::FakeI2c`] bus ([`FakeI2c`]). [`Xm125Model::new`] runs the distance detector,
+//! [`Xm125Model::presence`] the presence detector, [`Xm125Model::breathing`] the breathing
+//! reference application and [`Xm125Model::cargo`] the cargo example application.
 //!
-//! The model implements, following the "XM125 I2C Distance Detector User Guide" and the
-//! "XM125 I2C Presence Detector User Guide":
+//! The model implements, following the XM125 I²C user guides of these applications:
 //!
 //! - the register protocol: 16-bit big-endian address, then 32-bit big-endian values, with
 //!   the address incremented by one per four bytes; the address of a write stays selected
@@ -20,24 +19,31 @@
 //!
 //! Distance measurements report the reflectors of a scene ([`Xm125Model::set_scene`]) that
 //! lie in the configured interval, sorted as configured. The presence detector reports a
-//! moving target ([`Xm125Model::set_presence`]) once per [`Xm125Model::run_frame`].
+//! moving target ([`Xm125Model::set_presence`]) once per [`Xm125Model::run_frame`]. The
+//! breathing application reports a breathing person ([`Xm125Model::set_breather`]) once per
+//! [`Xm125Model::run_frame`]. The cargo application measures the closest reflector of the
+//! scene as the cargo front, and the presence target in its presence burst.
 //!
 //! ## Not modelled
 //!
 //! Timing, the `WAKE_UP` and `MCU_INT` pins, low power modes, the debug UART, the
 //! threshold methods (every reflector in the interval is a peak), and the presence filters
-//! (the scores are the scores of the target).
+//! (the scores are the scores of the target), and the breathing analysis (the rate is the
+//! rate of the breather).
 
+mod breathing;
 mod bus;
+mod cargo;
 mod presence;
 
 use std::collections::BTreeMap;
 
+pub use breathing::Breather;
 pub use bus::FakeI2c;
 pub use presence::Presence;
+use xm125_registers::DEFAULT_DEVICE_ADDRESS;
 use xm125_registers::common::{ApplicationId, RESET_MODULE_COMMAND};
 use xm125_registers::distance::{Command, DetectorStatus, MAX_PEAKS, PeakSorting};
-use xm125_registers::{DEFAULT_DEVICE_ADDRESS, Register};
 
 /// Protocol status bit: unexpected transfer.
 pub const PROTOCOL_STATE_ERROR: u32 = 1 << 0;
@@ -53,14 +59,41 @@ pub const WRITE_TO_READ_ONLY: u32 = 1 << 4;
 /// RSS version the model reports: 1.14.0.
 pub const MODEL_VERSION: u32 = 0x0001_0e00;
 
-/// Addresses of the registers that are read-only.
-const READ_ONLY: [u16; 5] = [0x0000, 0x0001, 0x0002, 0x0003, 0xffff];
+/// Addresses of the read-only registers that all applications have.
+const READ_ONLY: [u16; 4] = [0x0000, 0x0001, 0x0002, 0xffff];
 
-/// Address of the result register.
+/// Address of the result register, in all applications but the cargo example.
 const RESULT_ADDRESS: u16 = 0x0010;
 
-/// Address of the command register.
-const COMMAND_ADDRESS: u16 = 0x0100;
+/// Where an application has its status, command and result registers.
+#[derive(Debug, Copy, Clone)]
+struct Layout {
+    /// Address of the status register.
+    status: u16,
+    /// Address of the command register.
+    command: u16,
+    /// Address of the first result register.
+    result: u16,
+    /// The busy bit of the status register.
+    busy: u32,
+    /// The error bits of the status register. They block all commands but a reset.
+    error_mask: u32,
+}
+
+/// Layout of the distance detector.
+const DISTANCE_LAYOUT: Layout = Layout {
+    status: 0x0003,
+    command: 0x0100,
+    result: RESULT_ADDRESS,
+    busy: 1 << 31,
+    error_mask: DetectorStatus::ERROR_MASK,
+};
+
+/// Layout of the presence detector and the breathing application.
+const PRESENCE_LAYOUT: Layout = Layout {
+    error_mask: xm125_registers::presence::DetectorStatus::ERROR_MASK,
+    ..DISTANCE_LAYOUT
+};
 
 /// Number of distance result registers: result, then ten distances and ten strengths.
 const DISTANCE_RESULT_COUNT: u16 = 1 + 2 * 10;
@@ -141,8 +174,10 @@ pub struct Xm125Model {
     calibration_needed: bool,
     /// Sensor temperature in degrees Celsius.
     temperature: i16,
-    /// State of the presence detector. Unused by the distance detector.
+    /// State of the presence detector, also the presence target of the cargo application.
     presence: presence::State,
+    /// State of the breathing application.
+    breathing: breathing::State,
 }
 
 impl Default for Xm125Model {
@@ -164,11 +199,27 @@ impl Xm125Model {
         Self::with_application(ApplicationId::PresenceDetector)
     }
 
-    /// Creates a model of `application`, freshly powered on. Every application other than
-    /// the presence detector gets the distance detector behavior.
+    /// Creates a breathing reference application model at the default address 0x52,
+    /// freshly powered on.
+    #[must_use]
+    pub fn breathing() -> Self {
+        Self::with_application(ApplicationId::RefAppBreathing)
+    }
+
+    /// Creates a cargo example application model at the default address 0x52, freshly
+    /// powered on.
+    #[must_use]
+    pub fn cargo() -> Self {
+        Self::with_application(ApplicationId::ExampleCargo)
+    }
+
+    /// Creates a model of `application`, freshly powered on. The door open detection gets
+    /// the distance detector behavior.
     fn with_application(application: ApplicationId) -> Self {
         let defaults: &[(u16, u32)] = match application {
             ApplicationId::PresenceDetector => &presence::CONFIG_DEFAULTS,
+            ApplicationId::RefAppBreathing => &breathing::CONFIG_DEFAULTS,
+            ApplicationId::ExampleCargo => &cargo::CONFIG_DEFAULTS,
             _ => &CONFIG_DEFAULTS,
         };
 
@@ -192,6 +243,16 @@ impl Xm125Model {
             calibration_needed: false,
             temperature: 25,
             presence: presence::State::default(),
+            breathing: breathing::State::default(),
+        }
+    }
+
+    /// Returns where the application has its status, command and result registers.
+    fn layout(&self) -> Layout {
+        match self.application {
+            ApplicationId::PresenceDetector | ApplicationId::RefAppBreathing => PRESENCE_LAYOUT,
+            ApplicationId::ExampleCargo => cargo::LAYOUT,
+            _ => DISTANCE_LAYOUT,
         }
     }
 
@@ -228,7 +289,7 @@ impl Xm125Model {
             0x0000 => Some(MODEL_VERSION),
             0x0001 => Some(self.protocol_status),
             0x0002 => Some(self.measure_counter),
-            0x0003 => Some(self.status_value()),
+            a if a == self.layout().status => Some(self.status_value()),
             0xffff => Some(self.application as u32),
             a if self.is_result(a) => self.result_value(a),
             a => self.config.get(&a).copied(),
@@ -239,24 +300,36 @@ impl Xm125Model {
     fn is_result(&self, address: u16) -> bool {
         match self.application {
             ApplicationId::PresenceDetector => presence::is_result(address),
+            ApplicationId::RefAppBreathing => breathing::is_result(address),
+            ApplicationId::ExampleCargo => cargo::is_result(address),
             _ => (RESULT_ADDRESS..RESULT_ADDRESS + DISTANCE_RESULT_COUNT).contains(&address),
         }
     }
 
     /// Returns the value of a result register.
     fn result_value(&self, address: u16) -> Option<u32> {
-        if address == presence::ACTUAL_FRAME_RATE_ADDRESS {
+        let actual_rate = match self.application {
+            ApplicationId::PresenceDetector => Some(presence::ACTUAL_FRAME_RATE_ADDRESS),
+            ApplicationId::ExampleCargo => Some(cargo::ACTUAL_UPDATE_RATE_ADDRESS),
+            _ => None,
+        };
+
+        if actual_rate == Some(address) {
             return Some(self.presence.actual_frame_rate);
         }
 
-        self.result
-            .get(usize::from(address - RESULT_ADDRESS))
-            .copied()
+        let index = address.checked_sub(self.layout().result)?;
+        self.result.get(usize::from(index)).copied()
     }
 
     /// Returns the detector status with the busy bit.
     fn status_value(&self) -> u32 {
-        let busy = if self.pending.is_some() { 1 << 31 } else { 0 };
+        let busy = if self.pending.is_some() {
+            self.layout().busy
+        } else {
+            0
+        };
+
         self.detector_status | busy
     }
 
@@ -296,7 +369,7 @@ impl Xm125Model {
 
     /// Sends one byte of a read. Reading the status register advances a busy command.
     pub fn i2c_read(&mut self) -> u8 {
-        if self.read_index == 0 && self.pointer == DetectorStatus::ADDRESS {
+        if self.read_index == 0 && self.pointer == self.layout().status {
             self.advance_command();
         }
 
@@ -326,7 +399,7 @@ impl Xm125Model {
 
     /// Returns the value of a register for a read, and flags unknown addresses.
     fn read_value(&mut self, address: u16) -> u32 {
-        if address == COMMAND_ADDRESS {
+        if address == self.layout().command {
             return 0;
         }
 
@@ -338,19 +411,26 @@ impl Xm125Model {
 
     /// Applies the side effect of a complete read of a register.
     fn register_read(&mut self, address: u16) {
-        if self.application == ApplicationId::PresenceDetector && address == RESULT_ADDRESS {
+        let has_sticky_flag = matches!(
+            self.application,
+            ApplicationId::PresenceDetector | ApplicationId::RefAppBreathing
+        );
+
+        // Both applications keep the sticky flag in bit 1 of the first result register.
+        if has_sticky_flag && address == RESULT_ADDRESS {
             self.clear_sticky();
         }
     }
 
     /// Writes one register.
     fn write_register(&mut self, address: u16, value: u32) {
-        if READ_ONLY.contains(&address) || self.is_result(address) {
+        let layout = self.layout();
+        if READ_ONLY.contains(&address) || address == layout.status || self.is_result(address) {
             self.protocol_status |= WRITE_TO_READ_ONLY;
             return;
         }
 
-        if address == COMMAND_ADDRESS {
+        if address == layout.command {
             self.start_command(value);
             return;
         }
@@ -371,7 +451,7 @@ impl Xm125Model {
     /// Starts a command. Commands during a busy phase or after a detector error fail.
     fn start_command(&mut self, command: u32) {
         let blocked = self.pending.is_some()
-            || (self.detector_status & DetectorStatus::ERROR_MASK != 0
+            || (self.detector_status & self.layout().error_mask != 0
                 && command != RESET_MODULE_COMMAND);
 
         if blocked || !self.is_command(command) {
@@ -385,6 +465,7 @@ impl Xm125Model {
                 busy_polls: self.busy_polls,
                 temperature: self.temperature,
                 presence: self.presence.after_restart(),
+                breathing: self.breathing.after_restart(),
                 ..Self::with_application(self.application)
             };
             return;
@@ -405,11 +486,16 @@ impl Xm125Model {
         }
 
         self.pending = None;
-        if self.application == ApplicationId::PresenceDetector {
-            self.run_presence_command(command);
-            return;
+        match self.application {
+            ApplicationId::PresenceDetector => self.run_presence_command(command),
+            ApplicationId::RefAppBreathing => self.run_breathing_command(command),
+            ApplicationId::ExampleCargo => self.run_cargo_command(command),
+            _ => self.run_distance_command(command),
         }
+    }
 
+    /// Runs a distance detector command after its busy phase.
+    fn run_distance_command(&mut self, command: u32) {
         match Command::try_from(command) {
             Ok(Command::ApplyConfigAndCalibrate) => {
                 self.apply_configuration();
@@ -426,6 +512,8 @@ impl Xm125Model {
     fn is_command(&self, command: u32) -> bool {
         match self.application {
             ApplicationId::PresenceDetector => presence::is_command(command),
+            ApplicationId::RefAppBreathing => breathing::is_command(command),
+            ApplicationId::ExampleCargo => cargo::is_command(command),
             _ => Command::try_from(command).is_ok(),
         }
     }

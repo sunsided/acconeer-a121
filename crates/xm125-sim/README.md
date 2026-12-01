@@ -1,7 +1,7 @@
 # XM125 I²C application model
 
-A register-level behavioral model of the Acconeer XM125 I²C Distance Detector and Presence
-Detector applications, for host tests of drivers on a [`fake-bus`](https://crates.io/crates/fake-bus) I²C bus.
+A register-level behavioral model of the Acconeer XM125 I²C applications (Distance Detector,
+Presence Detector, Breathing Reference Application, Cargo Example Application), for host tests of drivers on a [`fake-bus`](https://crates.io/crates/fake-bus) I²C bus.
 
 ```rust
 use core::cell::RefCell;
@@ -15,10 +15,13 @@ let bus = FakeI2c::new(&model); // pass to any embedded-hal 1.0 I²C driver
 
 `Xm125Model::presence()` runs the presence detector instead: `set_presence` places a moving
 target, `run_frame` runs one detector frame, and `gpio_high` reads the detection output.
+`Xm125Model::breathing()` runs the breathing application on the person of `set_breather`.
+`Xm125Model::cargo()` runs the cargo application: the closest scene reflector is the cargo
+front, and the presence target is the result of a presence burst.
 
 It models the register protocol, protocol error flags, configuration defaults and locking,
 and the commands with a busy phase. It does not model timing, pins, threshold methods or
-the presence filters.
+the presence filters and the breathing analysis.
 
 ## License
 

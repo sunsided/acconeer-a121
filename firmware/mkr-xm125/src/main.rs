@@ -7,6 +7,15 @@
 //! it, and logs the presence result twice per second. The XM125 then needs the presence
 //! image (`task flash APP=presence`).
 //!
+//! With the `breathing` feature, the board starts the I²C Breathing Reference Application
+//! and logs its state and breathing rate twice per second (`task flash APP=breathing`).
+//!
+//! With the `cargo` feature, the board configures the I²C Cargo Example Application for a
+//! 10 ft container and logs a fill level measurement and a 5 s presence burst in turn
+//! (`task flash APP=cargo`).
+//!
+//! The application features exclude each other.
+//!
 //! Wiring (both boards powered over USB, 3.3 V logic, common GND):
 //!
 //! | MKR pin    | SAMD21 | XE125 signal |
@@ -18,6 +27,13 @@
 //! | GND        |        | GND          |
 #![no_std]
 #![no_main]
+
+#[cfg(any(
+    all(feature = "presence", feature = "breathing"),
+    all(feature = "presence", feature = "cargo"),
+    all(feature = "breathing", feature = "cargo"),
+))]
+compile_error!("enable at most one of the features presence, breathing and cargo");
 
 use atsamd_hal as hal;
 use defmt_rtt as _;
@@ -92,12 +108,16 @@ fn main() -> ! {
 
     #[cfg(feature = "presence")]
     run_presence(device, &mut delay);
-    #[cfg(not(feature = "presence"))]
+    #[cfg(feature = "breathing")]
+    run_breathing(device, &mut delay);
+    #[cfg(feature = "cargo")]
+    run_cargo(device, &mut delay);
+    #[cfg(not(any(feature = "presence", feature = "breathing", feature = "cargo")))]
     run_distance(device, &mut delay);
 }
 
 /// Configures the distance detector and logs its peaks forever.
-#[cfg(not(feature = "presence"))]
+#[cfg(not(any(feature = "presence", feature = "breathing", feature = "cargo")))]
 fn run_distance<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: &mut D) -> ! {
     use xm125::DistanceConfig;
 
@@ -171,6 +191,93 @@ fn run_presence<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: 
     }
 }
 
+/// Configures and starts the breathing application and logs its result forever.
+#[cfg(feature = "breathing")]
+fn run_breathing<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: &mut D) -> ! {
+    let config = xm125::BreathingConfig::default();
+
+    let mut app = match device.into_breathing_app() {
+        Ok(app) => app,
+        Err(e) => halt("not the breathing application", &e),
+    };
+    // reconfigure() also resets a configuration that survived a reset of the MKR.
+    if let Err(e) = app.reconfigure(&config, delay) {
+        halt("configuration failed", &e);
+    }
+
+    if let Err(e) = app.start(delay) {
+        halt("start failed", &e);
+    }
+
+    defmt::info!(
+        "breathing application running, {}..{} mm",
+        config.start_mm,
+        config.end_mm
+    );
+
+    loop {
+        match app.read_result() {
+            Ok(r) => defmt::info!(
+                "state {}, ready {} (sticky {}), {} mbpm ({} °C)",
+                r.state,
+                r.result_ready,
+                r.result_ready_sticky,
+                r.rate_millibpm,
+                r.temperature
+            ),
+            Err(e) => defmt::error!("read failed: {}", defmt::Debug2Format(&e)),
+        }
+
+        delay.delay_ms(MEASURE_INTERVAL_MS);
+    }
+}
+
+/// Configures the cargo application for a 10 ft container and measures forever: the fill
+/// level, then a presence burst.
+#[cfg(feature = "cargo")]
+fn run_cargo<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: &mut D) -> ! {
+    use xm125::registers::cargo::ContainerSize;
+
+    let config = xm125::CargoConfig::new(ContainerSize::Feet10).with_presence(true);
+
+    let mut app = match device.into_cargo_app() {
+        Ok(app) => app,
+        Err(e) => halt("not the cargo application", &e),
+    };
+    // reconfigure() also resets a configuration that survived a reset of the MKR.
+    if let Err(e) = app.reconfigure(&config, delay) {
+        halt("configuration failed", &e);
+    }
+
+    defmt::info!("cargo application configured, 10 ft container");
+
+    loop {
+        match app.measure_utilization(delay) {
+            Ok(u) => defmt::info!(
+                "fill level {} mm ({} %), cargo at {} mm ({} °C)",
+                u.level_mm,
+                u.level_percent,
+                u.distance_mm,
+                u.temperature
+            ),
+            Err(e) => defmt::error!("fill level failed: {}", defmt::Debug2Format(&e)),
+        }
+
+        match app.measure_presence(delay) {
+            Ok(p) => defmt::info!(
+                "presence {}, max inter {}, max intra {} ({} °C)",
+                p.detected,
+                p.max_inter_score,
+                p.max_intra_score,
+                p.temperature
+            ),
+            Err(e) => defmt::error!("presence burst failed: {}", defmt::Debug2Format(&e)),
+        }
+
+        delay.delay_ms(MEASURE_INTERVAL_MS);
+    }
+}
+
 /// Frees an I²C bus that a slave holds low after an interrupted transfer, then hands the
 /// pins to SERCOM2.
 ///
@@ -229,7 +336,7 @@ fn wait_ready(mcu_int: &mut impl InputPin, delay: &mut impl DelayNs) {
 }
 
 /// Measures once, recalibrates when the module asks for it, and logs the peaks.
-#[cfg(not(feature = "presence"))]
+#[cfg(not(any(feature = "presence", feature = "breathing", feature = "cargo")))]
 fn measure_once<I: embedded_hal::i2c::I2c, D: DelayNs>(
     detector: &mut xm125::DistanceDetector<I>,
     delay: &mut D,

@@ -138,3 +138,48 @@ it was part of that agent's written task.
   or any other) took place. The stock presence image was then flashed with Acconeer's
   flash tool (`task flash APP=presence`) and tested only through its documented I²C
   registers, by our own driver on the MKR.
+
+### 2026-12-01: XM125 I²C breathing and cargo apps (M5)
+
+- Read four SDK files: `Inc/ref_app_breathing_reg_protocol.h`,
+  `Inc/example_cargo_reg_protocol.h`,
+  `doc/XM125 I2C Breathing Reference Application User Guide.pdf` and
+  `doc/XM125 I2C Cargo Example Application User Guide.pdf` (both guides converted to text
+  with `pdftotext` in a scratch directory outside the repository). No other SDK file was
+  opened for this change. The general A121 user guides of the two applications, which the
+  I²C guides refer to, were not read.
+- Facts taken for the breathing app (ID 3): the register addresses (`0x0003`, `0x0010` to
+  `0x0012`, `0x0040` to `0x004C`, `0x0100`); the bit positions of the application status
+  (the same layout as the presence detector) and of the breathing result (ready, sticky,
+  temperature); the values of the application state, profile and command enums; the
+  default value and unit of each configuration register (mm, mHz, s, breaths per minute,
+  milli-units); the breathing rate in milli-breaths per minute, 0 without a rate; and the
+  command semantics (apply, start and stop the app, reset before a new configuration,
+  busy and error bits, application errors only in the status, the sticky flag that a read
+  clears).
+- Facts taken for the cargo app (ID 4): the register addresses (`0x0003`, `0x0004`,
+  `0x0010` to `0x0019`, `0x0020` to `0x0026`, `0x0030`); the bit positions of the
+  application status (OK bits 0 to 7, error bits 8 and 10 to 17, busy bit 18) and of the
+  result header (temperature, two valid bits); the command enum values; the valid container
+  sizes (10, 20, 40 ft); the units (mm, %, mHz, milli-units); that the guide gives no
+  power-up values for the configuration registers, except that presence is off until
+  enabled; that each measurement command needs its activation register; that the presence
+  measurement is a burst of about 5 s; and the shared command flow (apply, measure, reset).
+- Everything is described in our own words in `crates/xm125-registers/src/breathing.rs`
+  and `cargo.rs`, the simulation model and the driver docs. No header text, comment or user
+  guide prose was copied. The HWAAS limit of 1 to 511 again comes from general A121
+  knowledge. The checks in `CargoConfig::validate` and `BreathingConfig::validate` beyond
+  the documented facts (for example, the lowest breathing rate below the highest) are our
+  own assumptions.
+- Because the cargo guide gives no power-up values, `CargoConfig` writes a tuning register
+  only when the host sets it. The values in the simulation model for these registers, and
+  its use of the nominal 10, 20 and 40 ft lengths as container lengths, are our own
+  assumptions, marked as such in the model.
+- The simulation model (`crates/xm125-sim`) is our own behavioural model of the documented
+  register interfaces. It is not derived from Acconeer code. The breathing analysis and the
+  cargo algorithms are not modelled: the model reports the rate and the distances that the
+  test sets.
+- No disassembly, decompilation or inspection of firmware images
+  (`i2c_ref_app_breathing.bin`, `i2c_example_cargo.bin` or any other) took place. Neither
+  app has been flashed or run on hardware yet; the bench checks are listed in
+  `docs/hardware-validation.md`.

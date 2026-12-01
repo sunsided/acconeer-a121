@@ -6,17 +6,18 @@ use core::marker::PhantomData;
 use embedded_hal::delay::DelayNs;
 use embedded_hal::i2c::I2c;
 use xm125_registers::common::{ApplicationId, MeasureCounter, RESET_MODULE_COMMAND};
-use xm125_registers::{ReadableRegister, WritableRegister, distance, presence};
+use xm125_registers::{ReadableRegister, WritableRegister, breathing, cargo, distance, presence};
 
 use crate::{Error, PollLimits, Xm125};
-
-/// Address of the command register. It is the same in all applications.
-const COMMAND_ADDRESS: u16 = 0x0100;
 
 /// The detector status register of one application, with the bits the shared flow reads.
 pub(crate) trait Status: ReadableRegister<Error = Infallible> {
     /// The application that has this status register.
     const APPLICATION: ApplicationId;
+
+    /// Address of the command register of the application. Only the cargo application
+    /// has it elsewhere.
+    const COMMAND_ADDRESS: u16 = 0x0100;
 
     /// Returns `true` while a command runs.
     fn is_busy(&self) -> bool;
@@ -79,6 +80,55 @@ impl Status for presence::DetectorStatus {
 
     fn into_error<E>(self) -> Error<E> {
         Error::PresenceDetector(self)
+    }
+}
+
+impl Status for breathing::AppStatus {
+    const APPLICATION: ApplicationId = ApplicationId::RefAppBreathing;
+
+    fn is_busy(&self) -> bool {
+        self.busy()
+    }
+
+    fn is_failed(&self) -> bool {
+        self.has_error()
+    }
+
+    fn is_applied(&self) -> bool {
+        self.config_apply_ok()
+    }
+
+    fn is_ready(&self) -> bool {
+        self.is_configured()
+    }
+
+    fn into_error<E>(self) -> Error<E> {
+        Error::Breathing(self)
+    }
+}
+
+impl Status for cargo::ApplicationStatus {
+    const APPLICATION: ApplicationId = ApplicationId::ExampleCargo;
+    const COMMAND_ADDRESS: u16 = 0x0030;
+
+    fn is_busy(&self) -> bool {
+        self.busy()
+    }
+
+    fn is_failed(&self) -> bool {
+        self.has_error()
+    }
+
+    fn is_applied(&self) -> bool {
+        self.config_apply_ok()
+    }
+
+    fn is_ready(&self) -> bool {
+        self.is_configured()
+    }
+
+    fn into_error<E>(self) -> Error<E> {
+        Error::Cargo(self)
     }
 }
 
@@ -157,7 +207,7 @@ impl<I2C: I2c, S: Status> App<I2C, S> {
     /// Restarts the module and returns the plain module.
     pub(crate) fn reset_module(mut self) -> Result<Xm125<I2C>, Error<I2C::Error>> {
         self.device
-            .write_raw(COMMAND_ADDRESS, RESET_MODULE_COMMAND)?;
+            .write_raw(S::COMMAND_ADDRESS, RESET_MODULE_COMMAND)?;
         Ok(self.device)
     }
 
@@ -186,7 +236,7 @@ impl<I2C: I2c, S: Status> App<I2C, S> {
     fn restart<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<I2C::Error>> {
         self.wait_idle(delay)?;
         self.device
-            .write_raw(COMMAND_ADDRESS, RESET_MODULE_COMMAND)?;
+            .write_raw(S::COMMAND_ADDRESS, RESET_MODULE_COMMAND)?;
 
         for _ in 0..self.limits.max_polls {
             delay.delay_us(self.limits.interval_us);
