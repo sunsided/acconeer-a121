@@ -22,12 +22,13 @@
 //!     Bg --> Det
 //! ```
 
-use std::fmt;
+use core::fmt;
 
 use a121::{Frame, IdleState, Iq, Profile, SensorConfig, SubsweepConfig};
 use num_complex::Complex64;
 
 use crate::algo::{count_to_f64, double_buffering_frame_filter, set_subsweeps, trunc_to_i64};
+use crate::prelude::*;
 
 /// Factor from the sensitivity to the threshold: `threshold = 10 / sensitivity`.
 const THRESHOLD_FACTOR: f64 = 10.0;
@@ -169,7 +170,7 @@ impl fmt::Display for TouchlessButtonError {
     }
 }
 
-impl std::error::Error for TouchlessButtonError {}
+impl core::error::Error for TouchlessButtonError {}
 
 /// Output of one range.
 #[derive(Debug, Clone, PartialEq)]
@@ -639,7 +640,7 @@ fn thresholds(config: &ProcessorConfig, points: &[usize]) -> Vec<f64> {
     per_subsweep
         .iter()
         .zip(points)
-        .flat_map(|(&threshold, &n)| std::iter::repeat_n(threshold, n))
+        .flat_map(|(&threshold, &n)| core::iter::repeat_n(threshold, n))
         .collect()
 }
 

@@ -17,6 +17,7 @@ use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, DistanceFilter, count_to_f64, distance_filter_edge_margin,
     interpolate_peaks,
 };
+use crate::prelude::*;
 
 /// Start point of the offset calibration subsweep.
 const OFFSET_START_POINT: i32 = -30;

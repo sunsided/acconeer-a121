@@ -23,6 +23,7 @@ use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, envelope_fwhm_m, max_profile_without_direct_leakage,
     max_step_length, rlg_per_hwaas_db, select_prf, trunc_to_i64,
 };
+use crate::prelude::*;
 
 /// Largest number of subsweeps.
 const MAX_NUM_SUBSWEEPS: usize = 4;

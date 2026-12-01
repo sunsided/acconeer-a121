@@ -12,7 +12,7 @@
 //! more than 10 % from the config. This port has no sensor: it always uses the configured
 //! frame rate.
 
-use std::fmt;
+use core::fmt;
 
 use a121::{ConfigError, IdleState, Profile, SPARSE_IQ_PPC, SensorConfig, SubsweepConfig};
 
@@ -21,6 +21,7 @@ use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, distances_m, max_measurable_distance_m,
     max_profile_without_direct_leakage, max_step_length, select_prf, trunc_to_i64,
 };
+use crate::prelude::*;
 
 /// Order of the sweep difference of the noise estimate. The frames need more sweeps.
 const NOISE_ESTIMATION_DIFF_ORDER: u16 = 3;
@@ -62,7 +63,7 @@ impl fmt::Display for PresenceDetectorError {
     }
 }
 
-impl std::error::Error for PresenceDetectorError {}
+impl core::error::Error for PresenceDetectorError {}
 
 impl From<ConfigError> for PresenceDetectorError {
     fn from(error: ConfigError) -> Self {

@@ -5,6 +5,8 @@
 
 use super::count_to_f64;
 
+use crate::prelude::*;
+
 /// Returns the indexes of the peaks of `abs_sweep` above `threshold`.
 ///
 /// A peak is a point that is larger than its two neighbors, where all three points are

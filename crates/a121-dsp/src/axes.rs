@@ -2,6 +2,8 @@
 
 use a121::{Metadata, SensorConfig, SubsweepConfig};
 
+use crate::prelude::*;
+
 /// Half the A121 wavelength (60.5 GHz), in meters. One full phase turn per sweep
 /// equals this distance of radial motion.
 pub const HALF_WAVELENGTH_M: f32 = 2.5e-3;

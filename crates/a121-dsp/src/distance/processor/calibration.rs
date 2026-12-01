@@ -5,6 +5,8 @@
 
 use super::Geometry;
 
+use crate::prelude::*;
+
 /// Frames that a valid deviation needs.
 const MIN_FRAMES: f64 = 2.0;
 

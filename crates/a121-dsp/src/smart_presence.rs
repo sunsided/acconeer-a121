@@ -23,6 +23,7 @@
 use a121::{Frame, SensorConfig};
 
 use crate::algo::{linspace, trunc_to_i64};
+use crate::prelude::*;
 use crate::presence::{
     DetectorConfig, DetectorMetadata, Presence, PresenceDetectorError, PresenceResult,
 };

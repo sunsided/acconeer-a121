@@ -64,12 +64,23 @@ tasks:
     cmds:
       - cargo doc --workspace --no-deps --document-private-items --open
 
+  dsp:nostd:
+    desc: Lint a121-dsp without std on a Cortex-M4F target, warnings are errors
+    preconditions:
+      - sh: command -v cargo
+        msg: "cargo not found — install Rust from https://rustup.rs/"
+      - sh: rustup target list --installed | grep -qx thumbv7em-none-eabihf
+        msg: "target missing — run: rustup target add thumbv7em-none-eabihf"
+    cmds:
+      - cargo clippy -p a121-dsp --no-default-features --target thumbv7em-none-eabihf -- -D warnings
+
   check:
-    desc: Run all static checks (format, lint, docs)
+    desc: Run all static checks (format, lint, docs, no_std DSP)
     cmds:
       - task: fmt:check
       - task: lint
       - task: docs
+      - task: dsp:nostd
 
   ci:
     desc: Run the full CI sequence (checks, then tests)

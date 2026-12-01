@@ -21,12 +21,14 @@
 //!     Presence --> Presence: next burst (restart)
 //! ```
 
-use std::fmt;
+use core::fmt;
 
 use a121::{Frame, SensorConfig};
 
 use crate::algo::{ReflectorShape, trunc_to_i64};
 use crate::distance::{self, DetectorResult};
+#[cfg(not(any(feature = "std", test)))]
+use crate::prelude::*;
 use crate::presence::{self, Presence, PresenceDetectorError};
 
 /// Length of a presence burst, in seconds.
@@ -72,7 +74,7 @@ impl fmt::Display for CargoError {
     }
 }
 
-impl std::error::Error for CargoError {}
+impl core::error::Error for CargoError {}
 
 impl From<PresenceDetectorError> for CargoError {
     fn from(error: PresenceDetectorError) -> Self {
@@ -683,6 +685,7 @@ fn is_cycle_end(count: f64, cycle_frames: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prelude::{Vec, vec};
 
     #[test]
     fn presets_are_valid() {

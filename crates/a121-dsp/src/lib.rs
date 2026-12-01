@@ -34,6 +34,14 @@
 //! - [`cfar`]: two-dimensional order-statistic CFAR (map median) on a distance-velocity map.
 //! - [`integrate`]: non-coherent integration of maps over frames.
 //!
+//! # Features
+//!
+//! The crate is `no_std` and needs `alloc`. The `std` feature (default) uses the float
+//! math of `std` and `rustfft`. Without `std`, the float math comes from `libm` and the FFT
+//! is a radix-2 FFT with Bluestein's algorithm for other lengths. The results agree to
+//! the rounding error of the float type. The `serde` feature adds (de)serialization of the
+//! configs and the calibration context.
+//!
 //! ```mermaid
 //! flowchart LR
 //!     Frame --> SparseIq
@@ -43,7 +51,12 @@
 //!     Cfar --> Detections
 //!     Frame --> Presence[presence detector]
 //! ```
+#![no_std]
 #![forbid(unsafe_code)]
+
+extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
 pub mod algo;
 pub mod axes;
@@ -51,11 +64,13 @@ pub mod breathing;
 pub mod cargo;
 pub mod cfar;
 pub mod distance;
+mod fft;
 pub mod grid;
 pub mod hand_motion;
 pub mod integrate;
 pub mod parking;
 pub mod phase_tracking;
+mod prelude;
 pub mod presence;
 pub mod smart_presence;
 pub mod sparse_iq;

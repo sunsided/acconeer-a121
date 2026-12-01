@@ -17,13 +17,14 @@
 //!     Peak -- no --> Reset[reset history]
 //! ```
 
-use std::f64::consts::TAU;
-use std::fmt;
+use core::f64::consts::TAU;
+use core::fmt;
 
 use a121::{Frame, IdleState, Iq, Profile, SensorConfig, SubsweepConfig};
 use num_complex::Complex64;
 
 use crate::algo::{PERCEIVED_WAVELENGTH_M, count_to_f64, trunc_to_i64, unwrap};
+use crate::prelude::*;
 
 /// Millimeters per meter.
 const M_TO_MM: f64 = 1000.0;
@@ -64,7 +65,7 @@ impl fmt::Display for PhaseTrackingError {
     }
 }
 
-impl std::error::Error for PhaseTrackingError {}
+impl core::error::Error for PhaseTrackingError {}
 
 /// Configuration of the phase tracking processor.
 ///

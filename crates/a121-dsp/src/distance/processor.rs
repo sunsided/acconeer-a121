@@ -18,7 +18,7 @@
 mod calibration;
 mod threshold;
 
-use std::ops::Range;
+use core::ops::Range;
 
 use a121::{Frame, Profile, SensorConfig, SubsweepConfig};
 use num_complex::Complex64;
@@ -32,6 +32,7 @@ use crate::algo::{
     distance_filter_edge_margin, distance_offset_m, envelope_fwhm_m, find_peaks, interpolate_peaks,
     trunc_to_i64,
 };
+use crate::prelude::*;
 
 pub(crate) use self::threshold::cfar_margin;
 

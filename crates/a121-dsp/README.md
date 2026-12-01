@@ -26,6 +26,15 @@ distance and speed detectors, and the phase tracking, breathing, vibration, touc
 button, tank level, waste level and smart presence applications with the Acconeer Python
 Exploration Tool on the same frames.
 
+## Features
+
+The crate is `no_std` and needs `alloc`, so it also runs on microcontrollers.
+
+- `std` (default): float math from `std` and the FFT from `rustfft`. Without `std`, the
+  float math comes from `libm`, and the FFT is a radix-2 FFT with Bluestein's algorithm for
+  other lengths. All modules are available in both builds.
+- `serde`: (de)serialization of the configs and the detector calibration context.
+
 ## License
 
 Licensed under any of EUPL-1.2, Apache-2.0 or MIT, at your option. `sparse_iq` and

@@ -20,13 +20,14 @@
 //!     HandMotion --> Presence: timeout without detection
 //! ```
 
-use std::fmt;
+use core::fmt;
 
 use a121::{Frame, IdleState, Profile, SensorConfig, SubsweepConfig};
 
 use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, distances_m, envelope_fwhm_m, set_subsweeps, trunc_to_i64,
 };
+use crate::prelude::*;
 use crate::presence::{DetectorConfig, Presence, PresenceConfig, PresenceDetectorError};
 
 /// Profile of the hand motion subsweeps.
@@ -60,7 +61,7 @@ impl fmt::Display for HandMotionError {
     }
 }
 
-impl std::error::Error for HandMotionError {}
+impl core::error::Error for HandMotionError {}
 
 impl From<PresenceDetectorError> for HandMotionError {
     fn from(error: PresenceDetectorError) -> Self {

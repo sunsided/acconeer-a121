@@ -7,6 +7,7 @@ use a121::{Frame, ResultInfo, SessionConfig};
 
 use super::{DistanceError, Processor, ProcessorContext, ProcessorOutput, ProcessorSpec};
 use crate::algo::{PeakSortingMethod, count_to_f64, envelope_fwhm_m};
+use crate::prelude::*;
 
 /// The frame of one sensor in one group of a measurement.
 #[derive(Debug, Clone, Copy)]

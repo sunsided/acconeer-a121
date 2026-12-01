@@ -25,7 +25,8 @@ Layers (columns):
 - **expl**: Exploration Server client (`a121`, feature `exploration`).
 - **rss**: direct sensor access through Acconeer's RSS library (`a121-rss`).
 - **i2c**: XM125 I²C applications (`xm125-registers`, `xm125`, `xm125-sim`).
-- **native**: own Rust implementation (`a121-dsp`).
+- **native**: own Rust implementation (`a121-dsp`, no_std + `alloc`). No module needs
+  the `std` feature; it only selects `std` float math and `rustfft`.
 - **fw**: own XM125 firmware (`firmware/xm125-fw`), section 9 only.
 
 Milestones (M0–M8) refer to the roadmap.

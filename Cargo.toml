@@ -39,6 +39,8 @@ xm125-registers = { version = "0.1.2", path = "crates/xm125-registers" }
 # unpublished model never has to be on crates.io.
 xm125-sim = { path = "crates/xm125-sim" }
 num-complex = { version = "0.4", default-features = false }
+num-traits = { version = "0.2", default-features = false }
+libm = "0.2.16"
 rustfft = "6.4"
 serde = { version = "1", default-features = false, features = ["derive"] }
 serde_json = "1"

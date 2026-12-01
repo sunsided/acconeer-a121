@@ -19,8 +19,8 @@
 //!     Lp --> Cfar[CFAR threshold, peaks]
 //! ```
 
-use std::f64::consts::TAU;
-use std::fmt;
+use core::f64::consts::TAU;
+use core::fmt;
 
 use a121::{Frame, IdleState, Iq, Profile, SensorConfig, SubsweepConfig};
 use num_complex::Complex64;
@@ -30,6 +30,7 @@ use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, PERCEIVED_WAVELENGTH_M, count_to_f64, double_buffering_frame_filter,
     select_prf, unwrap,
 };
+use crate::prelude::*;
 
 /// Length of the CFAR averaging window, in bins.
 const WINDOW_BASE_LENGTH: usize = 10;
@@ -96,7 +97,7 @@ impl fmt::Display for VibrationError {
     }
 }
 
-impl std::error::Error for VibrationError {}
+impl core::error::Error for VibrationError {}
 
 /// How the processor reports a displacement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

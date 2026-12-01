@@ -1,7 +1,7 @@
 //! The breathing rate estimator: the `BreathingProcessor` of the Python tool.
 
-use std::f64::consts::{PI, TAU};
-use std::ops::{Add, Mul, Neg};
+use core::f64::consts::{PI, TAU};
+use core::ops::{Add, Mul, Neg};
 
 use a121::Frame;
 use num_complex::Complex64;
@@ -10,6 +10,7 @@ use super::BreathingError;
 use super::butter::{self, Coefficients};
 use crate::algo::spectrum::{RealSpectrum, rfft_frequencies};
 use crate::algo::{count_to_f64, exponential_smoothing_coefficient, trunc_to_i64};
+use crate::prelude::*;
 
 /// Seconds per minute.
 const SECONDS_IN_MINUTE: f64 = 60.0;

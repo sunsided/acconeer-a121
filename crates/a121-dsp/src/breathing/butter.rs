@@ -3,9 +3,11 @@
 //! The design goes from the analog prototype poles through the frequency transform and
 //! the bilinear transform (with pre-warping) to the transfer function coefficients.
 
-use std::f64::consts::PI;
+use core::f64::consts::PI;
 
 use num_complex::Complex64;
+
+use crate::prelude::*;
 
 /// Transfer function coefficients `b / a` of a digital filter. `a[0]` is 1.
 #[derive(Debug, Clone, PartialEq)]

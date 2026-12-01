@@ -19,7 +19,9 @@ name = "a121-dsp"
 version = "0.1.0"
 dependencies = [
  "a121",
+ "libm",
  "num-complex",
+ "num-traits",
  "rustfft",
  "serde",
  "serde_json",

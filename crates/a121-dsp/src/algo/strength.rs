@@ -11,6 +11,9 @@ use super::{
     signal_temperature_model_parameter, trunc_to_i64,
 };
 
+#[cfg(not(any(feature = "std", test)))]
+use crate::prelude::*;
+
 /// Slope and intercept of the linear model of the noise deviation over temperature.
 const DEVIATION_TEMPERATURE_MODEL: [f64; 2] = [-0.00275, 0.985_36];
 

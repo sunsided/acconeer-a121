@@ -19,10 +19,11 @@
 //!     PartialRange --> FullRange: no level, overflow or out of range
 //! ```
 
-use std::fmt;
+use core::fmt;
 
 use crate::algo::{PeakSortingMethod, ReflectorShape, envelope_fwhm_m};
 use crate::distance::{self, DetectorResult, DistanceError, ThresholdMethod};
+use crate::prelude::*;
 
 /// Smallest start of the tank range, in meters, for the overflow check.
 const CLOSE_RANGE_START_M: f64 = 0.07;
@@ -68,7 +69,7 @@ impl fmt::Display for TankLevelError {
     }
 }
 
-impl std::error::Error for TankLevelError {}
+impl core::error::Error for TankLevelError {}
 
 impl From<DistanceError> for TankLevelError {
     fn from(error: DistanceError) -> Self {

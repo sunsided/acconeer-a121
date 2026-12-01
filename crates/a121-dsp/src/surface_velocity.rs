@@ -23,7 +23,7 @@
 //!     Velocity --> Lp[hold and low-pass]
 //! ```
 
-use std::fmt;
+use core::fmt;
 
 use a121::{Frame, IdleState, Prf, Profile, SPARSE_IQ_PPC, SensorConfig, SubsweepConfig};
 use num_complex::Complex64;
@@ -34,6 +34,7 @@ use crate::algo::{
     find_peaks, max_measurable_distance_m, max_profile_without_direct_leakage, select_prf,
     trunc_to_i64,
 };
+use crate::prelude::*;
 
 /// Largest velocity difference of peaks that merge, in meters per second.
 const MIN_PEAK_VS: f64 = 0.1;
@@ -76,7 +77,7 @@ impl fmt::Display for SurfaceVelocityError {
     }
 }
 
-impl std::error::Error for SurfaceVelocityError {}
+impl core::error::Error for SurfaceVelocityError {}
 
 /// Configuration of the surface velocity application.
 ///

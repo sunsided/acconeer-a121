@@ -20,11 +20,13 @@
 pub mod detector;
 mod subsweeps;
 
-use std::f32::consts::PI;
-use std::fmt;
+use core::f32::consts::PI;
+use core::fmt;
 
 use a121::Frame;
 use num_complex::Complex32;
+
+use crate::prelude::*;
 
 pub use detector::{DetectorConfig, DetectorMetadata, PresenceDetectorError};
 
@@ -125,7 +127,7 @@ impl fmt::Display for PresenceError {
     }
 }
 
-impl std::error::Error for PresenceError {}
+impl core::error::Error for PresenceError {}
 
 /// Smoothing factors, derived from the config and the frame rate.
 #[derive(Debug, Clone, Copy)]
