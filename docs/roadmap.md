@@ -14,7 +14,7 @@ and a reference; native Rust algorithms are the core.
   headers, libraries, generated bindings, firmware images or documentation text.
 - No disassembly or decompilation of Acconeer software, and no algorithms derived from the
   RSS libraries. Native algorithms are ported only from acconeer-python-exploration
-  (BSD-3-Clause-Clear), with attribution, and golden-tested against it.
+  (Clear BSD license, SPDX `BSD-3-Clause-Clear`), with attribution, and golden-tested against it.
 - Measurements of Acconeer's firmware are references for our implementation, never
   published as benchmarks or comparisons.
 - Every change that uses SDK material adds a dated entry to `DIARY.md`.
@@ -32,7 +32,7 @@ and a reference; native Rust algorithms are the core.
 
 ## Milestones
 
-| | Milestone | Status |
+| ID | Milestone | Status |
 |---|---|---|
 | M0 | Coverage matrix | done (#6) |
 | M1 | Sessions with groups and several sensors | done (#7) |
