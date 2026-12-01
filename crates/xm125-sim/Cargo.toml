@@ -2,12 +2,14 @@
 name = "xm125-sim"
 description = "Behavioral model of the Acconeer XM125 I²C distance detector, for host tests on a fake I²C bus"
 version.workspace = true
+categories = ["embedded", "development-tools::testing", "simulation"]
+keywords = ["acconeer", "xm125", "radar", "i2c", "simulation"]
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-publish = false
+readme = "README.md"
 
 [dependencies]
 fake-bus.workspace = true

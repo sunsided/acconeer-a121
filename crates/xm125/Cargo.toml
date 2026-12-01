@@ -9,6 +9,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+readme = "README.md"
 
 [features]
 defmt = ["dep:defmt", "xm125-registers/defmt", "heapless/defmt-03"]
