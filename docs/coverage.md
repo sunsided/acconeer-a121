@@ -26,6 +26,7 @@ Layers (columns):
 - **rss**: direct sensor access through Acconeer's RSS library (`a121-rss`).
 - **i2c**: XM125 I²C applications (`xm125-registers`, `xm125`, `xm125-sim`).
 - **native**: own Rust implementation (`a121-dsp`).
+- **fw**: own XM125 firmware (`firmware/xm125-fw`), section 9 only.
 
 Milestones (M0–M8) refer to the roadmap.
 
@@ -161,36 +162,38 @@ median × threshold, interpolated).
 
 ## 9. Exploration Server protocol
 
-Baseline: acconeer-exptool 7.18.2.
+Baseline: acconeer-exptool 7.18.2. Column **fw** is the server side in `firmware/xm125-fw`
+(M3, built but not yet run on hardware).
 
-| Capability | expl | Notes |
-|---|---|---|
-| Framing: JSON header line, optional binary payload | ✅ | adds size limits (header 64 KiB, payload 1 MiB) |
-| Message parse order | ✅ | same order as exptool |
-| `get_system_info` | ✅ | typed accessors for all keys; connect fails unless `sensor == "a121"` |
-| `get_sensor_info` | ✅ | called on connect; fails with `Error::NoSensor` if no sensor is connected |
-| `start_streaming` / `stop_streaming` | ✅ | stop drains by message count, not by timeout |
-| `set_uart_baudrate` | ✅ | setter checks `115200..=max_baudrate` |
-| `setup`, one group, one sensor | ✅ | |
-| `setup` with several groups and sensors, extended results | ✅ | `Client::setup(&SessionConfig)` |
-| Send stored calibration in `setup` | ✅ | `Client::setup_with_calibrations` |
-| Parse calibration info in setup response | ✅ | `Client::calibrations`, `CalibrationInfo` (serde) |
-| Setup response metadata | ✅ | |
-| Result info fields | ✅ | |
-| Result payload split per group and sensor | ✅ | wrong payload size is an error |
-| Empty result message | ✅ | an error, like exptool: the server streams without a session the client knows |
-| Error message | ✅ | last `ERROR` log of a module other than the Exploration Server appended, like exptool |
-| Log messages | ✅ | last 256 kept, `Client::take_logs`; the protocol has no set-log-level command |
-| Older-server fallbacks (calibration reuse, 5.2 / 15.6 MHz PRF, IQ imbalance key) | ✅ | gate on the parsed RSS version: rejects what the server cannot do, omits the IQ imbalance key before 1.9.1.dev84 |
-| Tick unwrapping (u32 wrap) | ✅ | `a121::TickUnwrapper` (no_std); `SensorResult::unwrapped_tick` |
-| Time drift monitor | ❌ | no warning channel in the crate; callers can compare `unwrapped_tick` / `ticks_per_second` with wall time |
-| Link timeout scaled from update rate | ✅ | `max(1.5 · period + 1 s, 2 s)` on start; frame duration counts `sweeps_per_frame / sweep_rate` only |
-| Session state checks | ✅ | |
-| Serial transport (RTS/CTS, break on connect) | ✅ | |
-| TCP transport | ✅ | no default port 6110 |
-| Direct USB bulk transport (XC120 / XE121) | ❌ | no such hardware here; low priority |
-| Device auto-detection by VID/PID | ❌ | |
-| Mock server (synthetic frames from a config) | ❌ | replay of recordings exists |
+| Capability | expl | fw | Notes |
+|---|---|---|---|
+| Framing: JSON header line, optional binary payload | ✅ | ✅ | adds size limits (header 64 KiB, payload 1 MiB); fw: command lines up to 2 KiB |
+| Message parse order | ✅ | — | same order as exptool |
+| `get_system_info` | ✅ | ✅ | typed accessors for all keys; connect fails unless `sensor == "a121"` |
+| `get_sensor_info` | ✅ | ✅ | called on connect; fails with `Error::NoSensor` if no sensor is connected; fw: sensor 1 only |
+| `start_streaming` / `stop_streaming` | ✅ | ✅ | stop drains by message count, not by timeout |
+| `set_uart_baudrate` | ✅ | ✅ | setter checks `115200..=max_baudrate`; fw: 9600 to 2000000 |
+| `setup`, one group, one sensor | ✅ | ✅ | fw: calibrates on every setup, recalibrates on `calibration_needed` |
+| `setup` with several groups and sensors, extended results | ✅ | ⛔ | `Client::setup(&SessionConfig)`; fw: the XM125 has one sensor |
+| Send stored calibration in `setup` | ✅ | ❌ | `Client::setup_with_calibrations` |
+| Parse calibration info in setup response | ✅ | ❌ | `Client::calibrations`, `CalibrationInfo` (serde) |
+| Setup response metadata | ✅ | ✅ | fw: tick period 0, as the stock XM125 server |
+| Result info fields | ✅ | ✅ | fw: tick is a millisecond clock since boot |
+| Result payload split per group and sensor | ✅ | — | wrong payload size is an error |
+| Empty result message | ✅ | — | an error, like exptool: the server streams without a session the client knows; fw never sends it |
+| Error message | ✅ | ✅ | last `ERROR` log of a module other than the Exploration Server appended, like exptool |
+| Log messages | ✅ | ❌ | last 256 kept, `Client::take_logs`; the protocol has no set-log-level command; fw: RSS log goes to defmt |
+| Older-server fallbacks (calibration reuse, 5.2 / 15.6 MHz PRF, IQ imbalance key) | ✅ | 🟡 | gate on the parsed RSS version: rejects what the server cannot do, omits the IQ imbalance key before 1.9.1.dev84; fw accepts a setup without the IQ imbalance key |
+| Tick unwrapping (u32 wrap) | ✅ | — | `a121::TickUnwrapper` (no_std); `SensorResult::unwrapped_tick` |
+| Time drift monitor | ❌ | — | no warning channel in the crate; callers can compare `unwrapped_tick` / `ticks_per_second` with wall time |
+| Link timeout scaled from update rate | ✅ | — | `max(1.5 · period + 1 s, 2 s)` on start; frame duration counts `sweeps_per_frame / sweep_rate` only |
+| Session state checks | ✅ | ✅ | fw: start without setup is an error |
+| Serial transport (RTS/CTS, break on connect) | ✅ | ✅ | fw: a break resets the MCU |
+| TCP transport | ✅ | — | no default port 6110 |
+| Direct USB bulk transport (XC120 / XE121) | ❌ | — | no such hardware here; low priority |
+| Device auto-detection by VID/PID | ❌ | — |  |
+| Mock server (synthetic frames from a config) | ❌ | — | replay of recordings exists |
+| Server-side update rate limit | — | ✅ | fw: minimum time between frames |
 
 ## 10. Applications
 
