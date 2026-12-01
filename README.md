@@ -49,6 +49,16 @@ task run:tui -- --preset distance-detector     # or --preset speed
 task run:gui:replay FILE=recording-1764600000.a121rec
 ```
 
+`--replay` also plays recordings of the Acconeer Exploration Tool (`.h5`, found by the
+HDF5 signature or the extension) with the `h5` feature. Session 0 plays through the
+range-Doppler pipeline with the first sensor of each group. The feature builds the bundled
+HDF5 C library (`hdf5-metno` with `static`), so it needs CMake and a C compiler but no
+system libhdf5. Default builds and `task check` do not need it.
+
+```sh
+cargo run --release -p radar --features h5 --bin radar-gui -- --replay exptool-recording.h5
+```
+
 ## Hardware
 
 - **XE125 over USB**: flash the Exploration Server firmware with the Acconeer flash tool,

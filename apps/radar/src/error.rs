@@ -26,6 +26,10 @@ pub enum Error {
     /// The speed detector failed.
     #[error("speed detector: {0}")]
     Speed(#[from] a121_dsp::speed::SpeedError),
+    /// The HDF5 library failed to read an exptool recording.
+    #[cfg(feature = "h5")]
+    #[error("HDF5: {0}")]
+    Hdf5(#[from] hdf5::Error),
     /// The recording has no more frames.
     #[error("end of recording")]
     EndOfRecording,

@@ -15,6 +15,9 @@ default = ["tui", "gui"]
 tui = ["dep:ratatui"]
 ## Desktop app `radar-gui`.
 gui = ["dep:eframe", "dep:egui_plot"]
+## Replay of Acconeer Exploration Tool `.h5` recordings. Builds the bundled HDF5 C
+## library, which needs CMake and a C compiler.
+h5 = ["dep:hdf5"]
 
 [dependencies]
 a121 = { workspace = true, features = ["serde", "exploration"] }
@@ -22,6 +25,7 @@ a121-dsp = { workspace = true, features = ["serde"] }
 clap.workspace = true
 eframe = { workspace = true, optional = true }
 egui_plot = { workspace = true, optional = true }
+hdf5 = { workspace = true, optional = true }
 minikalman.workspace = true
 ratatui = { workspace = true, optional = true }
 serde = { workspace = true, features = ["std"] }

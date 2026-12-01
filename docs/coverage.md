@@ -243,9 +243,9 @@ range-Doppler map, multi-target Kalman tracker.
 | Own `.a121rec` format (JSON header + binary frames) | ✅ | |
 | Per-frame result info and IQ | ✅ | tick stored raw (u32); unwrap on read with `a121::TickUnwrapper` |
 | Session config with groups and sensor IDs | 🟡 | header stores the session (format v2, v1 still loads); frames for the first sensor only |
-| Server / client info, UUID, timestamp in header | ❌ | |
-| Several sessions per file | ❌ | |
-| Stored calibrations | ❌ | |
-| Algorithm config and context | ❌ | |
-| Read exptool `.h5` recordings | ❌ | M8 |
+| Server / client info, UUID, timestamp in header | ❌ | the `.h5` reader uses `ticks_per_second` of the server info; the rest is not read |
+| Several sessions per file | ❌ | the `.h5` reader plays session 0 only |
+| Stored calibrations | ❌ | not read from `.h5` either |
+| Algorithm config and context | ❌ | `.h5` `algo` group not read: an exptool recording replays through the range-Doppler pipeline |
+| Read exptool `.h5` recordings | 🟡 | M8, feature `h5` (`hdf5-metno`, bundled static libhdf5): session config and metadata of all groups and sensors, result info and frames of the first sensor of each group; ticks stored modulo 2^32 |
 | Write exptool `.h5` recordings | ❌ | M8, only if needed |
