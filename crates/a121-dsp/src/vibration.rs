@@ -630,6 +630,19 @@ mod tests {
     }
 
     #[test]
+    fn rejects_enhancement_with_one_subsweep() {
+        let sensor = AppConfig::default().sensor_config().unwrap();
+        let config = ProcessorConfig {
+            low_frequency_enhancement: true,
+            ..ProcessorConfig::default()
+        };
+        assert_eq!(
+            Processor::new(&sensor, config).err(),
+            Some(VibrationError::LowFrequencyEnhancement)
+        );
+    }
+
+    #[test]
     fn rejects_two_subsweeps_without_enhancement() {
         let mut app = AppConfig::low_frequency();
         let sensor = app.sensor_config().unwrap();
