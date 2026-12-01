@@ -103,6 +103,7 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 | Peak position interpolation | `acc_processing_helper_interpolate_peak_position` | — | ✅ | `algo::interpolate_peaks`, `algo::find_peaks` |
 | Depth filter (FIR along the distance axis) | `acc_vector_float_create_depth_filter_vector` etc. | — | ✅ | `algo::DistanceFilter`: exptool's first-order Butterworth, zero phase (`filtfilt`); obstacle detection (M7) can reuse it |
 | IQ vector arithmetic | `acc_vector_iq_*` | — | — | `num-complex` covers it |
+| Welch PSD (two-sided, Hann, no overlap), `fftfreq`, `fftshift` | — | — | ✅ | `algo::spectrum::Welch`; shared by the speed detector and surface velocity |
 
 ## 5. Distance detector
 
@@ -220,11 +221,11 @@ them; `a121-dsp::algo` has all of them.
 | Tank level | distance detector | several groups | ✅ | `tank_level`; app config → detector config, presets, processor golden-tested; level tracking returns the next detector config (unit-tested), no time history plot |
 | Waste level | — | — | ✅ | `waste_level`; preset sensor config, processor golden-tested |
 | Smart presence | presence detector | config swap | ✅ | `smart_presence`; presets, zones, wake up swap as a returned mode; golden-tested end to end over 3 swaps |
-| Parking | `_utils` | 1–2 subsweeps | ❌ | M7 |
-| Hand motion | presence processor | config swap | ❌ | M7 |
-| Surface velocity | `_utils` | continuous sweeps | ❌ | M7 |
+| Parking | `_utils` | 1–2 subsweeps | ✅ | `parking`; presets, sensor/session config, calibration from tx-off frames (one frame gives both noise levels), car and obstruction processors, golden-tested with calibration |
+| Hand motion | presence processor | config swap | ✅ | `hand_motion`; example app and mode handler, swap as a returned mode; golden-tested over two wake ups; no history plot |
+| Surface velocity | `_utils` | continuous sweeps | ✅ | `surface_velocity`; app config → sensor config, processor golden-tested in both sweep modes; frames under 32 sweeps skip the double-buffering filter |
 | Obstacle detection | touchless button, `_utils` | several sensors, subsweeps | 🟡 | range-Doppler + threshold + Kalman exist; no background calibration, depth filter, robot-speed angle |
-| Cargo | distance + presence detectors | alternating configs | ❌ | M7 |
+| Cargo | distance + presence detectors | alternating configs | ✅ | `cargo`; presets, detector configs, swap schedule as a returned mode, distance results from the caller; golden-tested with a fake distance detector |
 | Bilateration | distance detector | exactly 2 sensors | ❌ | M7; needs M1 and two sensors |
 
 Rust-only extras not in exptool: non-coherent integration over frames, 2D OS-CFAR on the
