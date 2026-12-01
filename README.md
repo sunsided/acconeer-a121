@@ -31,6 +31,8 @@ The `radar` crate builds two binaries (features `tui` and `gui`, both on by defa
 - **`radar-gui`**: the same views on physical axes (egui), plus a live editor for the
   sensor configuration.
 
+![radar-gui with a person walking in front of an XE125: range profile, waterfall and range-Doppler map](docs/images/radar-gui.jpg)
+
 Both read a live Exploration Server or replay a recording:
 
 ```sh
