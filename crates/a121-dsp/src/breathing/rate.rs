@@ -53,7 +53,15 @@ where
     T: Copy + Default + Add<Output = T> + Mul<f64, Output = T> + Neg<Output = T>,
 {
     /// Creates a zero state for `points` points.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `a[0]` is not 1. [`Self::step`] uses the normalized direct form.
     fn new(filter: &Coefficients, points: usize) -> Self {
+        // butter builds a monic denominator, so a[0] is 1.0 exactly.
+        let normalized = filter.a.first() == Some(&1.0);
+        assert!(normalized, "a[0] is 1: butter builds a monic polynomial");
+
         Self {
             inputs: vec![vec![T::default(); points]; filter.b.len()],
             outputs: vec![vec![T::default(); points]; filter.a.len() - 1],

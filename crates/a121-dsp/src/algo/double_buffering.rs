@@ -133,6 +133,15 @@ mod tests {
     }
 
     #[test]
+    fn magnitude_wraps_like_numpy_int16() {
+        // numpy: abs(diff([0, -16000, 0], n=2)) + abs(diff([0, -1000, 0], n=2)) on int16
+        // gives 32000 + 2000, wrapped to -31536.
+        let re = second_difference(0, -16000, 0);
+        let im = second_difference(0, -1000, 0);
+        assert_eq!(re.wrapping_abs().wrapping_add(im.wrapping_abs()), -31536);
+    }
+
+    #[test]
     fn needs_32_sweeps() {
         let data = vec![Iq::default(); 31];
         let frame = Frame::new(&data, 1).unwrap();
