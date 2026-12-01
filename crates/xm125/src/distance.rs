@@ -392,7 +392,11 @@ impl<I2C: I2c> DistanceDetector<I2C> {
     /// answer alone does not prove the restart. Every reason to restart (an applied
     /// configuration, an error, a busy command) shows in the old status, so the restart is
     /// done once the status has none of them.
+    ///
+    /// The module rejects every command, `RESET_MODULE` included, while one runs, so a
+    /// command left running by an earlier session must end first.
     fn restart<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<I2C::Error>> {
+        self.wait_idle(delay)?;
         self.device
             .write_register(CommandRegister(Command::ResetModule))?;
 
@@ -405,6 +409,20 @@ impl<I2C: I2c> DistanceDetector<I2C> {
                 Ok(false) | Err(Error::I2c(_)) => {}
                 Err(e) => return Err(e),
             }
+        }
+
+        Err(Error::Timeout)
+    }
+
+    /// Polls the status until no command runs. Unlike [`Self::wait_not_busy`], error bits
+    /// do not stop the wait: a restart is the way out of them.
+    fn wait_idle<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<I2C::Error>> {
+        for _ in 0..self.limits.max_polls {
+            if !self.status()?.busy() {
+                return Ok(());
+            }
+
+            delay.delay_us(self.limits.interval_us);
         }
 
         Err(Error::Timeout)

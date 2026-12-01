@@ -228,3 +228,34 @@ fn reconfigure_on_a_fresh_module_just_configures() {
         .unwrap();
     assert_eq!(detector.measure(&mut NoDelay).unwrap().peaks.len(), 2);
 }
+
+#[test]
+fn reconfigure_recovers_from_an_interrupted_measurement() {
+    let model = model();
+    let mut detector = Xm125::new(FakeI2c::new(&model))
+        .into_distance_detector()
+        .unwrap();
+    detector
+        .configure(&DistanceConfig::new(300, 1000), &mut NoDelay)
+        .unwrap();
+
+    // A host reset in the middle of a measurement: the command still runs, and the module
+    // rejects every command (reset included) until it ends.
+    model.borrow_mut().set_busy_polls(15);
+    detector
+        .device()
+        .write_register(xm125::registers::distance::CommandRegister(
+            xm125::registers::distance::Command::MeasureDistance,
+        ))
+        .unwrap();
+    assert!(detector.status().unwrap().busy());
+
+    detector.set_poll_limits(PollLimits {
+        interval_us: 1,
+        max_polls: 20,
+    });
+    detector
+        .reconfigure(&DistanceConfig::new(1000, 2500), &mut NoDelay)
+        .unwrap();
+    assert!(!detector.status().unwrap().busy());
+}
