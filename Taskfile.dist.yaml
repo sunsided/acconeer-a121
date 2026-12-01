@@ -109,6 +109,26 @@ tasks:
     cmds:
       - cargo run --release -p radar-tui -- --replay {{.FILE}} {{.CLI_ARGS}}
 
+  run:gui:
+    desc: Desktop radar views on a live sensor (PORT=/dev/ttyUSB0, pass options after --)
+    preconditions:
+      - sh: command -v cargo
+        msg: "cargo not found — install Rust from https://rustup.rs/"
+      - sh: test -e "{{.PORT}}"
+        msg: "{{.PORT}} not found — connect the XE125 over USB or set PORT=/dev/ttyACM0"
+    cmds:
+      - cargo run --release -p radar-gui -- --port {{.PORT}} {{.CLI_ARGS}}
+
+  run:gui:replay:
+    desc: Desktop radar views on a recording (FILE=recording.a121rec)
+    requires:
+      vars: [FILE]
+    preconditions:
+      - sh: test -f "{{.FILE}}"
+        msg: "{{.FILE}} not found — record one with the record button or --record"
+    cmds:
+      - cargo run --release -p radar-gui -- --replay {{.FILE}} {{.CLI_ARGS}}
+
   clean:
     desc: Remove build output
     status:

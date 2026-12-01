@@ -1,0 +1,20 @@
+[package]
+name = "radar-gui"
+description = "Desktop radar views for the Acconeer A121: range profile, waterfall, range-Doppler map with CFAR, live config"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+a121.workspace = true
+clap.workspace = true
+eframe.workspace = true
+egui_plot.workspace = true
+radar-core.workspace = true
+
+[lints]
+workspace = true

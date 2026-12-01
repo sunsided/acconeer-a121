@@ -25,6 +25,7 @@ pub mod source;
 
 pub use a121_dsp::Grid;
 pub use a121_dsp::presence::PresenceResult;
+pub use a121_dsp::sparse_iq::AmplitudeMethod;
 pub use error::Error;
 pub use pipeline::{Pipeline, PipelineConfig, Target, View};
 pub use session::{Command, Event, Session};

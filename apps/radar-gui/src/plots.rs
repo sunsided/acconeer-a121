@@ -1,0 +1,185 @@
+//! The three radar plots on physical axes.
+
+use eframe::egui::{Color32, Ui, Vec2};
+use egui_plot::{Line, MarkerShape, Plot, PlotImage, PlotPoint, PlotPoints, Points, VLine};
+use radar_core::View;
+
+use crate::texture::HeatmapTexture;
+
+/// Color of CFAR target markers.
+const TARGET_COLOR: Color32 = Color32::from_rgb(255, 80, 80);
+
+/// Color of the presence distance marker.
+const PRESENCE_COLOR: Color32 = Color32::from_rgb(80, 220, 120);
+
+/// Textures of the heatmap plots, kept between frames.
+pub struct PlotTextures {
+    /// Waterfall texture.
+    waterfall: HeatmapTexture,
+    /// Range-Doppler texture.
+    range_doppler: HeatmapTexture,
+}
+
+impl PlotTextures {
+    /// Creates empty texture slots.
+    pub fn new() -> Self {
+        Self {
+            waterfall: HeatmapTexture::new("waterfall"),
+            range_doppler: HeatmapTexture::new("range-doppler"),
+        }
+    }
+}
+
+/// Distance span of a view: first and last point, and the step between points.
+struct DistanceSpan {
+    /// First distance, in meters.
+    start: f64,
+    /// Last distance, in meters.
+    end: f64,
+    /// Distance between two points, in meters. Never zero.
+    step: f64,
+}
+
+impl DistanceSpan {
+    /// Computes the span of a view.
+    fn of(view: &View) -> Self {
+        let start = f64::from(view.distances_m.first().copied().unwrap_or(0.0));
+        let end = f64::from(view.distances_m.last().copied().unwrap_or(1.0));
+        let step = view
+            .distances_m
+            .get(1)
+            .map_or(0.01, |&d| (f64::from(d) - start).abs())
+            .max(1e-4);
+
+        Self { start, end, step }
+    }
+
+    /// Center of the span, for image placement.
+    fn center(&self) -> f64 {
+        f64::midpoint(self.start, self.end)
+    }
+
+    /// Width of the image: one step per point, so each pixel is centered on its point.
+    fn width(&self) -> f64 {
+        self.end - self.start + self.step
+    }
+}
+
+/// Draws the range profile with target and presence markers.
+pub fn range_profile(ui: &mut Ui, view: &View, height: f32) {
+    let points: PlotPoints<'_> = view
+        .distances_m
+        .iter()
+        .zip(&view.amplitudes)
+        .map(|(&d, &a)| [f64::from(d), f64::from(a)])
+        .collect();
+
+    Plot::new("range-profile")
+        .height(height)
+        .x_axis_label("distance [m]")
+        .y_axis_label("amplitude")
+        .include_y(0.0)
+        .allow_scroll(false)
+        .show(ui, |plot| {
+            plot.line(Line::new("amplitude", points).color(Color32::LIGHT_BLUE));
+            for target in &view.targets {
+                plot.vline(VLine::new("targets", f64::from(target.distance_m)).color(TARGET_COLOR));
+            }
+
+            if let Some(presence) = view.presence.as_ref().filter(|p| p.presence_detected) {
+                plot.vline(
+                    VLine::new("presence", f64::from(presence.presence_distance_m))
+                        .color(PRESENCE_COLOR)
+                        .width(2.0),
+                );
+            }
+        });
+}
+
+/// Draws the waterfall: distance on x, seconds into the past on y (now at the top).
+pub fn waterfall(
+    ui: &mut Ui,
+    view: &View,
+    textures: &mut PlotTextures,
+    dynamic_range_db: f32,
+    height: f32,
+) {
+    let span = DistanceSpan::of(view);
+    let rate = f64::from(view.frame_rate_hz).max(1e-3);
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "at most a few hundred rows, exact in f64"
+    )]
+    let duration = view.waterfall.rows() as f64 / rate;
+    let texture = textures
+        .waterfall
+        .update(ui.ctx(), &view.waterfall, dynamic_range_db, false);
+    let image = PlotImage::new(
+        "waterfall",
+        texture.id(),
+        PlotPoint::new(span.center(), -duration / 2.0),
+        size(span.width(), duration),
+    );
+
+    Plot::new("waterfall")
+        .height(height)
+        .x_axis_label("distance [m]")
+        .y_axis_label("time [s]")
+        .allow_scroll(false)
+        .show(ui, |plot| plot.image(image));
+}
+
+/// Draws the range-Doppler map with CFAR targets. Positive velocity (away) is up.
+pub fn range_doppler(
+    ui: &mut Ui,
+    view: &View,
+    textures: &mut PlotTextures,
+    dynamic_range_db: f32,
+    height: f32,
+) {
+    let span = DistanceSpan::of(view);
+    let velocities = &view.velocities.velocities_mps;
+    let v_min = f64::from(velocities.first().copied().unwrap_or(0.0));
+    let v_max = f64::from(velocities.last().copied().unwrap_or(0.0));
+    let v_step = f64::from(view.velocities.resolution_mps).max(1e-4);
+    let texture =
+        textures
+            .range_doppler
+            .update(ui.ctx(), &view.range_doppler, dynamic_range_db, true);
+    let image = PlotImage::new(
+        "range-doppler",
+        texture.id(),
+        PlotPoint::new(span.center(), f64::midpoint(v_min, v_max)),
+        size(span.width(), v_max - v_min + v_step),
+    );
+    let targets: PlotPoints<'_> = view
+        .targets
+        .iter()
+        .map(|t| [f64::from(t.distance_m), f64::from(t.velocity_mps)])
+        .collect();
+
+    Plot::new("range-doppler")
+        .height(height)
+        .x_axis_label("distance [m]")
+        .y_axis_label("velocity [m/s]")
+        .allow_scroll(false)
+        .show(ui, |plot| {
+            plot.image(image);
+            plot.points(
+                Points::new("targets", targets)
+                    .shape(MarkerShape::Circle)
+                    .filled(false)
+                    .radius(7.0)
+                    .color(TARGET_COLOR),
+            );
+        });
+}
+
+/// Converts a plot-space size to the `Vec2` that `PlotImage` takes.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "plot sizes are small; f32 precision is enough for drawing"
+)]
+fn size(width: f64, height: f64) -> Vec2 {
+    Vec2::new(width as f32, height as f32)
+}

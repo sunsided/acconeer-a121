@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/a121", "crates/a121-dsp", "crates/a121-exploration", "crates/radar-core", "apps/radar-tui"]
+members = ["crates/a121", "crates/a121-dsp", "crates/a121-exploration", "crates/radar-core", "apps/radar-tui", "apps/radar-gui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,8 @@ a121-exploration = { path = "crates/a121-exploration" }
 radar-core = { path = "crates/radar-core" }
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.30"
+eframe = "0.37"
+egui_plot = "0.38"
 a121-dsp = { path = "crates/a121-dsp" }
 heapless = "0.8"
 num-complex = { version = "0.4", default-features = false }
