@@ -94,32 +94,32 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 | Complex int16 IQ | `acc_int16_complex_t` | ✅ | — | |
 | Points → metres | `acc_processing_points_to_meter` | ✅ | ✅ | |
 | Metres → points | `acc_processing_meter_to_points` | ❌ | ❌ | |
-| Temperature adjustment factors | `acc_processing_get_temperature_adjustment_factors` | ❌ | ❌ | |
+| Temperature adjustment factors | `acc_processing_get_temperature_adjustment_factors` | ❌ | ✅ | `algo::temperature_adjustment_factors` |
 | Per-point / per-sweep IQ vectors | `acc_get_iq_*_vector` | ✅ | — | `Frame` accessors |
 | IQ amplitude, phase, coherent / non-coherent mean | `acc_vector_iq_*` | — | ✅ | `sparse_iq.rs` |
 | Time constant → smoothing factor, dynamic factor | `acc_processing_helper_tc_to_sf` etc. | — | 🟡 | private in `presence.rs`; expose when a second user appears |
 | Exponential averages (float, IQ) | `acc_vector_*_update_exponential_average` | — | 🟡 | private in `presence.rs` |
 | Argmax, with edge skip | `acc_vector_float_argmax*` | — | 🟡 | private in `presence.rs`, no edge skip |
-| Peak position interpolation | `acc_processing_helper_interpolate_peak_position` | — | ❌ | needed by the distance detector (M6) |
-| Depth filter (FIR along the distance axis) | `acc_vector_float_create_depth_filter_vector` etc. | — | ❌ | needed by the distance detector and obstacle detection (M6/M7); the presence path does not use it |
+| Peak position interpolation | `acc_processing_helper_interpolate_peak_position` | — | ✅ | `algo::interpolate_peaks`, `algo::find_peaks` |
+| Depth filter (FIR along the distance axis) | `acc_vector_float_create_depth_filter_vector` etc. | — | ✅ | `algo::DistanceFilter`: exptool's first-order Butterworth, zero phase (`filtfilt`); obstacle detection (M7) can reuse it |
 | IQ vector arithmetic | `acc_vector_iq_*` | — | — | `num-complex` covers it |
 
 ## 5. Distance detector
 
 | Capability | SDK | i2c | rss | native | Notes |
 |---|---|---|---|---|---|
-| Start / end range | `acc_detector_distance_config_start_*`, `_end_*` | ✅ | ❌ | ❌ | |
-| Max step length, max profile | `..._max_step_length_*`, `_max_profile_*` | ✅ | ❌ | ❌ | |
-| Close-range leakage cancellation | `..._close_range_leakage_cancellation_*` | ✅ | ❌ | ❌ | |
-| Signal quality | `..._signal_quality_*` | ✅ | ❌ | ❌ | |
-| Threshold: fixed amplitude, fixed strength, recorded, CFAR | `..._threshold_method_*` | ✅ | ❌ | ❌ | |
-| Threshold sensitivity, recorded-threshold frames | `..._threshold_sensitivity_*` etc. | ✅ | ❌ | ❌ | |
-| Peak sorting, reflector shape | `..._peak_sorting_*`, `_reflector_shape_*` | ✅ | ❌ | ❌ | |
-| Calibrate, update calibration | `acc_detector_distance_calibrate`, `_update_calibration` | 🟡 | ❌ | ❌ | I²C has full recalibrate only |
-| Store / restore detector calibration | `acc_detector_cal_result_*` | ❌ | ❌ | ❌ | |
-| Sizes, frames per result | `acc_detector_distance_get_*` | — | ❌ | ❌ | |
-| Result: distances, strengths (≤ 10), near edge, calibration needed, temperature | result struct | ✅ | ❌ | ❌ | |
-| Result: underlying frame, metadata, config | result struct | ⛔ | ❌ | ❌ | not exposed over I²C |
+| Start / end range | `acc_detector_distance_config_start_*`, `_end_*` | ✅ | ❌ | ✅ | `distance::DetectorConfig` → multi-group `SessionConfig` |
+| Max step length, max profile | `..._max_step_length_*`, `_max_profile_*` | ✅ | ❌ | ✅ | |
+| Close-range leakage cancellation | `..._close_range_leakage_cancellation_*` | ✅ | ❌ | ✅ | loopback phase compensation |
+| Signal quality | `..._signal_quality_*` | ✅ | ❌ | ✅ | |
+| Threshold: fixed amplitude, fixed strength, recorded, CFAR | `..._threshold_method_*` | ✅ | ❌ | ✅ | |
+| Threshold sensitivity, recorded-threshold frames | `..._threshold_sensitivity_*` etc. | ✅ | ❌ | ✅ | |
+| Peak sorting, reflector shape | `..._peak_sorting_*`, `_reflector_shape_*` | ✅ | ❌ | ✅ | |
+| Calibrate, update calibration | `acc_detector_distance_calibrate`, `_update_calibration` | 🟡 | ❌ | ✅ | I²C has full recalibrate only; native is sans-IO (offset, noise, close range, recorded threshold steps; update = offset) |
+| Store / restore detector calibration | `acc_detector_cal_result_*` | ❌ | ❌ | ✅ | `distance::DetectorContext` with feature `serde`; stores derived values, not raw frames |
+| Sizes, frames per result | `acc_detector_distance_get_*` | — | ❌ | — | native takes one frame per group and returns one result |
+| Result: distances, strengths (≤ 10), near edge, calibration needed, temperature | result struct | ✅ | ❌ | ✅ | native has no limit of 10 |
+| Result: underlying frame, metadata, config | result struct | ⛔ | ❌ | 🟡 | not exposed over I²C; native returns each processor's envelope, threshold and distances, the caller keeps the frames |
 
 ## 6. Presence detector
 
@@ -142,7 +142,8 @@ median × threshold, interpolated).
 
 | Capability | native | Notes |
 |---|---|---|
-| Welch PSD speed estimate with direction | ❌ | M6; evaluate `ruststft` ≥ 0.4.2 (complex STFT) |
+| Welch PSD speed estimate with direction | ✅ | `speed`; Welch on `rustfft` (ruststft lacks per-segment detrend, see commit) |
+| Speed detector config → sensor config | ✅ | auto profile, sweep rate, HWAAS |
 | Velocity from Doppler FFT + CFAR + tracker | ✅ | different method, in `a121-dsp` and `apps/radar` |
 
 ## 8. XM125 I²C applications
@@ -203,15 +204,15 @@ Baseline: acconeer-exptool 7.18.2. Column **fw** is the server side in `firmware
 All from exptool `a121/algo`; native ports land in `a121-dsp` (M6/M7). The shared helpers in
 `algo/_utils.py` (peak finding and interpolation, temperature compensation, distance filter,
 double-buffering frame filter, PRF/profile selection, strength) are a prerequisite for most of
-them; only distance and FFT-velocity axes exist today.
+them; `a121-dsp::algo` has all of them except the double-buffering frame filter.
 
 | Application | Depends on | Needs | native | Notes |
 |---|---|---|---|---|
 | Sparse IQ processing | — | — | ✅ | single subframe per call |
 | Presence processor | — | — | ✅ | all points, no subsweep selection |
 | Presence detector (config → sensor config, subsweep split) | presence processor | — | ❌ | M6 |
-| Distance detector | `_utils` | several groups and sensor IDs | ❌ | M6; I²C variant in `xm125` |
-| Speed detector | — | — | ❌ | M6, see section 7 |
+| Distance detector | `_utils` | several groups and sensor IDs | ✅ | `distance`; golden-tested end to end; I²C variant in `xm125` |
+| Speed detector | — | — | ✅ | `speed`, see section 7 |
 | Phase tracking | — | — | ❌ | M7 |
 | Breathing | presence processor | — | ❌ | M7 |
 | Vibration | double-buffer filter | continuous sweep mode, 1–2 subsweeps | ❌ | M7 |
