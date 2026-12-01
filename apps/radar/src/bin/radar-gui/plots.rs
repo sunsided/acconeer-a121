@@ -2,7 +2,7 @@
 
 use eframe::egui::{Color32, Ui, Vec2};
 use egui_plot::{Line, MarkerShape, Plot, PlotImage, PlotPoint, PlotPoints, Points, Text, VLine};
-use radar_core::View;
+use radar::View;
 
 use crate::texture::HeatmapTexture;
 
@@ -138,7 +138,7 @@ pub fn waterfall(
 }
 
 /// Returns the distance history of a track as a line, with time relative to its newest point.
-fn track_trail(track: &radar_core::tracking::Track) -> Line<'static> {
+fn track_trail(track: &radar::tracking::Track) -> Line<'static> {
     let now = track.history.last().map_or(0.0, |&(t, _)| t);
     let points: PlotPoints<'_> = track
         .history

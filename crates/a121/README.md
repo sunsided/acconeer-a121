@@ -14,7 +14,26 @@ config.subsweeps[0].profile = Profile::Profile1;
 assert_eq!(config.validate(), Ok(()));
 ```
 
-Enable the `serde` feature to serialize configs and metadata.
+## Features
+
+- `serde`: serialize configs, metadata and result info.
+- `exploration` (needs `std`): client for the Exploration Server, the stock firmware that
+  streams raw IQ frames to a host, over serial (the XE125's USB port or a UART) or TCP.
+
+```rust,ignore
+use a121::SensorConfig;
+use a121::exploration::Client;
+
+let mut client = Client::open_serial("/dev/ttyUSB0")?;
+client.setup(&SensorConfig::default(), None)?;
+client.start()?;
+let measurement = client.next_measurement()?;
+println!("{} sweeps", measurement.frame().num_sweeps());
+client.stop()?;
+```
+
+On serial links the client resets the server with a UART break, raises the baud rate to the
+server's maximum and uses RTS/CTS flow control.
 
 ## License
 

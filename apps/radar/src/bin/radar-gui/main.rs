@@ -11,7 +11,7 @@ mod plots;
 mod texture;
 
 use clap::Parser;
-use radar_core::cli::SourceArgs;
+use radar::cli::SourceArgs;
 
 /// Command line options.
 #[derive(Debug, Parser)]

@@ -3,7 +3,7 @@
 use std::io::{self, Cursor, Read, Write};
 
 use a121::SensorConfig;
-use a121_exploration::{Client, Link};
+use a121::exploration::{Client, Link};
 
 /// A link that replays scripted server bytes and records what the client sends.
 struct ScriptedLink {

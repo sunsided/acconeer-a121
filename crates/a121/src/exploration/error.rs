@@ -5,7 +5,7 @@ use std::io;
 /// An error of the Exploration Server client.
 ///
 /// After an [`Error::Io`] or a framing error, the byte stream can be out of step. Open
-/// a new [`Client`](crate::Client) to recover.
+/// a new [`Client`](super::Client) to recover.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The link failed or timed out.
@@ -45,7 +45,7 @@ pub enum Error {
     Protocol(String),
     /// The sensor configuration is not valid.
     #[error("invalid sensor config: {0}")]
-    Config(#[from] a121::ConfigError),
+    Config(#[from] crate::ConfigError),
     /// The operation needs a set-up session.
     #[error("no session is set up")]
     NoSession,

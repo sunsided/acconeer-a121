@@ -1,8 +1,8 @@
 //! Conversion of grids into heatmap textures.
 
 use eframe::egui::{ColorImage, Context, TextureHandle, TextureOptions};
-use radar_core::Grid;
-use radar_core::colormap::{DbScale, viridis};
+use radar::Grid;
+use radar::colormap::{DbScale, viridis};
 
 /// A texture that is updated in place from grids of changing content.
 pub struct HeatmapTexture {

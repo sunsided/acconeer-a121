@@ -1,6 +1,6 @@
 //! Encoding of commands as Exploration Server JSON lines.
 
-use a121::{IdleState, Prf, SensorConfig, SubsweepConfig};
+use crate::{IdleState, Prf, SensorConfig, SubsweepConfig};
 use serde_json::{Value, json};
 
 /// Returns the `get_system_info` command line.

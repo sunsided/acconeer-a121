@@ -4,11 +4,11 @@ use std::io::{BufRead, BufReader, Read};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-use a121::{Frame, Iq, Metadata, ResultInfo, SensorConfig};
+use crate::{Frame, Iq, Metadata, ResultInfo, SensorConfig};
 use serde_json::{Map, Value};
 
-use crate::protocol::{self, Message, SensorInfo};
-use crate::{DEFAULT_BAUDRATE, Error, Link, XM125_SENSOR_ID, wire};
+use super::protocol::{self, Message, SensorInfo};
+use super::{DEFAULT_BAUDRATE, Error, Link, XM125_SENSOR_ID, wire};
 
 /// Largest accepted header line, in bytes. Setup answers with calibration data are a few KiB.
 const MAX_HEADER_BYTES: usize = 64 * 1024;
@@ -99,7 +99,7 @@ struct Session {
 ///
 /// ```no_run
 /// use a121::SensorConfig;
-/// use a121_exploration::Client;
+/// use a121::exploration::Client;
 ///
 /// let mut client = Client::open_serial("/dev/ttyUSB0")?;
 /// client.setup(&SensorConfig::default(), None)?;
@@ -107,7 +107,7 @@ struct Session {
 /// let measurement = client.next_measurement()?;
 /// println!("{} sweeps", measurement.frame().num_sweeps());
 /// client.stop()?;
-/// # Ok::<(), a121_exploration::Error>(())
+/// # Ok::<(), a121::exploration::Error>(())
 /// ```
 pub struct Client<L: Link> {
     /// The buffered link. Writes go to the inner link directly.
@@ -465,7 +465,7 @@ fn decode_measurement(
 
     let points = usize::try_from(metadata.frame_data_length)
         .map_err(|_| Error::Protocol("frame length does not fit into usize".into()))?;
-    if payload.len() != points.saturating_mul(a121::iq::IQ_BYTES) {
+    if payload.len() != points.saturating_mul(crate::iq::IQ_BYTES) {
         return Err(Error::Protocol(format!(
             "payload has {} bytes, metadata needs {points} points",
             payload.len()
@@ -473,7 +473,7 @@ fn decode_measurement(
     }
 
     let mut data = vec![Iq::default(); points];
-    a121::iq::decode_le(payload, &mut data);
+    crate::iq::decode_le(payload, &mut data);
 
     Ok(Measurement {
         info,

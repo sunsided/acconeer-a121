@@ -12,15 +12,16 @@ desktop radar views.
 
 | Crate | `no_std` | What it does |
 |---|---|---|
-| [`a121`](crates/a121) | yes | Sensor and subsweep configuration with the SDK's validation rules, metadata, result info, IQ frames |
-| [`a121-exploration`](crates/a121-exploration) | no | Client for the Exploration Server protocol over serial (USB/UART) or TCP |
+| [`a121`](crates/a121) | yes | Sensor and subsweep configuration with the SDK's validation rules, metadata, result info, IQ frames; feature `exploration` adds the Exploration Server client (serial or TCP, needs `std`) |
 | [`a121-dsp`](crates/a121-dsp) | no | Range-Doppler map, 2D CA-CFAR, non-coherent integration, presence detector |
 | [`xm125-registers`](crates/xm125-registers) | yes | Typed register map of the XM125 I²C applications (distance detector, common registers) |
 | [`xm125`](crates/xm125) | yes | `embedded-hal` 1.0 driver for the XM125 I²C distance detector |
-| [`xm125-sim`](crates/xm125-sim) | no | Register-level model of the I²C distance detector for host tests on [`fake-bus`](https://crates.io/crates/fake-bus) |
-| `radar-core` | no | Shared core of the apps: sources, recordings, processing pipeline, Kalman target tracking |
+| [`xm125-sim`](crates/xm125-sim) | no | Register-level model of the I²C distance detector for host tests on [`fake-bus`](https://crates.io/crates/fake-bus) (not published) |
+| [`radar`](apps/radar) | no | The apps and their shared core: sources, recordings, processing pipeline, Kalman target tracking (not published) |
 
 ## Apps
+
+The `radar` crate builds two binaries (features `tui` and `gui`, both on by default):
 
 - **`radar-tui`**: range profile, waterfall, range-Doppler map with CFAR targets, tracks
   and presence, in the terminal.
@@ -38,7 +39,7 @@ task run:gui:replay FILE=recording-1764600000.a121rec
 ## Hardware
 
 - **XE125 over USB**: flash the Exploration Server firmware with the Acconeer flash tool,
-  then use `a121-exploration` and the apps. The client resets the server with a UART break
+  then use `a121` with the `exploration` feature, or the apps. The client resets the server with a UART break
   and uses RTS/CTS flow control at up to 2 Mbaud.
 - **XM125 over I²C**: flash an I²C application (for example the distance detector) and use
   `xm125` from any `embedded-hal` 1.0 host. Default address `0x52`, up to 400 kHz.

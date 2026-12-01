@@ -1,9 +1,9 @@
 //! Streams frames from an Exploration Server and prints one line per frame.
 //!
-//! Usage: `cargo run -p a121-exploration --example dump -- /dev/ttyUSB0 [frames]`
+//! Usage: `cargo run -p a121 --features exploration --example dump -- /dev/ttyUSB0 [frames]`
 
+use a121::exploration::{Client, Error};
 use a121::{Profile, SensorConfig};
-use a121_exploration::{Client, Error};
 
 fn main() -> Result<(), Error> {
     let mut args = std::env::args().skip(1);

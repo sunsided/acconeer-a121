@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use eframe::egui::{self, Color32, ComboBox, RichText, Slider, Ui};
-use radar_core::presets::Preset;
-use radar_core::{Command, Event, PipelineConfig, Session, Setup, View};
+use radar::presets::Preset;
+use radar::{Command, Event, PipelineConfig, Session, Setup, View};
 
 use crate::config_editor::ConfigEditor;
 use crate::plots::{self, PlotTextures};

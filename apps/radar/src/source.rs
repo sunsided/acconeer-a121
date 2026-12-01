@@ -5,8 +5,8 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use a121::exploration::{Client, Link};
 use a121::{Iq, Metadata, ResultInfo, SensorConfig};
-use a121_exploration::{Client, Link};
 use serde::{Deserialize, Serialize};
 
 use crate::Error;

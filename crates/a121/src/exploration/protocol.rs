@@ -1,10 +1,10 @@
 //! Decoding of Exploration Server messages from a JSON header and a binary payload.
 
-use a121::{MAX_SUBSWEEPS, Metadata, ResultInfo};
+use crate::{MAX_SUBSWEEPS, Metadata, ResultInfo};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::Error;
+use super::Error;
 
 /// A decoded message from the server.
 #[derive(Debug)]
