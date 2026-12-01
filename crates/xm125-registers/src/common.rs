@@ -72,7 +72,7 @@ enum_register!(
     ApplicationIdRegister(ApplicationId) @ 0xFFFF, read_only,
     /// I²C Distance Detector, see [`crate::distance`].
     DistanceDetector = 1,
-    /// I²C Presence Detector.
+    /// I²C Presence Detector, see [`crate::presence`].
     PresenceDetector = 2,
     /// I²C Breathing Reference Application.
     RefAppBreathing = 3,

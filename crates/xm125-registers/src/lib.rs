@@ -9,6 +9,7 @@
 //!
 //! - [`common`]: version, protocol status, measure counter and application ID.
 //! - [`distance`]: the I²C Distance Detector application.
+//! - [`presence`]: the I²C Presence Detector application.
 //!
 //! ## Wire format
 //!
@@ -16,13 +17,15 @@
 //! sends two address bytes and four data bytes; a read writes two address bytes and reads
 //! four data bytes. Longer transfers auto-increment the address by one per four bytes.
 //!
-//! The register map follows the "XM125 I2C Distance Detector User Guide" by Acconeer AB.
+//! The register maps follow the "XM125 I2C Distance Detector User Guide" and the "XM125 I2C
+//! Presence Detector User Guide" by Acconeer AB.
 #![no_std]
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod common;
 pub mod distance;
+pub mod presence;
 
 /// Re-exports of the `hardware-registers` items that the register types implement.
 pub mod prelude {

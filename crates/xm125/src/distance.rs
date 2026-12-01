@@ -3,7 +3,6 @@
 use embedded_hal::delay::DelayNs;
 use embedded_hal::i2c::I2c;
 use heapless::Vec;
-use xm125_registers::common::{ApplicationId, MeasureCounter};
 use xm125_registers::distance::{
     CloseRangeLeakageCancellation, Command, CommandRegister, DetectorStatus, DistanceResult, End,
     FixedAmplitudeThresholdValue, FixedStrengthThresholdValue, MAX_PEAKS, MaxProfile,
@@ -14,7 +13,8 @@ use xm125_registers::distance::{
 };
 use xm125_registers::prelude::*;
 
-use crate::units::milli_signed;
+use crate::app::App;
+use crate::units::{milli_signed, milli_unsigned};
 use crate::{Error, PollLimits, Sensitivity, SignalQuality, Xm125};
 
 /// Configuration of the distance detector. The defaults are the module's power-up values.
@@ -190,17 +190,6 @@ impl DistanceConfig {
     }
 }
 
-/// Converts a non-negative value to milli-units, rounded. Negative values and NaN become 0;
-/// values beyond the range saturate (float-to-integer `as` casts saturate).
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the cast saturates by definition, which is the documented behavior"
-)]
-fn milli_unsigned(value: f32) -> u32 {
-    (value * 1000.0 + 0.5) as u32
-}
-
 /// One detected distance.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -228,29 +217,26 @@ pub struct Measurement {
 /// Handle of a module that runs the I²C Distance Detector application.
 #[derive(Debug)]
 pub struct DistanceDetector<I2C> {
-    /// The module.
-    device: Xm125<I2C>,
-    /// Bounds for busy waits.
-    limits: PollLimits,
+    /// The module and the shared command flow.
+    app: App<I2C, DetectorStatus>,
 }
 
 impl<I2C: I2c> DistanceDetector<I2C> {
     /// Wraps a module whose application ID was checked.
     pub(crate) fn new(device: Xm125<I2C>) -> Self {
         Self {
-            device,
-            limits: PollLimits::default(),
+            app: App::new(device),
         }
     }
 
     /// Sets the bounds for busy waits.
     pub fn set_poll_limits(&mut self, limits: PollLimits) {
-        self.limits = limits;
+        self.app.limits = limits;
     }
 
     /// Returns the module, for raw register access.
     pub fn device(&mut self) -> &mut Xm125<I2C> {
-        &mut self.device
+        &mut self.app.device
     }
 
     /// Reads the detector status.
@@ -259,7 +245,7 @@ impl<I2C: I2c> DistanceDetector<I2C> {
     ///
     /// Returns [`Error::I2c`] for bus errors.
     pub fn status(&mut self) -> Result<DetectorStatus, Error<I2C::Error>> {
-        self.device.read_register::<DetectorStatus>()
+        self.app.status()
     }
 
     /// Writes the configuration, applies it and calibrates sensor and detector.
@@ -279,21 +265,10 @@ impl<I2C: I2c> DistanceDetector<I2C> {
         delay: &mut D,
     ) -> Result<(), Error<I2C::Error>> {
         config.validate()?;
-
-        let status = self.wait_not_busy(delay)?;
-        if status.config_apply_ok() {
-            return Err(Error::AlreadyConfigured);
-        }
-
+        self.app.ensure_unconfigured(delay)?;
         self.write_config(config)?;
-        self.run(Command::ApplyConfigAndCalibrate, delay)?;
-
-        let status = self.status()?;
-        if status.is_configured() {
-            Ok(())
-        } else {
-            Err(Error::Detector(status))
-        }
+        self.app
+            .apply(CommandRegister(Command::ApplyConfigAndCalibrate), delay)
     }
 
     /// Applies `config` whatever state the module is in.
@@ -313,12 +288,7 @@ impl<I2C: I2c> DistanceDetector<I2C> {
         delay: &mut D,
     ) -> Result<(), Error<I2C::Error>> {
         config.validate()?;
-
-        let status = self.status()?;
-        if status.config_apply_ok() || status.has_error() || status.busy() {
-            self.restart(delay)?;
-        }
-
+        self.app.make_configurable(delay)?;
         self.configure(config, delay)
     }
 
@@ -329,11 +299,14 @@ impl<I2C: I2c> DistanceDetector<I2C> {
     /// Returns [`Error::MeasureFailed`] if the module reports a failed measurement,
     /// [`Error::Detector`], [`Error::Timeout`] and bus errors.
     pub fn measure<D: DelayNs>(&mut self, delay: &mut D) -> Result<Measurement, Error<I2C::Error>> {
-        self.run(Command::MeasureDistance, delay)?;
+        self.app
+            .run(CommandRegister(Command::MeasureDistance), delay)?;
 
         // Result register, ten distances and ten strengths are consecutive.
         let mut raw = [0_u32; 1 + 2 * MAX_PEAKS];
-        self.device.read_block(DistanceResult::ADDRESS, &mut raw)?;
+        self.app
+            .device
+            .read_block(DistanceResult::ADDRESS, &mut raw)?;
         let result = DistanceResult::from_bits(raw[0]);
         if result.measure_distance_error() {
             return Err(Error::MeasureFailed);
@@ -361,7 +334,7 @@ impl<I2C: I2c> DistanceDetector<I2C> {
     ///
     /// Returns [`Error::Detector`], [`Error::Timeout`] and bus errors.
     pub fn recalibrate<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<I2C::Error>> {
-        self.run(Command::Recalibrate, delay)
+        self.app.run(CommandRegister(Command::Recalibrate), delay)
     }
 
     /// Reads the number of measurements since the module started.
@@ -370,7 +343,7 @@ impl<I2C: I2c> DistanceDetector<I2C> {
     ///
     /// Returns [`Error::I2c`] for bus errors.
     pub fn measure_counter(&mut self) -> Result<u32, Error<I2C::Error>> {
-        Ok(self.device.read_register::<MeasureCounter>()?.0)
+        self.app.measure_counter()
     }
 
     /// Restarts the module, which drops the configuration, and returns the plain module.
@@ -380,68 +353,13 @@ impl<I2C: I2c> DistanceDetector<I2C> {
     /// # Errors
     ///
     /// Returns [`Error::I2c`] for bus errors.
-    pub fn reset_module(mut self) -> Result<Xm125<I2C>, Error<I2C::Error>> {
-        self.device
-            .write_register(CommandRegister(Command::ResetModule))?;
-        Ok(self.device)
-    }
-
-    /// Sends `RESET_MODULE` and polls until the restarted module answers with a fresh state.
-    ///
-    /// The module keeps answering as its old self for a moment after the command, so an
-    /// answer alone does not prove the restart. Every reason to restart (an applied
-    /// configuration, an error, a busy command) shows in the old status, so the restart is
-    /// done once the status has none of them.
-    ///
-    /// The module rejects every command, `RESET_MODULE` included, while one runs, so a
-    /// command left running by an earlier session must end first.
-    fn restart<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<I2C::Error>> {
-        self.wait_idle(delay)?;
-        self.device
-            .write_register(CommandRegister(Command::ResetModule))?;
-
-        for _ in 0..self.limits.max_polls {
-            delay.delay_us(self.limits.interval_us);
-
-            // The module does not acknowledge while it restarts.
-            match self.restarted() {
-                Ok(true) => return Ok(()),
-                Ok(false) | Err(Error::I2c(_)) => {}
-                Err(e) => return Err(e),
-            }
-        }
-
-        Err(Error::Timeout)
-    }
-
-    /// Polls the status until no command runs. Unlike [`Self::wait_not_busy`], error bits
-    /// do not stop the wait: a restart is the way out of them.
-    fn wait_idle<D: DelayNs>(&mut self, delay: &mut D) -> Result<(), Error<I2C::Error>> {
-        for _ in 0..self.limits.max_polls {
-            if !self.status()?.busy() {
-                return Ok(());
-            }
-
-            delay.delay_us(self.limits.interval_us);
-        }
-
-        Err(Error::Timeout)
-    }
-
-    /// Returns `true` if the module runs the distance detector with a fresh status.
-    fn restarted(&mut self) -> Result<bool, Error<I2C::Error>> {
-        match self.device.application_id()? {
-            ApplicationId::DistanceDetector => {}
-            other => return Err(Error::WrongApplication(other)),
-        }
-
-        let status = self.status()?;
-        Ok(!status.config_apply_ok() && !status.has_error() && !status.busy())
+    pub fn reset_module(self) -> Result<Xm125<I2C>, Error<I2C::Error>> {
+        self.app.reset_module()
     }
 
     /// Writes all configuration registers.
     fn write_config(&mut self, config: &DistanceConfig) -> Result<(), Error<I2C::Error>> {
-        let device = &mut self.device;
+        let device = &mut self.app.device;
         device.write_register(Start(config.start_mm))?;
         device.write_register(End(config.end_mm))?;
         device.write_register(MaxStepLength(config.max_step_length))?;
@@ -465,39 +383,5 @@ impl<I2C: I2c> DistanceDetector<I2C> {
         device.write_register(FixedStrengthThresholdValue(
             config.fixed_strength_threshold_mdb,
         ))
-    }
-
-    /// Waits until the module is idle, writes a command and waits until it ends.
-    fn run<D: DelayNs>(
-        &mut self,
-        command: Command,
-        delay: &mut D,
-    ) -> Result<(), Error<I2C::Error>> {
-        self.wait_not_busy(delay)?;
-        self.device.write_register(CommandRegister(command))?;
-        self.wait_not_busy(delay)?;
-
-        Ok(())
-    }
-
-    /// Polls the status until `busy` clears. Fails on error bits or after the poll limit.
-    fn wait_not_busy<D: DelayNs>(
-        &mut self,
-        delay: &mut D,
-    ) -> Result<DetectorStatus, Error<I2C::Error>> {
-        for _ in 0..self.limits.max_polls {
-            let status = self.status()?;
-            if status.has_error() {
-                return Err(Error::Detector(status));
-            }
-
-            if !status.busy() {
-                return Ok(status);
-            }
-
-            delay.delay_us(self.limits.interval_us);
-        }
-
-        Err(Error::Timeout)
     }
 }
