@@ -23,13 +23,14 @@
 mod butter;
 mod rate;
 
-use std::fmt;
+use core::fmt;
 
 use a121::{Frame, Profile, SensorConfig};
 
 use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, envelope_fwhm_m, exponential_smoothing_coefficient, trunc_to_i64,
 };
+use crate::prelude::*;
 use crate::presence::{Presence, PresenceConfig, PresenceError, PresenceResult};
 
 pub use rate::BreathingResult;
@@ -67,7 +68,7 @@ impl fmt::Display for BreathingError {
     }
 }
 
-impl std::error::Error for BreathingError {}
+impl core::error::Error for BreathingError {}
 
 impl From<PresenceError> for BreathingError {
     fn from(error: PresenceError) -> Self {

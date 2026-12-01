@@ -28,7 +28,7 @@
 //!     Lp --> Obstructed[far from calibration]
 //! ```
 
-use std::fmt;
+use core::fmt;
 
 use a121::{Frame, Iq, Profile, SessionConfig, SubsweepConfig};
 use num_complex::Complex64;
@@ -38,6 +38,7 @@ use crate::algo::{
     exponential_smoothing_coefficient, max_step_length, set_subsweeps,
     temperature_adjustment_factors, trunc_to_i64,
 };
+use crate::prelude::*;
 
 /// Largest amplitude of a point: `sqrt(2 * (2^15)^2)`.
 const MAX_AMPLITUDE: f64 = 46341.0;
@@ -89,7 +90,7 @@ impl fmt::Display for ParkingError {
     }
 }
 
-impl std::error::Error for ParkingError {}
+impl core::error::Error for ParkingError {}
 
 /// Configuration of the parking application.
 ///
@@ -708,7 +709,7 @@ impl Processor {
             });
 
             if ends_cluster {
-                clusters.push(std::mem::take(&mut current));
+                clusters.push(core::mem::take(&mut current));
             } else {
                 current.push(signature);
             }

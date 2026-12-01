@@ -1,6 +1,8 @@
 //! Non-coherent integration of maps over frames.
 
 use crate::Grid;
+#[cfg(not(any(feature = "std", test)))]
+use crate::prelude::*;
 
 /// Exponential moving average of the power (squared magnitude) of maps.
 ///

@@ -16,7 +16,7 @@
 //!     Interp --> Speed[speed per point, max speed]
 //! ```
 
-use std::fmt;
+use core::fmt;
 
 use a121::{Frame, IdleState, Prf, Profile, SensorConfig, SubsweepConfig};
 use num_complex::Complex64;
@@ -26,6 +26,7 @@ use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, PERCEIVED_WAVELENGTH_M, count_to_f64, envelope_fwhm_m, select_prf,
     trunc_to_i64,
 };
+use crate::prelude::*;
 
 /// Number of Welch segments of the detector. The sweeps per frame are `4 * num_bins`.
 pub const NUM_SEGMENTS: usize = 4;
@@ -84,7 +85,7 @@ impl fmt::Display for SpeedError {
     }
 }
 
-impl std::error::Error for SpeedError {}
+impl core::error::Error for SpeedError {}
 
 /// Configuration of the speed detector.
 ///

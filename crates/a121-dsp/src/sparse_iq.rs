@@ -2,16 +2,16 @@
 //!
 //! Port of `acconeer.exptool.a121.algo.sparse_iq` (Clear BSD, Copyright Acconeer AB).
 
-use std::f32::consts::PI;
-use std::fmt;
-use std::ops::Range;
-use std::sync::Arc;
+use core::f32::consts::PI;
+use core::fmt;
+use core::ops::Range;
 
 use a121::Frame;
 use num_complex::Complex32;
-use rustfft::{Fft, FftPlanner};
 
 use crate::Grid;
+use crate::fft::Fft;
+use crate::prelude::*;
 
 /// How [`SubsweepResult::amplitudes`] combines the sweeps of a frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -63,7 +63,7 @@ impl fmt::Display for ProcessError {
     }
 }
 
-impl std::error::Error for ProcessError {}
+impl core::error::Error for ProcessError {}
 
 /// Sparse IQ processor for frames with a fixed number of sweeps.
 ///
@@ -76,7 +76,7 @@ pub struct SparseIq {
     /// Hann window, normalized to a sum of 1. One value per sweep.
     window: Vec<f32>,
     /// FFT over the sweeps.
-    fft: Arc<dyn Fft<f32>>,
+    fft: Fft<f32>,
     /// FFT buffer. One value per sweep.
     buffer: Vec<Complex32>,
     /// FFT scratch space.
@@ -93,8 +93,8 @@ impl SparseIq {
             return None;
         }
 
-        let fft = FftPlanner::new().plan_fft_forward(sweeps_per_frame);
-        let scratch = vec![Complex32::default(); fft.get_inplace_scratch_len()];
+        let fft = Fft::new(sweeps_per_frame);
+        let scratch = vec![Complex32::default(); fft.scratch_len()];
 
         Some(Self {
             method,

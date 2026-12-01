@@ -17,8 +17,8 @@
 //!     Median --> Level[level in m and %]
 //! ```
 
-use std::collections::VecDeque;
-use std::fmt;
+use alloc::collections::VecDeque;
+use core::fmt;
 
 use a121::{Frame, Iq, Profile, SensorConfig, SubsweepConfig};
 use num_complex::Complex64;
@@ -26,6 +26,7 @@ use num_complex::Complex64;
 use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, count_to_f64, distances_m, set_subsweeps, trunc_to_i64,
 };
+use crate::prelude::*;
 
 /// Smallest start point. Profile 1 has direct leakage closer to the sensor.
 const MIN_START_POINT: i32 = 32;
@@ -129,7 +130,7 @@ impl fmt::Display for WasteLevelError {
     }
 }
 
-impl std::error::Error for WasteLevelError {}
+impl core::error::Error for WasteLevelError {}
 
 impl ProcessorConfig {
     /// Checks the config against a sensor config.

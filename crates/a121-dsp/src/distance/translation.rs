@@ -21,6 +21,7 @@ use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, count_to_f64, distance_filter_edge_margin, envelope_fwhm_m,
     processing_gain, rlg_per_hwaas_db, select_prf, trunc_to_i64,
 };
+use crate::prelude::*;
 
 /// Shortest distance without direct leakage per profile, in meters, without CFAR margin.
 const MIN_LEAKAGE_FREE_DIST_M: [f64; 5] = [0.12, 0.28, 0.56, 0.76, 1.28];

@@ -33,6 +33,7 @@ use super::{
     ThresholdMethod,
 };
 use crate::algo::PeakSortingMethod;
+use crate::prelude::*;
 
 /// Result of the distance detector for one sensor.
 #[derive(Debug, Clone, PartialEq)]

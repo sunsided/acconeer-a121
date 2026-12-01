@@ -31,7 +31,7 @@ pub mod detector;
 pub mod processor;
 pub mod translation;
 
-use std::fmt;
+use core::fmt;
 
 pub use aggregator::{Aggregator, AggregatorResult, GroupFrame};
 pub use calibration::{DetectorContext, SensorContext};
@@ -200,4 +200,4 @@ impl fmt::Display for DistanceError {
     }
 }
 
-impl std::error::Error for DistanceError {}
+impl core::error::Error for DistanceError {}

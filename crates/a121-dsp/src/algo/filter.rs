@@ -4,12 +4,16 @@
 //! Port of `get_distance_filter_coeffs` and `get_distance_filter_edge_margin` of
 //! `acconeer.exptool.a121.algo._utils` (Clear BSD, Copyright Acconeer AB).
 
-use std::f64::consts::PI;
+use core::f64::consts::PI;
 
 use a121::Profile;
 use num_complex::Complex64;
 
 use super::{APPROX_BASE_STEP_LENGTH_M, envelope_fwhm_m, trunc_to_i64};
+
+use alloc::format;
+
+use crate::prelude::*;
 
 /// Factor that widens the pass band of the narrow filter.
 const NARROW_FILTER_MULTIPLIER: f64 = 2.0;

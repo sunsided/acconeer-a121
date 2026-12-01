@@ -15,6 +15,7 @@ use crate::algo::{
     trunc_to_i64,
 };
 use crate::distance::DistanceError;
+use crate::prelude::*;
 
 /// Number of profile 1 envelope widths in which CFAR looks only away from the sensor.
 const ONE_SIDED_ENVELOPE_WIDTHS: f64 = 3.0;

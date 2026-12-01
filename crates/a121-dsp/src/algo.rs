@@ -14,9 +14,11 @@ pub mod peaks;
 pub mod spectrum;
 pub mod strength;
 
-use std::f64::consts::{PI, TAU};
+use core::f64::consts::{PI, TAU};
 
 use a121::{Prf, Profile, SPARSE_IQ_PPC, SensorConfig, SubsweepConfig};
+
+use crate::prelude::*;
 
 pub use double_buffering::double_buffering_frame_filter;
 pub use filter::{DistanceFilter, distance_filter_edge_margin};

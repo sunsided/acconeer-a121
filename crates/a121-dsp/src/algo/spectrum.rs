@@ -1,20 +1,20 @@
 //! Magnitude spectra of real signals, as `numpy.fft.rfft` and `numpy.fft.rfftfreq`, and the
 //! Welch power spectral density of complex signals, as `scipy.signal.welch`.
 
-use std::f64::consts::PI;
-use std::fmt;
-use std::sync::Arc;
+use core::f64::consts::PI;
+use core::fmt;
 
 use num_complex::Complex64;
-use rustfft::{Fft, FftPlanner};
 
 use super::count_to_f64;
+use crate::fft::Fft;
+use crate::prelude::*;
 
 /// A planned FFT of a fixed length for real input.
 #[derive(Clone)]
 pub struct RealSpectrum {
     /// The complex FFT. The imaginary input parts are zero.
-    fft: Arc<dyn Fft<f64>>,
+    fft: Fft<f64>,
 }
 
 impl fmt::Debug for RealSpectrum {
@@ -29,9 +29,7 @@ impl RealSpectrum {
     /// Plans an FFT of `len` points.
     #[must_use]
     pub fn new(len: usize) -> Self {
-        Self {
-            fft: FftPlanner::new().plan_fft_forward(len),
-        }
+        Self { fft: Fft::new(len) }
     }
 
     /// Returns `|rfft(x, n=len)|`: `len / 2 + 1` magnitudes.
@@ -42,7 +40,7 @@ impl RealSpectrum {
         let len = self.fft.len();
         let mut buffer: Vec<Complex64> = x
             .into_iter()
-            .chain(std::iter::repeat(0.0))
+            .chain(core::iter::repeat(0.0))
             .take(len)
             .map(|v| Complex64::new(v, 0.0))
             .collect();
@@ -78,7 +76,7 @@ pub struct Welch {
     /// `1 / (fs * sum(window²))`: the density scale of the PSD.
     scale: f64,
     /// FFT over one segment.
-    fft: Arc<dyn Fft<f64>>,
+    fft: Fft<f64>,
 }
 
 impl fmt::Debug for Welch {
@@ -104,7 +102,7 @@ impl Welch {
         let scale = 1.0 / (fs * window.iter().map(|w| w * w).sum::<f64>());
 
         Self {
-            fft: FftPlanner::new().plan_fft_forward(segment_length),
+            fft: Fft::new(segment_length),
             segment_length,
             fs,
             window,
@@ -195,7 +193,7 @@ mod tests {
 
     #[test]
     fn magnitudes_of_a_cosine() {
-        let x = (0..8).map(|i| (std::f64::consts::PI / 2.0 * count_to_f64(i)).cos());
+        let x = (0..8).map(|i| (core::f64::consts::PI / 2.0 * count_to_f64(i)).cos());
         let m = RealSpectrum::new(8).magnitudes(x);
         assert_eq!(m.len(), 5);
         assert!((m[2] - 4.0).abs() < 1e-12);

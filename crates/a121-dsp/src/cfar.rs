@@ -13,6 +13,7 @@
 //! Rows (velocity) wrap around in the peak test, because the FFT axis is circular.
 
 use crate::Grid;
+use crate::prelude::*;
 
 /// Parameters of [`os_cfar_2d`].
 #[derive(Debug, Clone, Copy, PartialEq)]

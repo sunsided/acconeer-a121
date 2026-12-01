@@ -1,5 +1,7 @@
 //! A dense two-dimensional array of `f32` values.
 
+use crate::prelude::*;
+
 /// A dense `rows × cols` array of `f32` values in row-major order.
 ///
 /// A distance-velocity map uses rows for velocity bins and columns for distance points.
