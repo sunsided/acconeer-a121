@@ -24,13 +24,16 @@ use embedded_hal::digital::{InputPin, OutputPin};
 use hal::clock::GenericClockController;
 use hal::delay::Delay;
 use hal::fugit::RateExtU32;
-use hal::gpio::{AlternateD, Pin, Pins, PA08, PA09};
+use hal::gpio::{AlternateD, PA08, PA09, Pin, Pins};
 use hal::pac::{CorePeripherals, Peripherals};
 use hal::sercom::i2c;
 use xm125::{DistanceConfig, Xm125};
 
 /// Longest wait for `MCU_INT` after `WAKE_UP`, in milliseconds.
 const READY_TIMEOUT_MS: u32 = 2_000;
+
+/// Time the module needs to restart after `RESET_MODULE`, in milliseconds.
+const RESET_SETTLE_MS: u32 = 200;
 
 /// Pause between two measurements, in milliseconds.
 const MEASURE_INTERVAL_MS: u32 = 500;
@@ -58,9 +61,14 @@ fn main() -> ! {
         .sercom2_core(&gclk0)
         .expect("SERCOM2 clock is free at startup");
     let pads = i2c::Pads::new(sda, scl);
-    let i2c = i2c::Config::new(&peripherals.pm, peripherals.sercom2, pads, sercom2_clock.freq())
-        .baud(100.kHz())
-        .enable();
+    let i2c = i2c::Config::new(
+        &peripherals.pm,
+        peripherals.sercom2,
+        pads,
+        sercom2_clock.freq(),
+    )
+    .baud(100.kHz())
+    .enable();
 
     defmt::info!("waking the XM125");
     wake_up.set_high().ok();
@@ -72,25 +80,61 @@ fn main() -> ! {
         Err(e) => defmt::error!("version read failed: {}", defmt::Debug2Format(&e)),
     }
 
-    let mut detector = match device.into_distance_detector() {
-        Ok(detector) => detector,
-        Err(e) => halt("not the distance detector application", &e),
-    };
-
     let config = DistanceConfig {
         start_mm: 200,
         end_mm: 2000,
         ..DistanceConfig::default()
     };
-    if let Err(e) = detector.configure(&config, &mut delay) {
-        halt("configuration failed", &e);
-    }
-    defmt::info!("configured {}..{} mm, measuring", config.start_mm, config.end_mm);
+    let mut detector = configure_fresh(device, &config, &mut mcu_int, &mut delay);
+    defmt::info!(
+        "configured {}..{} mm, measuring",
+        config.start_mm,
+        config.end_mm
+    );
 
     loop {
         measure_once(&mut detector, &mut delay);
         delay.delay_ms(MEASURE_INTERVAL_MS);
     }
+}
+
+/// Configures the distance detector. A module that kept a configuration from an earlier
+/// run (it survives a reset of the host) is reset first, then configured again.
+fn configure_fresh<I: embedded_hal::i2c::I2c, D: DelayNs>(
+    device: Xm125<I>,
+    config: &DistanceConfig,
+    mcu_int: &mut impl InputPin,
+    delay: &mut D,
+) -> xm125::DistanceDetector<I> {
+    let mut detector = match device.into_distance_detector() {
+        Ok(detector) => detector,
+        Err(e) => halt("not the distance detector application", &e),
+    };
+
+    match detector.configure(config, delay) {
+        Ok(()) => return detector,
+        Err(xm125::Error::AlreadyConfigured) => {
+            defmt::warn!("module kept an old configuration; resetting it")
+        }
+        Err(e) => halt("configuration failed", &e),
+    }
+
+    let device = match detector.reset_module() {
+        Ok(device) => device,
+        Err(e) => halt("module reset failed", &e),
+    };
+    delay.delay_ms(RESET_SETTLE_MS);
+    wait_ready(mcu_int, delay);
+
+    let mut detector = match device.into_distance_detector() {
+        Ok(detector) => detector,
+        Err(e) => halt("module did not come back after the reset", &e),
+    };
+    if let Err(e) = detector.configure(config, delay) {
+        halt("configuration after reset failed", &e);
+    }
+
+    detector
 }
 
 /// Waits until `MCU_INT` is high, or warns after [`READY_TIMEOUT_MS`] and continues.
