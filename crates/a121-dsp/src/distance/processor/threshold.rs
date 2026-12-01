@@ -255,7 +255,9 @@ impl Recorded {
             return Err(DistanceError::MissingContext);
         };
 
-        if mean_sweep.len() != geometry.num_points_cropped {
+        if mean_sweep.len() != geometry.num_points_cropped
+            || noise_std.len() != geometry.subsweeps.len()
+        {
             return Err(DistanceError::MissingContext);
         }
 

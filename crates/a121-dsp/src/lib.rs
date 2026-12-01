@@ -10,8 +10,13 @@
 //! - [`distance`]: the distance detector: config translation, processors, aggregation and
 //!   calibration.
 //! - [`speed`]: the speed detector: Welch power spectrum over the sweeps of each point.
+//! - [`phase_tracking`]: relative motion of the strongest reflector from its phase.
+//! - [`breathing`]: breathing rate from the phase of the chest motion, with the presence
+//!   detector to find the person.
+//! - [`vibration`]: displacement spectrum of one point and the peaks above a CFAR threshold.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
-//!   search and interpolation, the distance filter, strength and temperature models.
+//!   search and interpolation, the distance filter, the double-buffering frame filter,
+//!   phase unwrapping, real spectra, strength and temperature models.
 //!
 //! The crate adds what the Python tool does not have:
 //!
@@ -31,12 +36,15 @@
 
 pub mod algo;
 pub mod axes;
+pub mod breathing;
 pub mod cfar;
 pub mod distance;
 pub mod grid;
 pub mod integrate;
+pub mod phase_tracking;
 pub mod presence;
 pub mod sparse_iq;
 pub mod speed;
+pub mod vibration;
 
 pub use grid::Grid;
