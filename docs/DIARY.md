@@ -106,8 +106,10 @@ it was part of that agent's written task.
 - First link of `libacconeer_a121.a`: the library linked without changes to `a121-rss`.
   Rust's float parsing and formatting were replaced by a small own `decimal` module to fit
   in flash.
-- Hardware run: SWD did not attach (STLINK-V3SET, 10-pin header, 0.66 V target voltage
-  read), so the firmware was flashed over the ST ROM bootloader with Acconeer's flash tool
+- Hardware run (2026-12-01): SWD did not attach. The STLINK-V3SET on the XE125 10-pin
+  header reported 0.66 V target voltage with the board powered at 3.3 V; a correct VTref
+  connection would read about 3.3 V, so the probe connection was not right (wiring or
+  header pinout). No further SWD attempt was made. Because of this, the firmware was flashed over the ST ROM bootloader with Acconeer's flash tool
   (`flash XE125 --image xm125-fw.bin`). Testing was done only through the serial protocol:
   connect, our own error messages, reconnect by UART break, frame timing, range profile
   level. One timing fix followed (start the next measurement before sending a frame). No
@@ -133,5 +135,6 @@ it was part of that agent's written task.
   register interface. It is not derived from Acconeer code; the presence filters are not
   modelled.
 - No disassembly, decompilation or inspection of firmware images (`i2c_presence_detector.bin`
-  or any other) took place. The stock presence image has not been flashed yet; that needs
-  the user at the bench (see `docs/hardware-validation.md`).
+  or any other) took place. The stock presence image was then flashed with Acconeer's
+  flash tool (`task flash APP=presence`) and tested only through its documented I²C
+  registers, by our own driver on the MKR.

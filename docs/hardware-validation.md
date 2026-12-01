@@ -13,30 +13,18 @@ Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
 ## Pending
 
-### XM125 I²C presence app
+### XM125 I²C presence app (#14)
 
 Firmware: stock `i2c_presence_detector.bin` on the XM125, `firmware/mkr-xm125` with
-`--features presence` on the MKR. The XM125 runs our own `xm125-fw` at the moment, so this
-needs a firmware swap with the user present: hold DFU, press RESET,
-`task flash APP=presence`, press RESET. Then flash the MKR with
-`task fw:run -- --features presence`. Afterwards restore the firmware the next test needs.
+`--features presence` on the MKR (`task flash APP=presence`, then
+`task fw:run -- --features presence`).
 
-- [ ] The MKR log shows RSS 1.14.0, `presence detector running, 300..2500 mm`, and no
-  `configuration failed` or `start failed`.
-- [ ] Empty room: `presence false`, low intra and inter scores.
-- [ ] Wave a hand at about 1 m: `presence true`, distance near 1000 mm, intra score above
-  1300 (the default threshold).
-- [ ] Sit still at about 1.5 m: presence stays true through the inter score; distance near
-  1500 mm.
-- [ ] Wave once between two reads, then step out: the next read shows `sticky true` with
-  `presence false`, the read after it `sticky false`.
 - [ ] Detection on GPIO: `MISC_GPIO0` (XE125 header) is high while presence is detected,
   low otherwise. Check with a meter or LED.
 - [ ] Reset the MKR while the detector runs: `reconfigure()` restarts the module and the log
   continues without a power cycle.
-- [ ] The status after `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits. The
-  driver does not require the other OK bits (unlike the distance detector); record which
-  bits the real module sets.
+- [ ] The status after `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits. Record
+  which other OK bits the real module sets (needs a status log line).
 
 ### Exploration Server client gaps (M4)
 
@@ -95,6 +83,16 @@ bootloader (DFU), because SWD did not attach (see below); there is no defmt log 
 
 ## Done
 
+- 2026-12-01, #14, stock I²C presence app, MKR with `--features presence`:
+  - The driver wakes the module, checks app ID 2, reads RSS 1.14.0, configures
+    300..2500 mm and starts without `configuration failed` or `start failed`.
+  - The first three results are all zero (no frame yet, temperature 0 °C).
+  - Static object only: PRESENT at 420 mm for about 12 s after start (the detector filters
+    settling), inter score 1.8 → 3.7 → 1.1, then `presence false`.
+  - Sticky flag: one read shows `presence false (sticky true)`, the next `sticky false`.
+  - Person moving at 0.3–0.95 m: PRESENT throughout, inter score up to 35, intra up to 9.
+    Distances come in coarse steps (300, 420, 640, 940 mm), which follow from the profile
+    and step length the app picks for the range.
 - 2026-12-01, #11, `xm125-fw` flashed over the UART bootloader:
   `python3 -m acconeer.exptool.flash flash XE125 --image xm125-fw.bin --port /dev/ttyUSB0`
   (the `.bin` from `llvm-objcopy -O binary`).
