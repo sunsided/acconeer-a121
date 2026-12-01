@@ -173,6 +173,18 @@ fn presence_timeout_matches_python() {
     };
     let mut presence = Presence::new(config, golden.frame_rate, distances(&golden)).unwrap();
 
+    // Negative control: the timeout must change the inter score in some frames, else the
+    // fixture does not test the timeout.
+    let scaled = golden
+        .frames
+        .iter()
+        .filter(|f| (f.timeout_inter_score - f.inter_score).abs() > 0.05)
+        .count();
+    assert!(
+        scaled >= 3,
+        "only {scaled} frames with a scaled inter score"
+    );
+
     for (index, expected) in golden.frames.iter().enumerate() {
         let data = samples(expected);
         let frame = Frame::new(&data, golden.points).unwrap();
