@@ -8,6 +8,7 @@
 //! └───────────────────────────────────────────────┘
 //! ```
 
+use a121::ResultInfo;
 use radar::View;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -40,6 +41,11 @@ pub fn draw(frame: &mut Frame, app: &App) {
 
     draw_status(frame, status, app);
 
+    if let Some(view) = &app.detector {
+        crate::detector::draw(frame, top.union(bottom), view);
+        return;
+    }
+
     let Some(view) = &app.view else {
         frame.render_widget(
             Paragraph::new("waiting for frames …").block(Block::bordered()),
@@ -58,11 +64,10 @@ pub fn draw(frame: &mut Frame, app: &App) {
 fn draw_status(frame: &mut Frame, area: Rect, app: &App) {
     let mut spans = vec![Span::from(format!(" {} ", app.preset.name())).reversed()];
 
-    if let Some(view) = &app.view {
-        let info = view.info;
+    if let Some((rate_hz, info, index)) = frame_status(app) {
         spans.push(Span::from(format!(
-            " {:5.1} Hz · {:3} °C · frame {} ",
-            view.frame_rate_hz, info.temperature, view.frame_index
+            " {rate_hz:5.1} Hz · {:3} °C · frame {index} ",
+            info.temperature
         )));
         if info.data_saturated {
             spans.push(Span::from(" SATURATED ").on_red());
@@ -90,6 +95,17 @@ fn draw_status(frame: &mut Frame, area: Rect, app: &App) {
     }
 
     frame.render_widget(Line::from(spans), area);
+}
+
+/// Returns frame rate, status and index of the latest view of either kind.
+fn frame_status(app: &App) -> Option<(f32, ResultInfo, u64)> {
+    if let Some(view) = &app.detector {
+        return Some((view.frame_rate_hz, view.info, view.frame_index));
+    }
+
+    app.view
+        .as_ref()
+        .map(|view| (view.frame_rate_hz, view.info, view.frame_index))
 }
 
 /// Draws the range profile as a line chart.

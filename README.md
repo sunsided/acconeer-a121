@@ -32,6 +32,12 @@ The `radar` crate builds two binaries (features `tui` and `gui`, both on by defa
 - **`radar-gui`**: the same views on physical axes (egui), plus a live editor for the
   sensor configuration.
 
+The presets `distance-detector` and `speed` run the distance and speed detectors of
+`a121-dsp` instead: a list of distances and strengths with markers on the envelope, or
+the current, largest and per-depth speed. The distance detector calibrates (offset and
+noise) before it starts, so keep the scene still. Recordings store the detector config
+and calibration, so a replay needs no sensor. They store the first sensor of each group.
+
 ![radar-gui with a person walking in front of an XE125: range profile, waterfall and range-Doppler map](docs/images/radar-gui.jpg)
 
 Both read a live Exploration Server or replay a recording:
@@ -39,6 +45,7 @@ Both read a live Exploration Server or replay a recording:
 ```sh
 task run:gui                                   # XE125 on /dev/ttyUSB0
 task run:tui PORT=/dev/ttyACM0 -- --preset presence
+task run:tui -- --preset distance-detector     # or --preset speed
 task run:gui:replay FILE=recording-1764600000.a121rec
 ```
 

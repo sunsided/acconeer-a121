@@ -20,6 +20,12 @@ pub enum Error {
     /// The source cannot do this, for example reconfigure a replay.
     #[error("{0} is not supported by this source")]
     Unsupported(&'static str),
+    /// The distance detector failed, for example in a calibration step.
+    #[error("distance detector: {0}")]
+    Distance(#[from] a121_dsp::distance::DistanceError),
+    /// The speed detector failed.
+    #[error("speed detector: {0}")]
+    Speed(#[from] a121_dsp::speed::SpeedError),
     /// The recording has no more frames.
     #[error("end of recording")]
     EndOfRecording,
