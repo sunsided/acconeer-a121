@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use eframe::egui::{self, Color32, ComboBox, RichText, Slider, Ui};
 use radar::presets::Preset;
-use radar::{Command, Event, PipelineConfig, Session, Setup, View};
+use radar::{Command, DetectorView, Event, Mode, PipelineConfig, Session, Setup, View};
 
 use crate::config_editor::ConfigEditor;
 use crate::plots::{self, PlotTextures};
@@ -19,8 +19,10 @@ pub struct App {
     session: Session,
     /// The current setup. `None` until the session starts.
     setup: Option<Setup>,
-    /// The latest view.
+    /// The latest view of the range-Doppler pipeline.
     view: Option<View>,
+    /// The latest view of the detector, in a detector mode.
+    detector: Option<DetectorView>,
     /// The selected preset.
     preset: Preset,
     /// The pipeline parameters.
@@ -49,9 +51,10 @@ impl App {
             session,
             setup: None,
             view: None,
+            detector: None,
             preset,
             pipeline: PipelineConfig::default(),
-            editor: ConfigEditor::new(preset.config()),
+            editor: ConfigEditor::new(preset.sensor_config().unwrap_or_default()),
             recording,
             error: None,
             paused: false,
@@ -68,9 +71,11 @@ impl App {
                     self.editor.load(setup.config().clone());
                     self.setup = Some(*setup);
                     self.view = None;
+                    self.detector = None;
                 }
                 Event::View(view) if !self.paused => self.view = Some(*view),
-                Event::View(_) => {}
+                Event::Detector(view) if !self.paused => self.detector = Some(*view),
+                Event::View(_) | Event::Detector(_) => {}
                 Event::Status(text) => {
                     self.status = text;
                     self.error = None;
@@ -110,7 +115,7 @@ impl App {
             });
 
         if self.preset != before {
-            self.reconfigure(self.preset.config());
+            self.reconfigure(self.preset.mode());
         }
     }
 
@@ -140,19 +145,24 @@ impl App {
 
     /// Draws frame rate, temperature and sensor warnings.
     fn frame_status(&self, ui: &mut Ui) {
-        let Some(view) = &self.view else {
-            ui.label("waiting for frames …");
-            return;
+        let status = match (&self.detector, &self.view) {
+            (Some(view), _) => (view.frame_rate_hz, view.info, view.frame_index),
+            (None, Some(view)) => (view.frame_rate_hz, view.info, view.frame_index),
+            (None, None) => {
+                ui.label("waiting for frames …");
+                return;
+            }
         };
+        let (rate_hz, info, index) = status;
 
         ui.label(format!(
-            "{:5.1} Hz · {} °C · frame {}",
-            view.frame_rate_hz, view.info.temperature, view.frame_index
+            "{rate_hz:5.1} Hz · {} °C · frame {index}",
+            info.temperature
         ));
-        if view.info.data_saturated {
+        if info.data_saturated {
             ui.label(RichText::new("SATURATED").color(Color32::RED).strong());
         }
-        if view.info.calibration_needed {
+        if info.calibration_needed {
             ui.label(RichText::new("RECALIBRATE").color(Color32::YELLOW).strong());
         }
         if self.recording.is_some() {
@@ -160,8 +170,14 @@ impl App {
         }
     }
 
-    /// Draws the side panel: presence, processing, display and sensor config.
+    /// Draws the side panel: presence, processing, display and sensor config. In a
+    /// detector mode, it shows the detector setup instead.
     fn side_panel(&mut self, ui: &mut Ui) {
+        if let Some(detector) = self.setup.as_ref().and_then(|s| s.detector.as_ref()) {
+            detector_info(ui, detector);
+            return;
+        }
+
         egui::ScrollArea::vertical().show(ui, |ui| {
             self.presence(ui);
             ui.separator();
@@ -177,7 +193,7 @@ impl App {
             ui.separator();
 
             if let Some(config) = self.editor.show(ui) {
-                self.reconfigure(config);
+                self.reconfigure(Mode::Sensor(config));
             }
 
             if let Some(setup) = &self.setup {
@@ -220,8 +236,13 @@ impl App {
         ));
     }
 
-    /// Draws the plots and the target list.
+    /// Draws the plots and the target list, or the detector view.
     fn central(&mut self, ui: &mut Ui) {
+        if let Some(view) = &self.detector {
+            crate::detector::show(ui, view);
+            return;
+        }
+
         let Some(view) = &self.view else {
             ui.centered_and_justified(|ui| ui.label("waiting for frames …"));
             return;
@@ -248,10 +269,41 @@ impl App {
         });
     }
 
-    /// Sends a new sensor config and stops a recording, which belongs to the old setup.
-    fn reconfigure(&mut self, config: a121::SensorConfig) {
+    /// Sends a new sensor config or detector and stops a recording, which belongs to the
+    /// old setup.
+    fn reconfigure(&mut self, mode: Mode) {
         self.recording = None;
-        self.session.send(Command::Reconfigure(config));
+        self.session.send(Command::Reconfigure(mode));
+    }
+}
+
+/// Draws the setup of a detector mode in the side panel.
+fn detector_info(ui: &mut Ui, detector: &radar::detector::DetectorSetup) {
+    use radar::detector::DetectorSetup;
+
+    match detector {
+        DetectorSetup::Distance { config, .. } => {
+            ui.heading("Distance detector");
+            ui.label(format!(
+                "range {:.2} m to {:.2} m",
+                config.start_m, config.end_m
+            ));
+            ui.label(format!("max profile {:?}", config.max_profile));
+            ui.label(format!("threshold {:?}", config.threshold_method));
+            ui.weak(
+                "Calibrated at start (offset, noise). Select the preset again to \
+                 calibrate again, with a still scene.",
+            );
+        }
+        DetectorSetup::Speed { config } => {
+            ui.heading("Speed detector");
+            ui.label(format!("max speed {:.1} m/s", config.max_speed));
+            ui.label(format!(
+                "{} points from point {}",
+                config.num_points, config.start_point
+            ));
+            ui.label(format!("threshold {:.0} × median", config.threshold));
+        }
     }
 }
 

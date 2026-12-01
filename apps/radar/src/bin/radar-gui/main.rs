@@ -1,12 +1,14 @@
 //! Desktop radar views for the Acconeer A121.
 //!
 //! Shows the range profile, a waterfall and the range-Doppler map with CFAR targets on
-//! physical axes, and edits the sensor and pipeline configuration live.
+//! physical axes, and edits the sensor and pipeline configuration live. The detector
+//! presets show the distance detector or the speed detector instead.
 #![forbid(unsafe_code)]
 
 mod app;
 mod config_editor;
 mod controls;
+mod detector;
 mod plots;
 mod texture;
 

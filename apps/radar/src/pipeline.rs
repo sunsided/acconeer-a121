@@ -121,14 +121,10 @@ pub struct Pipeline {
     waterfall: VecDeque<Vec<f32>>,
     /// Frames since the start.
     frame_index: u64,
-    /// Tick of the previous frame.
-    previous_tick: Option<u32>,
     /// Tracks the clustered CFAR targets over frames.
     tracker: Tracker,
-    /// Ticks per second of the setup.
-    ticks_per_second: u32,
-    /// Smoothed frame rate.
-    frame_rate_hz: f32,
+    /// Measures the frame rate.
+    clock: FrameClock,
 }
 
 impl Pipeline {
@@ -169,10 +165,8 @@ impl Pipeline {
             waterfall: VecDeque::with_capacity(config.waterfall_rows),
             config,
             frame_index: 0,
-            previous_tick: None,
             tracker,
-            ticks_per_second: setup.ticks_per_second.max(1),
-            frame_rate_hz: 0.0,
+            clock: FrameClock::new(setup.ticks_per_second),
         })
     }
 
@@ -186,7 +180,7 @@ impl Pipeline {
             .filter(|f| f.num_sweeps() == self.sweeps_per_frame)
             .ok_or_else(|| Error::Format("frame does not match the setup".into()))?;
 
-        let dt_s = self.update_frame_rate(info.tick);
+        let dt_s = self.clock.update(info.tick);
         let processed = self
             .sparse_iq
             .process(&frame, 0..self.sweep_len)
@@ -201,7 +195,7 @@ impl Pipeline {
         let view = View {
             frame_index: self.frame_index,
             info,
-            frame_rate_hz: self.frame_rate_hz,
+            frame_rate_hz: self.clock.rate_hz(),
             distances_m: Arc::clone(&self.distances_m),
             velocities: Arc::clone(&self.velocities),
             amplitudes: processed.amplitudes,
@@ -214,33 +208,6 @@ impl Pipeline {
         self.frame_index += 1;
 
         Ok(view)
-    }
-
-    /// Updates the smoothed frame rate from the tick difference to the previous frame.
-    /// Returns the time since the previous frame in seconds, or 0 for the first frame.
-    fn update_frame_rate(&mut self, tick: u32) -> f32 {
-        let mut dt_s = 0.0;
-
-        if let Some(previous) = self.previous_tick {
-            let ticks = tick.wrapping_sub(previous);
-            if ticks > 0 {
-                #[expect(
-                    clippy::cast_precision_loss,
-                    reason = "ticks per second and tick deltas are small; f32 rounding only affects the display"
-                )]
-                let rate = self.ticks_per_second as f32 / ticks as f32;
-                dt_s = 1.0 / rate;
-                self.frame_rate_hz = if self.frame_rate_hz > 0.0 {
-                    0.9 * self.frame_rate_hz + 0.1 * rate
-                } else {
-                    rate
-                };
-            }
-        }
-
-        self.previous_tick = Some(tick);
-
-        dt_s
     }
 
     /// Runs CFAR and converts the detections to physical units.
@@ -279,6 +246,60 @@ impl Pipeline {
     }
 }
 
+/// Measures the frame rate from the ticks of the frames.
+#[derive(Debug, Clone)]
+pub(crate) struct FrameClock {
+    /// Ticks per second of the setup. Never zero.
+    ticks_per_second: u32,
+    /// Tick of the previous frame. `None` before the first frame.
+    previous_tick: Option<u32>,
+    /// Smoothed frame rate, in hertz. 0 until the second frame.
+    rate_hz: f32,
+}
+
+impl FrameClock {
+    /// Creates a clock for `ticks_per_second` ticks per second. 0 counts as 1.
+    pub(crate) fn new(ticks_per_second: u32) -> Self {
+        Self {
+            ticks_per_second: ticks_per_second.max(1),
+            previous_tick: None,
+            rate_hz: 0.0,
+        }
+    }
+
+    /// Returns the smoothed frame rate, in hertz. 0 until the second frame.
+    pub(crate) fn rate_hz(&self) -> f32 {
+        self.rate_hz
+    }
+
+    /// Updates the smoothed frame rate from the tick difference to the previous frame.
+    /// Returns the time since the previous frame in seconds, or 0 for the first frame.
+    pub(crate) fn update(&mut self, tick: u32) -> f32 {
+        let mut dt_s = 0.0;
+
+        if let Some(previous) = self.previous_tick {
+            let ticks = tick.wrapping_sub(previous);
+            if ticks > 0 {
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "ticks per second and tick deltas are small; f32 rounding only affects the display"
+                )]
+                let rate = self.ticks_per_second as f32 / ticks as f32;
+                dt_s = 1.0 / rate;
+                self.rate_hz = if self.rate_hz > 0.0 {
+                    0.9 * self.rate_hz + 0.1 * rate
+                } else {
+                    rate
+                };
+            }
+        }
+
+        self.previous_tick = Some(tick);
+
+        dt_s
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,7 +333,7 @@ mod tests {
 
     #[test]
     fn finds_moving_target() {
-        let setup = Setup::offline(Preset::RangeDoppler.config(), 1000);
+        let setup = Setup::offline(Preset::RangeDoppler.sensor_config().unwrap(), 1000);
         let mut pipeline = Pipeline::new(&setup, PipelineConfig::default()).unwrap();
         // 0.25 cycles per sweep at 1 kHz sweep rate: 250 Hz Doppler = 0.625 m/s.
         let data = moving_target_frame(&setup, 40, 0.25);
@@ -396,7 +417,7 @@ mod tests {
     /// Runs the pipeline over `frames` frames of [`scene_frame`] and returns the last view.
     /// The person is in the scene for the frames where `person` returns `true`.
     fn run_scene(frames: u32, person: impl Fn(u32) -> bool) -> View {
-        let setup = Setup::offline(Preset::RangeDoppler.config(), 1000);
+        let setup = Setup::offline(Preset::RangeDoppler.sensor_config().unwrap(), 1000);
         let mut pipeline = Pipeline::new(&setup, PipelineConfig::default()).unwrap();
         let mut view = None;
 

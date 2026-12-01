@@ -1,6 +1,9 @@
-//! Ready-made sensor configurations for the radar views.
+//! Ready-made sensor configurations and detectors for the radar views.
 
 use a121::{Prf, Profile, SensorConfig, SubsweepConfig};
+use a121_dsp::{distance, speed};
+
+use crate::detector::Mode;
 
 /// A named sensor configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -11,11 +14,21 @@ pub enum Preset {
     Presence,
     /// 0.2 m to 3.2 m with fine steps, for the range profile and waterfall.
     Distance,
+    /// The distance detector from 0.25 m to 3 m at 10 Hz. It calibrates before it starts.
+    DistanceDetector,
+    /// The speed detector from 0.3 m to about 1.6 m, up to 3 m/s, at 10 Hz.
+    Speed,
 }
 
 impl Preset {
     /// All presets.
-    pub const ALL: [Self; 3] = [Self::RangeDoppler, Self::Presence, Self::Distance];
+    pub const ALL: [Self; 5] = [
+        Self::RangeDoppler,
+        Self::Presence,
+        Self::Distance,
+        Self::DistanceDetector,
+        Self::Speed,
+    ];
 
     /// Returns a short display name.
     #[must_use]
@@ -24,13 +37,39 @@ impl Preset {
             Self::RangeDoppler => "range-Doppler",
             Self::Presence => "presence",
             Self::Distance => "distance",
+            Self::DistanceDetector => "distance detector",
+            Self::Speed => "speed",
         }
     }
 
-    /// Returns the sensor configuration. It always passes [`SensorConfig::validate`].
+    /// Returns what a live source sets up for this preset.
     #[must_use]
-    pub fn config(self) -> SensorConfig {
+    pub fn mode(self) -> Mode {
         match self {
+            Self::DistanceDetector => Mode::Distance(distance::DetectorConfig {
+                // The 50 Hz default of the detector is more than a serial link carries.
+                update_rate: Some(10.0),
+                ..distance::DetectorConfig::default()
+            }),
+            Self::Speed => Mode::Speed(speed::DetectorConfig {
+                start_point: 120,
+                num_points: 8,
+                max_speed: 3.0,
+                frame_rate: Some(10.0),
+                ..speed::DetectorConfig::default()
+            }),
+            Self::RangeDoppler | Self::Presence | Self::Distance => {
+                Mode::Sensor(self.sensor_config().unwrap_or_default())
+            }
+        }
+    }
+
+    /// Returns the sensor configuration of a range-Doppler preset, or `None` for a
+    /// detector preset. A returned config always passes [`SensorConfig::validate`].
+    #[must_use]
+    pub fn sensor_config(self) -> Option<SensorConfig> {
+        let config = match self {
+            Self::DistanceDetector | Self::Speed => return None,
             Self::RangeDoppler => single(
                 SubsweepConfig {
                     start_point: 60,
@@ -72,7 +111,9 @@ impl Preset {
                 None,
                 20.0,
             ),
-        }
+        };
+
+        Some(config)
     }
 }
 
@@ -100,7 +141,20 @@ mod tests {
     #[test]
     fn presets_are_valid() {
         for preset in Preset::ALL {
-            assert_eq!(preset.config().validate(), Ok(()), "{}", preset.name());
+            let name = preset.name();
+
+            match preset.mode() {
+                Mode::Sensor(config) => assert_eq!(config.validate(), Ok(()), "{name}"),
+                Mode::Distance(config) => {
+                    let detector = distance::Detector::new(config, &[1]).unwrap();
+                    assert_eq!(detector.session_config().validate(), Ok(()), "{name}");
+                    assert_eq!(detector.noise_session_config().validate(), Ok(()), "{name}");
+                }
+                Mode::Speed(config) => {
+                    let sensor = config.sensor_config().unwrap();
+                    assert_eq!(sensor.validate(), Ok(()), "{name}");
+                }
+            }
         }
     }
 }

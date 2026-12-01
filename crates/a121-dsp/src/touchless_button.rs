@@ -148,7 +148,8 @@ pub enum TouchlessButtonError {
     /// The number of subsweeps does not fit the measurement type: 1 for one range, 2 for
     /// both.
     Subsweeps,
-    /// The calibration duration holds fewer sweeps than a frame.
+    /// The calibration duration is not finite, or holds fewer sweeps than a frame. A
+    /// frame needs 1 sweep or more.
     CalibrationDuration,
     /// A sensitivity is not positive and finite.
     Sensitivity,
@@ -265,10 +266,11 @@ impl Processor {
             .filter(|rate| rate.is_finite() && *rate > 0.0)
             .ok_or(TouchlessButtonError::SweepRate)?;
         let spf = f64::from(sensor_config.sweeps_per_frame);
-
-        if spf > config.calibration_duration_s * sweep_rate {
-            return Err(TouchlessButtonError::CalibrationDuration);
-        }
+        let background_sweeps = background_sweeps(
+            config.calibration_duration_s,
+            sweep_rate,
+            sensor_config.sweeps_per_frame,
+        )?;
 
         let sensitivities_ok = [config.sensitivity_close, config.sensitivity_far]
             .iter()
@@ -284,9 +286,6 @@ impl Processor {
             .map(|s| usize::from(s.num_points))
             .collect();
         let sweep_len = points.iter().sum();
-        let background_sweeps =
-            usize::try_from(trunc_to_i64(config.calibration_duration_s * sweep_rate))
-                .map_err(|_| TouchlessButtonError::CalibrationDuration)?;
 
         Ok(Self {
             double_buffering: sensor_config.double_buffering,
@@ -518,6 +517,31 @@ impl Processor {
     }
 }
 
+/// Returns the number of sweeps in the background: `calibration_duration_s` of sweeps,
+/// truncated, as the Python tool does.
+///
+/// # Errors
+///
+/// Returns [`TouchlessButtonError::CalibrationDuration`] if the duration is not finite,
+/// the frame has no sweeps, or the background holds fewer sweeps than a frame. Then the
+/// background could not take a frame.
+fn background_sweeps(
+    calibration_duration_s: f64,
+    sweep_rate: f64,
+    sweeps_per_frame: u16,
+) -> Result<usize, TouchlessButtonError> {
+    let sweeps = calibration_duration_s * sweep_rate;
+
+    if !sweeps.is_finite() {
+        return Err(TouchlessButtonError::CalibrationDuration);
+    }
+
+    usize::try_from(trunc_to_i64(sweeps))
+        .ok()
+        .filter(|&n| sweeps_per_frame > 0 && n >= usize::from(sweeps_per_frame))
+        .ok_or(TouchlessButtonError::CalibrationDuration)
+}
+
 /// Ranges with a significant point in a frame.
 #[derive(Debug, Clone, Copy, Default)]
 struct Significant {
@@ -536,6 +560,11 @@ impl Significant {
 
 /// Amplitude and phase statistics of the background of one point, rotated so that the
 /// mean is real.
+///
+/// A background mean of exactly 0 gives a NaN rotation, and a standard deviation of 0
+/// gives an infinite or NaN score. The Python tool does the same: a NaN score is never
+/// above the threshold, so the point cannot detect. Real IQ data with noise does not
+/// get there.
 #[derive(Debug, Clone, Copy)]
 struct BackgroundStats {
     /// Unit phasor that rotates the background mean onto the real axis.
@@ -657,6 +686,30 @@ mod tests {
             };
             assert!(Processor::new(&sensor, config).is_ok());
         }
+    }
+
+    #[test]
+    fn rejects_a_background_shorter_than_a_frame() {
+        let sensor = MeasurementType::CloseRange.sensor_config();
+
+        for duration in [0.001, 0.04, f64::NAN, f64::INFINITY] {
+            let config = ProcessorConfig {
+                calibration_duration_s: duration,
+                ..ProcessorConfig::default()
+            };
+            assert_eq!(
+                Processor::new(&sensor, config).err(),
+                Some(TouchlessButtonError::CalibrationDuration),
+                "duration {duration}"
+            );
+        }
+
+        let mut no_sweeps = sensor.clone();
+        no_sweeps.sweeps_per_frame = 0;
+        assert_eq!(
+            Processor::new(&no_sweeps, ProcessorConfig::default()).err(),
+            Some(TouchlessButtonError::CalibrationDuration)
+        );
     }
 
     #[test]
