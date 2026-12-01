@@ -10,6 +10,7 @@ use xm125_registers::{distance, presence};
 /// An error of the XM125 driver. `E` is the error type of the I²C bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[non_exhaustive]
 pub enum Error<E> {
     /// The bus transfer failed.
     I2c(E),
