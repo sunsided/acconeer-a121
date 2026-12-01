@@ -8,7 +8,7 @@ applications, which drive a client themselves.
 
 import numpy as np
 from acconeer.exptool import a121
-from acconeer.exptool.a121.algo import parking
+from acconeer.exptool.a121.algo import hand_motion, parking
 
 from apps import clean, noise, sensor_json
 from detectors import BASE_STEP_M, iq_json, make_result, metadata_for
@@ -187,9 +187,75 @@ def parking_golden(rng):
     return {"configs": configs, "scenarios": scenarios}
 
 
+HAND_CONFIGS = [
+    dict(),
+    dict(sensor_to_water_distance=0.04, measurement_range_end=0.3, hwaas=8),
+    dict(sensor_to_water_distance=0.3, measurement_range_end=0.31, water_jet_width=0.05),
+    dict(sensor_to_water_distance=0.2, measurement_range_end=0.45, sweeps_per_frame=24, frame_rate=20,
+         sweeps_rate=2000),
+]
+HAND_MOTION = dict(sweeps_per_frame=16, detection_retention_duration=0.5)
+HAND_TIMEOUT_S = 1.0
+# The person is in the presence range, and a hand moves, from these frames to the next.
+HAND_PERSON_SPANS = [(6, 8), (61, 63)]
+HAND_SPANS = [(9, 14), (20, 22)]
+HAND_FRAMES = 70
+
+
+def hand_frame_function(rng):
+    """Returns the frame function of the hand motion fake client."""
+
+    def frame(config, index):
+        spf = config.sweeps_per_frame
+        points = sum(s.num_points for s in config.subsweeps)
+        z = 300 * np.exp(1j * (0.2 + 0.5 * np.arange(points)))[None, :] + noise(rng, (spf, points), 8.0)
+        spans = HAND_SPANS if config.subsweeps[0].profile == a121.Profile.PROFILE_1 else HAND_PERSON_SPANS
+        if any(start <= index < end for start, end in spans):
+            # A smooth motion: a large deviation over the sweeps, a small sweep difference.
+            phase = rng.uniform(-np.pi, np.pi) + 0.15 * np.arange(spf)[:, None]
+            z = z + 400 * np.exp(1j * phase)
+        return z, 25
+
+    return frame
+
+
+def hand_motion_golden(rng):
+    """Returns hand motion sensor configs and a mode handler run with a fake client."""
+    configs = []
+    for fields in HAND_CONFIGS:
+        config = hand_motion.ExampleAppConfig(**fields)
+        configs.append({"config": fields, "sensor": sensor_json(hand_motion.ExampleApp._get_sensor_config(config))})
+    preset = hand_motion._mode_handler.get_default_config()
+    preset_presence = sensor_json(preset.presence_config.to_sensor_config())
+
+    config = hand_motion._mode_handler.get_default_config()
+    config.example_app_config = hand_motion.ExampleAppConfig(**HAND_MOTION)
+    config.hand_detection_timeout = HAND_TIMEOUT_S
+    client = FakeClient(hand_frame_function(rng))
+    handler = hand_motion.ModeHandler(client=client, sensor_id=SENSOR_ID, mode_handler_config=config)
+    handler.start()
+    frames = []
+    for _ in range(HAND_FRAMES):
+        r = handler.get_next()
+        e = client.log[-1][0]
+        frame = {"iq": e["iq"], "points": len(e["iq"]) // 2 // (32 if r.app_mode.name == "PRESENCE" else 16),
+                 "app_mode": r.app_mode.name}
+        if r.presence_result is not None:
+            frame["presence_detected"] = bool(r.presence_result.presence_detected)
+        if r.example_app_result is not None:
+            frame["detection_state"] = r.detection_state.name
+            frame["max_presence_score"] = float(r.example_app_result.extra_result.history[-1])
+        frames.append(frame)
+    return {
+        "configs": configs, "preset_presence": preset_presence, "motion": HAND_MOTION,
+        "timeout_s": HAND_TIMEOUT_S, "frames": frames,
+    }
+
+
 def generate():
     """Returns all golden data of this module."""
     rng = np.random.default_rng(24680)
     return {
         "parking": parking_golden(rng),
+        "hand_motion": hand_motion_golden(rng),
     }

@@ -20,6 +20,7 @@
 //! - [`smart_presence`]: presence per distance zone, with a low power wake up config.
 //! - [`parking`]: a car in front of the sensor from the signature of the range, with an
 //!   obstruction check.
+//! - [`hand_motion`]: hands under a faucet, with a low power presence wake up.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
 //!   search and interpolation, the distance filter, the double-buffering frame filter,
 //!   phase unwrapping, real and Welch spectra, strength and temperature models.
@@ -46,6 +47,7 @@ pub mod breathing;
 pub mod cfar;
 pub mod distance;
 pub mod grid;
+pub mod hand_motion;
 pub mod integrate;
 pub mod parking;
 pub mod phase_tracking;

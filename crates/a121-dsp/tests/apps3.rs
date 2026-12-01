@@ -4,11 +4,15 @@
 //! `tests/fixtures/generate.py` writes the golden data with `tests/fixtures/apps3.py`.
 
 use a121::{Frame, IdleState, Iq, Profile, SensorConfig, SubsweepConfig};
+use a121_dsp::hand_motion::{self, AppMode, DetectionState};
 use a121_dsp::parking;
 use serde_json::Value;
 
 /// Base step length of the golden metadata, in meters.
 const BASE_STEP_M: f64 = 0.0025;
+
+/// Relative tolerance of values that the `f32` presence detector gives.
+const PRESENCE_TOLERANCE: f64 = 1e-3;
 
 /// Relative tolerance of the `f64` ports.
 const TOLERANCE: f64 = 1e-6;
@@ -360,6 +364,133 @@ fn parking_app_matches_python() {
                 .unwrap();
 
             assert_parking(&r, e, &format!("parking {name} frame {index}"));
+        }
+    }
+}
+
+/// Converts a small golden value to `f32`.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "golden rates and thresholds are small round numbers"
+)]
+fn as_f32(value: f64) -> f32 {
+    value as f32
+}
+
+/// Builds a hand motion config from the JSON fields of the generator.
+fn motion_config(fields: &Value) -> hand_motion::MotionConfig {
+    let mut config = hand_motion::MotionConfig::default();
+
+    for (key, value) in fields.as_object().unwrap() {
+        match key.as_str() {
+            "sensor_to_water_distance" => config.sensor_to_water_distance_m = num(value),
+            "measurement_range_end" => config.measurement_range_end_m = num(value),
+            "water_jet_width" => config.water_jet_width_m = num(value),
+            "hwaas" => config.hwaas = int(value),
+            "sweeps_per_frame" => config.sweeps_per_frame = int(value),
+            "frame_rate" => config.frame_rate = as_f32(num(value)),
+            "sweeps_rate" => config.sweep_rate = as_f32(num(value)),
+            "detection_retention_duration" => {
+                config.detection_retention_duration_s = num(value);
+            }
+            other => panic!("unknown hand motion field {other}"),
+        }
+    }
+
+    config
+}
+
+/// Returns the Python name of a detection state.
+fn detection_state_name(state: DetectionState) -> &'static str {
+    match state {
+        DetectionState::NoDetection => "NO_DETECTION",
+        DetectionState::Detection => "DETECTION",
+        DetectionState::Retention => "RETENTION",
+    }
+}
+
+/// Returns the Python name of an app mode.
+fn app_mode_name(mode: AppMode) -> &'static str {
+    match mode {
+        AppMode::Presence => "PRESENCE",
+        AppMode::HandMotion => "HANDMOTION",
+    }
+}
+
+#[test]
+fn hand_motion_config_matches_python() {
+    let golden = golden();
+    let hand = &golden["hand_motion"];
+
+    for case in hand["configs"].as_array().unwrap() {
+        let config = motion_config(&case["config"]);
+        let what = format!("hand motion {}", case["config"]);
+
+        assert_sensor(&config.sensor_config().unwrap(), &case["sensor"], &what);
+    }
+
+    assert_sensor(
+        &hand_motion::AppConfig::preset()
+            .presence
+            .sensor_config()
+            .unwrap(),
+        &hand["preset_presence"],
+        "hand motion presence preset",
+    );
+}
+
+#[test]
+fn hand_motion_app_matches_python() {
+    let golden = golden();
+    let hand = &golden["hand_motion"];
+    let config = hand_motion::AppConfig {
+        motion: motion_config(&hand["motion"]),
+        hand_detection_timeout_s: num(&hand["timeout_s"]),
+        ..hand_motion::AppConfig::preset()
+    };
+    let mut app = hand_motion::App::new(&config, BASE_STEP_M).unwrap();
+
+    for (index, e) in hand["frames"].as_array().unwrap().iter().enumerate() {
+        let what = format!("hand motion frame {index}");
+        let points: usize = int(&e["points"]);
+
+        assert_eq!(
+            app_mode_name(app.mode()),
+            e["app_mode"].as_str().unwrap(),
+            "{what} mode"
+        );
+        assert_eq!(
+            app.sensor_config().sweep_points(),
+            u32::try_from(points).unwrap(),
+            "{what} points"
+        );
+
+        let iq = samples(&e["iq"]);
+        let r = app.process(&Frame::new(&iq, points).unwrap()).unwrap();
+
+        assert_eq!(
+            app_mode_name(r.app_mode),
+            e["app_mode"].as_str().unwrap(),
+            "{what} result mode"
+        );
+        assert_eq!(
+            r.presence_detected,
+            e["presence_detected"].as_bool(),
+            "{what} presence"
+        );
+        assert_eq!(
+            r.motion.map(|m| detection_state_name(m.detection_state)),
+            e["detection_state"].as_str(),
+            "{what} state"
+        );
+
+        if let Some(motion) = r.motion {
+            assert_close(
+                f64::from(motion.max_presence_score),
+                num(&e["max_presence_score"]),
+                PRESENCE_TOLERANCE,
+                &format!("{what} score"),
+            );
         }
     }
 }
