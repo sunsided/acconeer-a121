@@ -3,3 +3,5 @@
 /vendor/acconeer-sdk/
 # Log of the Acconeer flash tool UI
 textual.log
+# Radar recordings
+*.a121rec

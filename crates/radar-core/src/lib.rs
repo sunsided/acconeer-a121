@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 pub mod cli;
+pub mod colormap;
 mod error;
 pub mod pipeline;
 pub mod presets;
@@ -22,6 +23,8 @@ pub mod record;
 pub mod session;
 pub mod source;
 
+pub use a121_dsp::Grid;
+pub use a121_dsp::presence::PresenceResult;
 pub use error::Error;
 pub use pipeline::{Pipeline, PipelineConfig, Target, View};
 pub use session::{Command, Event, Session};

@@ -1,0 +1,235 @@
+//! Screen layout and panels.
+//!
+//! ```text
+//! ┌ status ───────────────────────────────────────┐
+//! │ range profile            │ waterfall          │
+//! ├──────────────────────────┼────────────────────┤
+//! │ range-Doppler + targets  │ targets, presence  │
+//! └───────────────────────────────────────────────┘
+//! ```
+
+use radar_core::View;
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style, Stylize};
+use ratatui::symbols::Marker;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Axis, Block, Chart, Dataset, GraphType, Paragraph, Row, Table};
+
+use crate::app::App;
+use crate::heatmap::Heatmap;
+
+/// Color range of the heatmaps below their largest value, in dB.
+const DYNAMIC_RANGE_DB: f32 = 40.0;
+
+/// Number of targets in the table.
+const MAX_TABLE_TARGETS: usize = 8;
+
+/// Draws the whole screen.
+pub fn draw(frame: &mut Frame, app: &App) {
+    let [status, top, bottom] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Percentage(40),
+        Constraint::Fill(1),
+    ])
+    .areas(frame.area());
+    let [profile, waterfall] =
+        Layout::horizontal([Constraint::Percentage(60), Constraint::Fill(1)]).areas(top);
+    let [range_doppler, side] =
+        Layout::horizontal([Constraint::Percentage(60), Constraint::Fill(1)]).areas(bottom);
+
+    draw_status(frame, status, app);
+
+    let Some(view) = &app.view else {
+        frame.render_widget(
+            Paragraph::new("waiting for frames …").block(Block::bordered()),
+            top.union(bottom),
+        );
+        return;
+    };
+
+    draw_profile(frame, profile, view);
+    draw_waterfall(frame, waterfall, view);
+    draw_range_doppler(frame, range_doppler, view, app);
+    draw_side(frame, side, view);
+}
+
+/// Draws the status line: source, rate, sensor state, recording and messages.
+fn draw_status(frame: &mut Frame, area: Rect, app: &App) {
+    let mut spans = vec![Span::from(format!(" {} ", app.preset.name())).reversed()];
+
+    if let Some(view) = &app.view {
+        let info = view.info;
+        spans.push(Span::from(format!(
+            " {:5.1} Hz · {:3} °C · frame {} ",
+            view.frame_rate_hz, info.temperature, view.frame_index
+        )));
+        if info.data_saturated {
+            spans.push(Span::from(" SATURATED ").on_red());
+        }
+        if info.calibration_needed {
+            spans.push(Span::from(" RECALIBRATE ").on_yellow());
+        }
+    }
+
+    if app.paused {
+        spans.push(Span::from(" PAUSED ").on_blue());
+    }
+
+    if let Some(path) = &app.recording {
+        spans.push(
+            Span::from(format!(" ● REC {} ", path.display()))
+                .red()
+                .bold(),
+        );
+    }
+
+    match &app.error {
+        Some(error) => spans.push(Span::from(format!(" {error}")).red()),
+        None => spans.push(Span::from(format!(" {}", app.status)).dark_gray()),
+    }
+
+    frame.render_widget(Line::from(spans), area);
+}
+
+/// Draws the range profile as a line chart.
+fn draw_profile(frame: &mut Frame, area: Rect, view: &View) {
+    let points: Vec<(f64, f64)> = view
+        .distances_m
+        .iter()
+        .zip(&view.amplitudes)
+        .map(|(&d, &a)| (f64::from(d), f64::from(a)))
+        .collect();
+    let (start, end) = distance_bounds(view);
+    let max = view.amplitudes.iter().copied().fold(1.0_f32, f32::max);
+
+    let chart = Chart::new(vec![
+        Dataset::default()
+            .graph_type(GraphType::Line)
+            .marker(Marker::Braille)
+            .style(Style::new().fg(Color::Cyan))
+            .data(&points),
+    ])
+    .block(Block::bordered().title(" range profile "))
+    .x_axis(
+        Axis::default()
+            .bounds([start, end])
+            .labels([format!("{start:.2} m"), format!("{end:.2} m")]),
+    )
+    .y_axis(
+        Axis::default()
+            .bounds([0.0, f64::from(max) * 1.1])
+            .labels(["0".to_owned(), format!("{max:.0}")]),
+    );
+
+    frame.render_widget(chart, area);
+}
+
+/// Draws the waterfall: range profiles over time, newest on top.
+fn draw_waterfall(frame: &mut Frame, area: Rect, view: &View) {
+    let block = Block::bordered().title(" waterfall · newest on top ");
+    let inner = block.inner(area);
+
+    frame.render_widget(block, area);
+    frame.render_widget(Heatmap::new(&view.waterfall, DYNAMIC_RANGE_DB), inner);
+}
+
+/// Draws the range-Doppler map with CFAR targets. Away from the sensor is up.
+fn draw_range_doppler(frame: &mut Frame, area: Rect, view: &View, app: &App) {
+    let velocities = &view.velocities.velocities_mps;
+    let v_min = velocities.first().copied().unwrap_or(0.0);
+    let v_max = velocities.last().copied().unwrap_or(0.0);
+    let (start, end) = distance_bounds(view);
+    let markers: Vec<(usize, usize)> = view.targets.iter().map(|t| (t.row, t.col)).collect();
+
+    let title = format!(
+        " range-Doppler · {v_min:+.2}…{v_max:+.2} m/s × {start:.2}…{end:.2} m · CFAR {:.0} dB · integration {} ",
+        app.pipeline.cfar.threshold_db,
+        if app.pipeline.integration_frames > 0.0 {
+            "on"
+        } else {
+            "off"
+        },
+    );
+    let block = Block::bordered().title(title);
+    let inner = block.inner(area);
+
+    frame.render_widget(block, area);
+    frame.render_widget(
+        Heatmap::new(&view.range_doppler, DYNAMIC_RANGE_DB)
+            .flip_rows()
+            .markers(&markers),
+        inner,
+    );
+}
+
+/// Draws the target table and the presence panel.
+fn draw_side(frame: &mut Frame, area: Rect, view: &View) {
+    let [targets, presence] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(6)]).areas(area);
+
+    let rows = view.targets.iter().take(MAX_TABLE_TARGETS).map(|t| {
+        Row::new([
+            format!("{:5.2} m", t.distance_m),
+            format!("{:+5.2} m/s", t.velocity_mps),
+            format!("{:4.1} dB", t.snr_db),
+        ])
+    });
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(8),
+            Constraint::Length(11),
+            Constraint::Length(8),
+        ],
+    )
+    .header(Row::new(["distance", "velocity", "SNR"]).add_modifier(Modifier::BOLD))
+    .block(Block::bordered().title(format!(" targets ({}) ", view.targets.len())));
+
+    frame.render_widget(table, targets);
+    frame.render_widget(presence_panel(view), presence);
+}
+
+/// Returns the presence panel.
+fn presence_panel(view: &View) -> Paragraph<'static> {
+    let block = Block::bordered().title(" presence ");
+
+    let Some(presence) = &view.presence else {
+        return Paragraph::new("needs a frame rate and > 3 sweeps").block(block);
+    };
+
+    let state = if presence.presence_detected {
+        Span::from(format!(
+            " PRESENT at {:.2} m ",
+            presence.presence_distance_m
+        ))
+        .on_green()
+        .black()
+    } else {
+        Span::from(" no presence ").dark_gray()
+    };
+
+    Paragraph::new(vec![
+        Line::from(state),
+        Line::from(format!(
+            "intra (fast) {:6.2}",
+            presence.intra_presence_score
+        )),
+        Line::from(format!(
+            "inter (slow) {:6.2}",
+            presence.inter_presence_score
+        )),
+    ])
+    .block(block)
+}
+
+/// Returns the first and last distance of the view, in meters.
+fn distance_bounds(view: &View) -> (f64, f64) {
+    let start = view.distances_m.first().copied().unwrap_or(0.0);
+    let end = view.distances_m.last().copied().unwrap_or(1.0);
+
+    (
+        f64::from(start),
+        f64::from(end).max(f64::from(start) + 1e-3),
+    )
+}

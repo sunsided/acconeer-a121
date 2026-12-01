@@ -37,7 +37,8 @@ impl Preset {
                     num_points: 80,
                     step_length: 6,
                     profile: Profile::Profile2,
-                    hwaas: 8,
+                    // HWAAS 8 limits this range to 972 Hz; 4 allows 1682 Hz (measured on an XM125).
+                    hwaas: 4,
                     ..SubsweepConfig::default()
                 },
                 32,
