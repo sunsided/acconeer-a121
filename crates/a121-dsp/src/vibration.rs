@@ -631,7 +631,9 @@ mod tests {
 
     #[test]
     fn rejects_enhancement_with_one_subsweep() {
-        let sensor = AppConfig::default().sensor_config().unwrap();
+        let mut sensor = AppConfig::default().sensor_config().unwrap();
+        sensor.subsweeps.truncate(1);
+        assert_eq!(sensor.subsweeps.len(), 1);
         let config = ProcessorConfig {
             low_frequency_enhancement: true,
             ..ProcessorConfig::default()
