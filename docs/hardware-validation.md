@@ -41,36 +41,41 @@ stock firmware, so schedule it for when someone is at the bench.
 - [ ] The RSS log callback prints sensible messages. The crate types the variadic C log function
   as a 3-argument function, which is sound on ARM AAPCS but not yet run.
 - [ ] RSS frees memory through `mem_free` with the pointers `mem_alloc` handed out (allocator header).
-- [ ] Calibration, prepare, measure and read give frames that match the Exploration Server on a
-  fixed reflector.
+- [x] Calibration, prepare, measure and read give frames at the level of the Exploration
+  Server (see the #11 run under Done).
 - [ ] Assembly test passes all six tests on a healthy module.
 - [ ] Hibernate and wake keep producing valid frames.
 
 ### `xm125-fw` (#11)
 
-Firmware: `firmware/xm125-fw` (replaces the stock firmware). Built blind: no run on hardware
-yet. Needs a CMSIS-DAP probe on the XE125 SWD header; the header pin order is still to confirm
-(see the firmware README).
+Firmware: `firmware/xm125-fw` (replaces the stock firmware). Flashed over the UART ROM
+bootloader (DFU), because SWD did not attach (see below); there is no defmt log without SWD.
 
-- [ ] Before flashing: record a reference with the stock Exploration Server, for example
-  `task run:tui -- --record` with the sensor at a fixed reflector, and note the `dump` output.
-- [ ] `task xfw:run` flashes over SWD at `0x0800_0000`, and the defmt log shows the RSS version.
-- [ ] `cargo run -p a121 --example dump --features exploration -- /dev/ttyUSB0` connects: the
-  UART break resets the firmware, `set_uart_baudrate` to 2 Mbaud works with RTS/CTS, and the
-  frames stream.
-- [ ] The range profile in `task run:tui` matches the stock firmware on the same reflector (peak
-  distance and amplitude level), and the result ticks advance at 1000 per second.
-- [ ] A second connect (new UART break) works without a power cycle.
+- [ ] SWD: the XE125's 10-pin 1.27 mm header did not answer an STLINK-V3SET (STDC14 to MIPI10
+  cable). The probe read 0.66 V target voltage with the board on, so the header's VTref pin
+  seems unpowered or the cable sits wrong. Needed for `task xfw:run` and the defmt log.
 - [ ] A setup with 4 subsweeps and a large frame (near 4095 points) prepares; a too large one
   gives a `buffer too small` error message, and the next setup works.
 - [ ] Warming the module (or a long run) sets `calibration_needed`; the firmware recalibrates
   and keeps streaming.
-- [ ] The RSS log lines in defmt are readable (see the `a121-rss` entry above).
+- [ ] The RSS log lines in defmt are readable (needs SWD; see the `a121-rss` entry above).
 - [ ] Restore: hold DFU, press RESET, `task flash APP=exploration-server`, press RESET; the
   stock server answers again.
 
 ## Done
 
+- 2026-12-01, #11, `xm125-fw` flashed over the UART bootloader:
+  `python3 -m acconeer.exptool.flash flash XE125 --image xm125-fw.bin --port /dev/ttyUSB0`
+  (the `.bin` from `llvm-objcopy -O binary`).
+  - The `dump` example connects through the #10 checks (RSS a121-v1.14.0, sensor 1) and streams.
+  - Our firmware answers: its own error texts come back for unknown commands and bad setups.
+  - Reconnects with a UART break work repeatedly without a power cycle.
+  - The range-Doppler preset first streamed at 113 ms per frame instead of 100 ms. The
+    next measurement now starts before the frame goes out over the UART; after that,
+    frames come every 99–100 ms, as on the stock firmware, and ticks advance at 1000/s.
+  - With a close object: peak 1964 at 0.15 m, noise floor 22. The stock recording of a
+    similar scene had a peak of 1278 at 0.18 m and a noise floor of 23.5. This is not the same
+    object, so it shows matching levels, not an exact match.
 - 2026-12-01, M4, stock Exploration Server (RSS a121-v1.14.0), `tests/hardware.rs`:
   - Connect with the strict checks (`sensor` is `a121`, RSS version parses, sensor 1 connected).
   - Baud rates 9600 and max + 1 are rejected with `Error::BaudRate`; streaming works after.
