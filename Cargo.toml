@@ -15,7 +15,7 @@ edition = "2024"
 rust-version = "1.88"
 license = "EUPL-1.2 OR MIT OR Apache-2.0"
 authors = ["Markus Mayer <widemeadows@gmail.com>"]
-repository = "https://github.com/sunsided/acconeer"
+repository = "https://github.com/sunsided/acconeer-a121"
 
 [workspace.dependencies]
 a121 = { version = "0.1.0", path = "crates/a121" }

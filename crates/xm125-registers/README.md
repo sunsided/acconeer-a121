@@ -13,6 +13,6 @@ Distance Detector User Guide" and was checked against the SDK header.
 ## License
 
 Licensed under any of EUPL-1.2, Apache-2.0 or MIT, at your option. See the
-[repository](https://github.com/sunsided/acconeer) for the license texts.
+[repository](https://github.com/sunsided/acconeer-a121) for the license texts.
 
 Unofficial; not affiliated with or endorsed by Acconeer AB.
