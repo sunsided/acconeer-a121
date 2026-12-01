@@ -316,6 +316,31 @@ def context_json(specs, context, raw_specs, session):
 SPEED_SPF, SPEED_POINTS, SPEED_SWEEP_RATE = 64, 3, 2000.0
 
 
+SPEED_CONFIGS = [
+    dict(),
+    dict(start_point=300, num_points=3, max_speed=5.0, num_bins=32),
+    dict(start_point=400, profile=5, sweep_rate=3000, frame_rate=10.0, threshold=20.0, max_speed=3.0),
+    dict(start_point=120, num_points=2, step_length=24, hwaas=40, max_speed=2.0),
+]
+
+
+def speed_configs():
+    """Returns the sensor config of the speed detector for several detector configs."""
+    cases = []
+    for fields in SPEED_CONFIGS:
+        config = speed.DetectorConfig(**fields)
+        sensor = speed._detector.Detector._get_sensor_config(config)
+        s = sensor.subsweep
+        cases.append({
+            "config": fields,
+            "sweeps_per_frame": sensor.sweeps_per_frame, "sweep_rate": sensor.sweep_rate,
+            "start_point": s.start_point, "num_points": s.num_points,
+            "step_length": s.step_length, "profile": s.profile.value, "hwaas": s.hwaas,
+            "prf_hz": s.prf.frequency,
+        })
+    return cases
+
+
 def speed_golden(rng):
     """Runs the speed processor on frames with a moving reflector at each point."""
     config = a121.SensorConfig(
@@ -327,7 +352,7 @@ def speed_golden(rng):
         processor_config=speed._processors.ProcessorConfig(threshold=10.0, num_segments=4),
     )
     out = {"spf": SPEED_SPF, "points": SPEED_POINTS, "sweep_rate": SPEED_SWEEP_RATE,
-           "threshold": 10.0, "num_segments": 4, "frames": []}
+           "threshold": 10.0, "num_segments": 4, "frames": [], "configs": speed_configs()}
     speeds = [(1.2, -0.7, 0.0), (-2.3, 0.4, 3.1), (0.0, 0.0, 0.0)]
     for frame_speeds in speeds:
         sweeps = np.arange(SPEED_SPF)[:, None]

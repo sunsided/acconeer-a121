@@ -8,6 +8,7 @@ use a121_dsp::distance::translation::{num_far_subsweeps, processor_specs, sessio
 use a121_dsp::distance::{
     Detector, DetectorConfig, DetectorContext, GroupFrame, ProcessorOutput, ThresholdMethod,
 };
+use a121_dsp::speed;
 use serde_json::Value;
 
 /// Sensor ID of the golden data.
@@ -458,5 +459,132 @@ fn distance_detector_matches_python() {
                 "{what} near edge"
             );
         }
+    }
+}
+
+/// Builds a speed detector config from the JSON fields of the generator.
+fn speed_config(fields: &Value) -> speed::DetectorConfig {
+    let mut config = speed::DetectorConfig::default();
+    let Value::Object(map) = fields else {
+        panic!("config is an object");
+    };
+
+    for (key, value) in map {
+        match key.as_str() {
+            "start_point" => config.start_point = int(value),
+            "num_points" => config.num_points = int(value),
+            "step_length" => config.step_length = Some(int(value)),
+            "profile" => config.profile = Profile::from_number(int(value)),
+            "frame_rate" => config.frame_rate = Some(as_f32(num(value))),
+            "num_bins" => config.num_bins = int(value),
+            "sweep_rate" => config.sweep_rate = Some(int(value)),
+            "hwaas" => config.hwaas = Some(int(value)),
+            "max_speed" => config.max_speed = num(value),
+            "threshold" => config.threshold = num(value),
+            other => panic!("unknown speed config field {other}"),
+        }
+    }
+
+    config
+}
+
+/// Converts a small golden value to `f32`.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "golden rates are small round numbers, exact in f32"
+)]
+fn as_f32(value: f64) -> f32 {
+    value as f32
+}
+
+#[test]
+fn speed_sensor_config_matches_python() {
+    let golden = golden();
+
+    for case in golden["speed"]["configs"].as_array().unwrap() {
+        let what = format!("speed config {}", case["config"]);
+        let sensor = speed_config(&case["config"]).sensor_config().unwrap();
+        let s = &sensor.subsweeps[0];
+
+        assert_eq!(
+            sensor.sweeps_per_frame,
+            int::<u16>(&case["sweeps_per_frame"]),
+            "{what} spf"
+        );
+        assert_close(
+            f64::from(sensor.sweep_rate.unwrap()),
+            num(&case["sweep_rate"]),
+            &format!("{what} sweep rate"),
+        );
+        assert_eq!(
+            s.start_point,
+            int::<i32>(&case["start_point"]),
+            "{what} start"
+        );
+        assert_eq!(
+            s.num_points,
+            int::<u16>(&case["num_points"]),
+            "{what} points"
+        );
+        assert_eq!(
+            s.step_length,
+            int::<u16>(&case["step_length"]),
+            "{what} step"
+        );
+        assert_eq!(
+            s.profile.number(),
+            int::<u8>(&case["profile"]),
+            "{what} profile"
+        );
+        assert_eq!(s.hwaas, int::<u16>(&case["hwaas"]), "{what} hwaas");
+        assert_eq!(
+            s.prf.frequency_hz(),
+            int::<u32>(&case["prf_hz"]),
+            "{what} prf"
+        );
+    }
+}
+
+#[test]
+fn speed_processor_matches_python() {
+    let golden = golden();
+    let speed = &golden["speed"];
+    let points: usize = int(&speed["points"]);
+    let processor = speed::Processor::new(
+        int(&speed["spf"]),
+        num(&speed["sweep_rate"]),
+        int(&speed["num_segments"]),
+        num(&speed["threshold"]),
+    )
+    .unwrap();
+
+    for (index, expected) in speed["frames"].as_array().unwrap().iter().enumerate() {
+        let what = format!("speed frame {index}");
+        let iq = samples(&expected["iq"]);
+        let result = processor
+            .process(&Frame::new(&iq, points).unwrap())
+            .unwrap();
+
+        assert_all_close(
+            &result.velocities,
+            &nums(&expected["velocities"]),
+            &format!("{what} velocities"),
+        );
+        assert_all_close(&result.psd, &nums(&expected["psd"]), &format!("{what} psd"));
+        assert_all_close(
+            &result.thresholds,
+            &nums(&expected["thresholds"]),
+            &format!("{what} thresholds"),
+        );
+        assert_all_close(
+            &result.speed_per_depth,
+            &nums(&expected["speed_per_depth"]),
+            &format!("{what} speeds"),
+        );
+        assert_close(
+            result.max_speed,
+            num(&expected["max_speed"]),
+            &format!("{what} max speed"),
+        );
     }
 }

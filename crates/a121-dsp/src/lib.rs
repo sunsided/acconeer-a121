@@ -9,6 +9,7 @@
 //!   inter-frame (slow motion) scores.
 //! - [`distance`]: the distance detector: config translation, processors, aggregation and
 //!   calibration.
+//! - [`speed`]: the speed detector: Welch power spectrum over the sweeps of each point.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
 //!   search and interpolation, the distance filter, strength and temperature models.
 //!
@@ -36,5 +37,6 @@ pub mod grid;
 pub mod integrate;
 pub mod presence;
 pub mod sparse_iq;
+pub mod speed;
 
 pub use grid::Grid;
