@@ -6,7 +6,8 @@ use a121::{Frame, Iq, Profile, ResultInfo, SensorConfig, SessionConfig, Subsweep
 use a121_dsp::algo::{PeakSortingMethod, ReflectorShape};
 use a121_dsp::distance::translation::{num_far_subsweeps, processor_specs, session_config};
 use a121_dsp::distance::{
-    Detector, DetectorConfig, DetectorContext, GroupFrame, ProcessorOutput, ThresholdMethod,
+    Detector, DetectorConfig, DetectorContext, DistanceError, GroupFrame, ProcessorOutput,
+    ThresholdMethod,
 };
 use a121_dsp::speed;
 use serde_json::Value;
@@ -460,6 +461,22 @@ fn distance_detector_matches_python() {
             );
         }
     }
+}
+
+#[test]
+fn recorded_threshold_rejects_short_noise_std() {
+    let golden = golden();
+    let scenario = &golden["scenarios"][2];
+    let mut detector = Detector::new(detector_config(&scenario["config"]), &[SENSOR_ID]).unwrap();
+    let mut context = calibrate(&detector, scenario, "scenario 2");
+    let sensor = context.sensor_mut(SENSOR_ID);
+    let noise_std = sensor.recorded_threshold_noise_std.as_mut().unwrap();
+    noise_std[0].clear();
+
+    assert_eq!(
+        detector.start(&context, BASE_STEP_M),
+        Err(DistanceError::MissingContext)
+    );
 }
 
 /// Builds a speed detector config from the JSON fields of the generator.

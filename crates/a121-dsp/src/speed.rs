@@ -343,6 +343,7 @@ impl Processor {
         let valid = sweep_rate.is_finite()
             && sweep_rate > 0.0
             && threshold.is_finite()
+            && threshold > 0.0
             && num_segments > 0
             && sweeps_per_frame > 0;
 
@@ -605,6 +606,16 @@ mod tests {
     fn max_magnitude_prefers_negative_on_tie() {
         assert!((max_magnitude(&[-2.0, 2.0]) + 2.0).abs() < 1e-12);
         assert!((max_magnitude(&[-1.0, 2.0]) - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn processor_rejects_non_positive_threshold() {
+        for threshold in [0.0, -1.0, f64::NAN] {
+            assert_eq!(
+                Processor::new(64, 1000.0, 4, threshold).err(),
+                Some(SpeedError::Value)
+            );
+        }
     }
 
     #[test]
