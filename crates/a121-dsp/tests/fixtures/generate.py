@@ -1,7 +1,7 @@
 """Generates golden data for the a121-dsp tests with the Acconeer Python Exploration Tool.
 
-Run: python3 crates/a121-dsp/tests/fixtures/generate.py
-Needs acconeer-exptool (Clear BSD). Writes golden.json next to this file.
+Run: python3 -B crates/a121-dsp/tests/fixtures/generate.py
+Needs acconeer-exptool (Clear BSD). Writes golden.json and detectors.json next to this file.
 """
 
 import json
@@ -93,6 +93,12 @@ def main():
 
     path = pathlib.Path(__file__).with_name("golden.json")
     path.write_text(json.dumps(out))
+    print(f"wrote {path}")
+
+    import detectors
+
+    path = pathlib.Path(__file__).with_name("detectors.json")
+    path.write_text(json.dumps(detectors.generate(), separators=(",", ":")))
     print(f"wrote {path}")
 
 

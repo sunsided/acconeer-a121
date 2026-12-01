@@ -16,6 +16,11 @@ categories = ["science", "hardware-support"]
 a121.workspace = true
 num-complex.workspace = true
 rustfft.workspace = true
+serde = { workspace = true, optional = true, features = ["alloc"] }
+
+[features]
+## Serialize and deserialize configs and the detector calibration context.
+serde = ["dep:serde", "a121/serde", "num-complex/serde"]
 
 [dev-dependencies]
 serde.workspace = true

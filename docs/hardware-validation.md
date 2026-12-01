@@ -78,11 +78,12 @@ bootloader (DFU), because SWD did not attach (see below); there is no defmt log 
 - [ ] Warming the module (or a long run) sets `calibration_needed`; the firmware recalibrates
   and keeps streaming.
 - [ ] The RSS log lines in defmt are readable (needs SWD; see the `a121-rss` entry above).
-- [ ] Restore: hold DFU, press RESET, `task flash APP=exploration-server`, press RESET; the
-  stock server answers again.
 
 ## Done
 
+- 2026-12-01, #11, restore of the stock firmware: DFU, `task flash APP=exploration-server`,
+  RESET. The stock server answers again (`dump` streams; its own log lines from module
+  `exploration_server_base` show it is Acconeer's firmware, not ours).
 - 2026-12-01, #14, stock I²C presence app, MKR with `--features presence`:
   - The driver wakes the module, checks app ID 2, reads RSS 1.14.0, configures
     300..2500 mm and starts without `configuration failed` or `start failed`.
