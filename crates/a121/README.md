@@ -25,12 +25,15 @@ use a121::SensorConfig;
 use a121::exploration::Client;
 
 let mut client = Client::open_serial("/dev/ttyUSB0")?;
-client.setup(&SensorConfig::default(), None)?;
+client.setup_single(&SensorConfig::default(), None)?;
 client.start()?;
 let measurement = client.next_measurement()?;
 println!("{} sweeps", measurement.frame().num_sweeps());
 client.stop()?;
 ```
+
+For boards with more than one sensor, `Client::setup` takes a `SessionConfig` with groups of
+sensors. Each `Measurement` then holds one frame per group and sensor.
 
 On serial links the client resets the server with a UART break, raises the baud rate to the
 server's maximum and uses RTS/CTS flow control.

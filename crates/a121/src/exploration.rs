@@ -10,7 +10,9 @@
 //! - The host sends one JSON object per line, for example `{"cmd":"start_streaming"}\n`.
 //! - The server answers with one JSON header per line. If the header has a
 //!   `payload_size` key, exactly that many binary bytes follow the newline.
-//! - A result payload holds the frame as little-endian `(i16, i16)` IQ pairs.
+//! - A result payload holds the frames of all sensors as little-endian `(i16, i16)` IQ
+//!   pairs: the groups in order, and the sensors in order within each group. Each frame
+//!   has the `frame_data_length` of its metadata.
 //!
 //! ```mermaid
 //! sequenceDiagram
@@ -18,7 +20,7 @@
 //!     Server-->>Host: system_info
 //!     Host->>Server: set_uart_baudrate (serial only)
 //!     Server-->>Host: ok, set baudrate
-//!     Host->>Server: setup (sensor config)
+//!     Host->>Server: setup (session config)
 //!     Server-->>Host: metadata, tick_period
 //!     Host->>Server: start_streaming
 //!     Server-->>Host: start
@@ -34,7 +36,7 @@ mod link;
 mod protocol;
 mod wire;
 
-pub use client::{Client, Measurement, SystemInfo};
+pub use client::{Client, Measurement, SensorResult, SystemInfo};
 pub use error::Error;
 pub use link::Link;
 pub use protocol::SensorInfo;

@@ -65,7 +65,7 @@ impl App {
         for event in self.session.poll() {
             match event {
                 Event::Started(setup) => {
-                    self.editor.load(setup.config.clone());
+                    self.editor.load(setup.config().clone());
                     self.setup = Some(*setup);
                     self.view = None;
                 }

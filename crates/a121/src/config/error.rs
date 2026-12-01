@@ -152,3 +152,73 @@ impl fmt::Display for ConfigError {
 }
 
 impl core::error::Error for ConfigError {}
+
+/// A rule that a [`SessionConfig`](super::SessionConfig) breaks.
+///
+/// Fields named `group` hold the zero-based index of the group.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SessionError {
+    /// The session has no groups.
+    NoGroups,
+    /// A group has no sensors.
+    EmptyGroup {
+        /// Index of the group.
+        group: usize,
+    },
+    /// A sensor ID occurs more than once in a group.
+    DuplicateSensor {
+        /// Index of the group.
+        group: usize,
+        /// The sensor ID that occurs again.
+        sensor_id: u8,
+    },
+    /// The update rate is not a positive, finite number.
+    InvalidUpdateRate,
+    /// A sensor config sets a frame rate and the session sets an update rate.
+    UpdateRateWithFrameRate {
+        /// Index of the group.
+        group: usize,
+        /// ID of the sensor.
+        sensor_id: u8,
+    },
+    /// A sensor config is not valid.
+    Sensor {
+        /// Index of the group.
+        group: usize,
+        /// ID of the sensor.
+        sensor_id: u8,
+        /// The rule that the sensor config breaks.
+        error: ConfigError,
+    },
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::NoGroups => f.write_str("the session has no groups"),
+            Self::EmptyGroup { group } => write!(f, "group {group} has no sensors"),
+            Self::DuplicateSensor { group, sensor_id } => {
+                write!(f, "group {group}: sensor {sensor_id} occurs more than once")
+            }
+            Self::InvalidUpdateRate => f.write_str("update rate must be positive and finite"),
+            Self::UpdateRateWithFrameRate { group, sensor_id } => write!(
+                f,
+                "group {group}, sensor {sensor_id}: a frame rate is incompatible with an update rate"
+            ),
+            Self::Sensor {
+                group,
+                sensor_id,
+                error,
+            } => write!(f, "group {group}, sensor {sensor_id}: {error}"),
+        }
+    }
+}
+
+impl core::error::Error for SessionError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Sensor { error, .. } => Some(error),
+            _ => None,
+        }
+    }
+}

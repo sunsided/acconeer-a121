@@ -15,7 +15,7 @@ fn main() -> Result<(), Error> {
     println!("sensors: {:?}", client.sensor_info()?);
 
     let config = demo_config();
-    let metadata = client.setup(&config, None)?.clone();
+    let metadata = client.setup_single(&config, None)?.clone();
     println!("metadata: {metadata:?}");
 
     client.start()?;
@@ -25,7 +25,9 @@ fn main() -> Result<(), Error> {
         let distance = config.subsweeps[0].distance_m(peak_index, metadata.base_step_length_m);
         println!(
             "tick {:>10}  temp {:>3} °C  sat {}  peak |IQ| {peak:>8.1} at {distance:.3} m",
-            measurement.info.tick, measurement.info.temperature, measurement.info.data_saturated,
+            measurement.info().tick,
+            measurement.info().temperature,
+            measurement.info().data_saturated,
         );
     }
 
