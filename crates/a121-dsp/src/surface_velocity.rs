@@ -626,7 +626,8 @@ impl Processor {
         f64::from(self.wait_n) < self.max_peak_interval_n
     }
 
-    /// Updates the low-pass velocity once the time series is full.
+    /// Updates the low-pass velocity once more sweeps than the time series holds were
+    /// measured, which is one frame after it first fills (exptool's condition).
     fn update_velocity(&mut self, velocity: f64) {
         let sf = self
             .config
