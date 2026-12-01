@@ -13,6 +13,7 @@
 //!
 //! ```mermaid
 //! flowchart LR
+//!     SessionConfig -- groups --> SensorConfig
 //!     SensorConfig --> SubsweepConfig
 //!     SensorConfig -- setup --> Metadata
 //!     Metadata -- shape --> Frame
@@ -30,7 +31,8 @@ pub mod metadata;
 pub mod result;
 
 pub use config::{
-    ConfigError, IdleState, MAX_SUBSWEEPS, Prf, Profile, SensorConfig, SubsweepConfig,
+    ConfigError, IdleState, MAX_GROUPS, MAX_SENSORS_PER_GROUP, MAX_SUBSWEEPS, Prf, Profile,
+    SensorConfig, SensorEntry, SensorGroup, SessionConfig, SessionError, SubsweepConfig,
 };
 pub use iq::Iq;
 pub use metadata::Metadata;

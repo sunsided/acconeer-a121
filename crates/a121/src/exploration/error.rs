@@ -43,9 +43,9 @@ pub enum Error {
     /// The server sent a message that does not match the protocol.
     #[error("protocol violation: {0}")]
     Protocol(String),
-    /// The sensor configuration is not valid.
-    #[error("invalid sensor config: {0}")]
-    Config(#[from] crate::ConfigError),
+    /// The session configuration (or a sensor configuration in it) is not valid.
+    #[error("invalid session config: {0}")]
+    Session(#[from] crate::SessionError),
     /// The operation needs a set-up session.
     #[error("no session is set up")]
     NoSession,

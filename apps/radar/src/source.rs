@@ -5,8 +5,8 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use a121::exploration::{Client, Link};
-use a121::{Iq, Metadata, ResultInfo, SensorConfig};
+use a121::exploration::{Client, Link, XM125_SENSOR_ID};
+use a121::{Iq, Metadata, ResultInfo, SensorConfig, SessionConfig};
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
@@ -19,14 +19,33 @@ const DEFAULT_TICKS_PER_SECOND: u32 = 1000;
 const MAX_REPLAY_GAP: Duration = Duration::from_secs(1);
 
 /// Everything needed to interpret the frames of a session.
+///
+/// The views and recordings use the first sensor of the first group only.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Setup {
-    /// The sensor configuration.
-    pub config: SensorConfig,
-    /// The frame layout that the sensor reported for the configuration.
+    /// The session configuration. Holds one sensor or more.
+    pub session: SessionConfig,
+    /// The frame layout that the first sensor of the first group reported.
     pub metadata: Metadata,
     /// Number of [`ResultInfo::tick`] units per second.
     pub ticks_per_second: u32,
+}
+
+impl Setup {
+    /// Returns the config of the first sensor in the first group.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the session has no sensor. All constructors in this crate check that:
+    /// the live source sets up one sensor, and [`Reader::open`] validates the session.
+    #[must_use]
+    pub fn config(&self) -> &SensorConfig {
+        &self
+            .session
+            .first()
+            .expect("a setup holds one sensor or more: checked by its constructors")
+            .config
+    }
 }
 
 /// A stream of frames with a fixed setup.
@@ -102,7 +121,7 @@ impl<L: Link + Send> LiveSource<L> {
 
 /// Sets up `config`, starts streaming and returns the setup.
 fn setup_and_start<L: Link>(client: &mut Client<L>, config: &SensorConfig) -> Result<Setup, Error> {
-    let metadata = client.setup(config, None)?.clone();
+    let metadata = client.setup_single(config, None)?.clone();
     let ticks_per_second = client
         .system_info()
         .ticks_per_second()
@@ -110,7 +129,7 @@ fn setup_and_start<L: Link>(client: &mut Client<L>, config: &SensorConfig) -> Re
     client.start()?;
 
     Ok(Setup {
-        config: config.clone(),
+        session: SessionConfig::single(XM125_SENSOR_ID, config.clone()),
         metadata,
         ticks_per_second,
     })
@@ -235,7 +254,7 @@ impl Setup {
                 high_speed_mode: None,
                 tick_period_us: 0,
             },
-            config,
+            session: SessionConfig::single(XM125_SENSOR_ID, config),
             ticks_per_second,
         }
     }

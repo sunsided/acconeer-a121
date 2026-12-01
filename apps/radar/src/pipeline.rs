@@ -129,10 +129,10 @@ impl Pipeline {
     ///
     /// Returns [`Error::Format`] if the setup has no sweeps or an invalid sweep length.
     pub fn new(setup: &Setup, config: PipelineConfig) -> Result<Self, Error> {
-        let sweeps_per_frame = usize::from(setup.config.sweeps_per_frame);
+        let sweeps_per_frame = usize::from(setup.config().sweeps_per_frame);
         let sweep_len = usize::try_from(setup.metadata.sweep_data_length)
             .map_err(|_| Error::Format("sweep length does not fit".into()))?;
-        let distances: Arc<[f32]> = distances_m(&setup.config, &setup.metadata).into();
+        let distances: Arc<[f32]> = distances_m(setup.config(), &setup.metadata).into();
         if distances.len() != sweep_len {
             return Err(Error::Format(
                 "config and metadata disagree on the sweep length".into(),
@@ -142,7 +142,7 @@ impl Pipeline {
         let sparse_iq = SparseIq::new(sweeps_per_frame, config.amplitude)
             .ok_or_else(|| Error::Format("zero sweeps per frame".into()))?;
         let presence = setup
-            .config
+            .config()
             .frame_rate
             .filter(|_| sweeps_per_frame > 3)
             .and_then(|rate| Presence::new(config.presence, rate, distances.to_vec()).ok());
@@ -153,7 +153,7 @@ impl Pipeline {
             integrator: NoncoherentIntegrator::new(config.integration_frames),
             sweeps_per_frame,
             sweep_len,
-            velocities: Arc::new(velocity_axis(&setup.config, &setup.metadata)),
+            velocities: Arc::new(velocity_axis(setup.config(), &setup.metadata)),
             distances_m: distances,
             sparse_iq,
             presence,
@@ -282,7 +282,7 @@ mod tests {
         reason = "test signal values stay far inside the i16 range"
     )]
     fn moving_target_frame(setup: &Setup, col: usize, cycles_per_sweep: f32) -> Vec<Iq> {
-        let sweeps = usize::from(setup.config.sweeps_per_frame);
+        let sweeps = usize::from(setup.config().sweeps_per_frame);
         let points = usize::try_from(setup.metadata.sweep_data_length).unwrap();
         let mut data = vec![Iq::new(0, 0); sweeps * points];
 

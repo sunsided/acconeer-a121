@@ -1,6 +1,6 @@
 //! Encoding of commands as Exploration Server JSON lines.
 
-use crate::{IdleState, Prf, SensorConfig, SubsweepConfig};
+use crate::{IdleState, Prf, SensorConfig, SensorEntry, SessionConfig, SubsweepConfig};
 use serde_json::{Value, json};
 
 /// Returns the `get_system_info` command line.
@@ -28,10 +28,7 @@ pub fn set_uart_baudrate(baud_rate: u32) -> Vec<u8> {
     format!("{{\"cmd\":\"set_uart_baudrate\",\"baudrate\":{baud_rate}}}\n").into_bytes()
 }
 
-/// Returns the `setup` command line for one sensor in one group.
-///
-/// shortcut: one group with one sensor only (the XM125 case); add groups for multi-sensor
-/// boards such as the XE121.
+/// Returns the `setup` command line for all groups of `session`.
 ///
 /// shortcut: always sends all subsweep keys of the newest server; very old servers that
 /// reject `iq_imbalance_compensation` need key filtering based on the system info.
@@ -39,17 +36,15 @@ pub fn set_uart_baudrate(baud_rate: u32) -> Vec<u8> {
 /// # Errors
 ///
 /// Returns an error if JSON encoding fails.
-pub fn setup(
-    sensor_id: u8,
-    config: &SensorConfig,
-    update_rate: Option<f32>,
-) -> Result<Vec<u8>, serde_json::Error> {
-    let mut command = json!({
-        "cmd": "setup",
-        "groups": [[{ "sensor_id": sensor_id, "config": sensor_config(config) }]],
-    });
+pub fn setup(session: &SessionConfig) -> Result<Vec<u8>, serde_json::Error> {
+    let groups: Vec<Vec<Value>> = session
+        .groups
+        .iter()
+        .map(|group| group.iter().map(sensor_entry).collect())
+        .collect();
+    let mut command = json!({ "cmd": "setup", "groups": groups });
 
-    if let (Some(rate), Some(object)) = (update_rate, command.as_object_mut()) {
+    if let (Some(rate), Some(object)) = (session.update_rate, command.as_object_mut()) {
         object.insert("update_rate".into(), json!(rate));
     }
 
@@ -57,6 +52,11 @@ pub fn setup(
     line.push(b'\n');
 
     Ok(line)
+}
+
+/// Encodes one sensor of a group.
+fn sensor_entry(entry: &SensorEntry) -> Value {
+    json!({ "sensor_id": entry.sensor_id, "config": sensor_config(&entry.config) })
 }
 
 /// Encodes a sensor config. An unset rate is the RSS sentinel `0.0`.
@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn setup_matches_python_layout() {
-        let line = setup(1, &SensorConfig::default(), None).unwrap();
+        let line = setup(&SessionConfig::single(1, SensorConfig::default())).unwrap();
         assert_eq!(line.last(), Some(&b'\n'));
 
         let value: Value = serde_json::from_slice(&line).unwrap();
@@ -130,6 +130,46 @@ mod tests {
         assert_eq!(config["subsweeps"][0]["prf"], "15_6_MHz");
         assert_eq!(config["subsweeps"][0]["profile"], 3);
         assert_eq!(config["subsweeps"][0]["start_point"], 80);
+    }
+
+    #[test]
+    fn setup_sends_all_groups_in_order() {
+        let mut far = SensorConfig::default();
+        far.subsweeps[0].start_point = 200;
+        let mut session = SessionConfig::single(1, SensorConfig::default());
+        session.groups[0]
+            .push(SensorEntry {
+                sensor_id: 3,
+                config: far.clone(),
+            })
+            .unwrap();
+        let mut second = SessionConfig::single(2, far);
+        second.groups[0]
+            .push(SensorEntry {
+                sensor_id: 1,
+                config: SensorConfig::default(),
+            })
+            .unwrap();
+        session.groups.push(second.groups[0].clone()).unwrap();
+        session.update_rate = Some(5.0);
+
+        let value: Value = serde_json::from_slice(&setup(&session).unwrap()).unwrap();
+        let groups = value["groups"].as_array().unwrap();
+        let ids: Vec<Vec<u64>> = groups
+            .iter()
+            .map(|g| {
+                g.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|e| e["sensor_id"].as_u64().unwrap())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(ids, [[1, 3], [2, 1]]);
+        assert_eq!(groups[0][1]["config"]["subsweeps"][0]["start_point"], 200);
+        assert_eq!(groups[1][0]["config"]["subsweeps"][0]["start_point"], 200);
+        assert_eq!(groups[1][1]["config"]["subsweeps"][0]["start_point"], 80);
+        assert_eq!(value["update_rate"], 5.0);
     }
 
     #[test]
