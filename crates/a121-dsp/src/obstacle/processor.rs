@@ -163,12 +163,20 @@ impl Geometry {
             return Err(ObstacleError::Filter);
         }
 
-        Ok(Self {
+        let geometry = Self {
             range,
             filter,
             margin,
             subsweep,
-        })
+        };
+
+        // A zero width needs a quotient below 1, where the filter fails above. The check
+        // keeps the max depth filter and the reflector removal safe without that proof.
+        if geometry.fwhm_points() == 0 {
+            return Err(ObstacleError::Filter);
+        }
+
+        Ok(geometry)
     }
 
     /// Returns the number of points after the depth filter.
@@ -198,6 +206,13 @@ impl Geometry {
     }
 
     /// Returns the envelope width in points, truncated as the Python tool does.
+    ///
+    /// Exptool truncates this quotient with plain `int()` (obstacle/_processors.py lines
+    /// 162-164 and 251, `apply_max_depth_filter` lines 540-542). Only the filter margin
+    /// rounds to 16 digits first (`get_distance_filter_edge_margin`). For all profiles and
+    /// valid step lengths the two values agree. They could only differ for a quotient just
+    /// below an integer n >= 1. For n = 1 the cutoff is above 1 and the filter fails, so
+    /// the width is never 0 for a valid geometry. [`Geometry::new`] also checks this.
     pub(super) fn fwhm_points(&self) -> usize {
         let step_m = APPROX_BASE_STEP_LENGTH_M * f64::from(self.subsweep.step_length);
 
