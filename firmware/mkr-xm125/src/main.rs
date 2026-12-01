@@ -32,9 +32,6 @@ use xm125::{DistanceConfig, Xm125};
 /// Longest wait for `MCU_INT` after `WAKE_UP`, in milliseconds.
 const READY_TIMEOUT_MS: u32 = 2_000;
 
-/// Time the module needs to restart after `RESET_MODULE`, in milliseconds.
-const RESET_SETTLE_MS: u32 = 200;
-
 /// Duration of the WAKE_UP low phase before waking the module, in milliseconds.
 const WAKE_LOW_MS: u32 = 20;
 
@@ -89,16 +86,20 @@ fn main() -> ! {
         Err(e) => defmt::error!("version read failed: {}", defmt::Debug2Format(&e)),
     }
 
-    let config = DistanceConfig {
-        start_mm: 200,
-        end_mm: 2000,
-        // More sensitive than the defaults (500, 20800): a hand is a weak reflector and
-        // drops below the CFAR threshold beyond about 45 cm with the defaults.
-        threshold_sensitivity: 800,
-        signal_quality_mdb: 30_000,
-        ..DistanceConfig::default()
+    // More sensitive than the defaults (0.5, 20.8 dB): a hand is a weak reflector and
+    // drops below the CFAR threshold beyond about 45 cm with the defaults.
+    let config = DistanceConfig::new(200, 2000)
+        .with_threshold_sensitivity(0.8)
+        .with_signal_quality(30.0);
+
+    let mut detector = match device.into_distance_detector() {
+        Ok(detector) => detector,
+        Err(e) => halt("not the distance detector application", &e),
     };
-    let mut detector = configure_fresh(device, &config, &mut mcu_int, &mut delay);
+    // reconfigure() also resets a configuration that survived a reset of the MKR.
+    if let Err(e) = detector.reconfigure(&config, &mut delay) {
+        halt("configuration failed", &e);
+    }
     defmt::info!(
         "configured {}..{} mm, measuring",
         config.start_mm,
@@ -109,45 +110,6 @@ fn main() -> ! {
         measure_once(&mut detector, &mut delay);
         delay.delay_ms(MEASURE_INTERVAL_MS);
     }
-}
-
-/// Configures the distance detector. A module that kept a configuration from an earlier
-/// run (it survives a reset of the host) is reset first, then configured again.
-fn configure_fresh<I: embedded_hal::i2c::I2c, D: DelayNs>(
-    device: Xm125<I>,
-    config: &DistanceConfig,
-    mcu_int: &mut impl InputPin,
-    delay: &mut D,
-) -> xm125::DistanceDetector<I> {
-    let mut detector = match device.into_distance_detector() {
-        Ok(detector) => detector,
-        Err(e) => halt("not the distance detector application", &e),
-    };
-
-    match detector.configure(config, delay) {
-        Ok(()) => return detector,
-        Err(xm125::Error::AlreadyConfigured) => {
-            defmt::warn!("module kept an old configuration; resetting it")
-        }
-        Err(e) => halt("configuration failed", &e),
-    }
-
-    let device = match detector.reset_module() {
-        Ok(device) => device,
-        Err(e) => halt("module reset failed", &e),
-    };
-    delay.delay_ms(RESET_SETTLE_MS);
-    wait_ready(mcu_int, delay);
-
-    let mut detector = match device.into_distance_detector() {
-        Ok(detector) => detector,
-        Err(e) => halt("module did not come back after the reset", &e),
-    };
-    if let Err(e) = detector.configure(config, delay) {
-        halt("configuration after reset failed", &e);
-    }
-
-    detector
 }
 
 /// Frees an I²C bus that a slave holds low after an interrupted transfer, then hands the
