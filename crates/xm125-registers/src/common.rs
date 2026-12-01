@@ -9,7 +9,7 @@ use crate::{bitfield_register, enum_register, read_access, value_register};
 /// It is the ASCII text `RST!` read as a big-endian number.
 pub const RESET_MODULE_COMMAND: u32 = 0x5253_5421;
 
-/// [`0x0000`] Version of the RSS (radar system software) inside the application.
+/// `0x0000`: Version of the RSS (radar system software) inside the application.
 #[bitfield(u32, order = Lsb)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -27,7 +27,7 @@ pub struct Version {
 
 bitfield_register!(Version @ 0x0000, read_access);
 
-/// [`0x0001`] Errors of the register protocol itself. The bits stay set until a reset.
+/// `0x0001`: Errors of the register protocol itself. The bits stay set until a reset.
 #[bitfield(u32, order = Lsb)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -63,12 +63,12 @@ impl ProtocolStatus {
 bitfield_register!(ProtocolStatus @ 0x0001, read_access);
 
 value_register!(
-    /// [`0x0002`] Number of measurements since the module started.
+    /// `0x0002`: Number of measurements since the module started.
     MeasureCounter: u32 @ 0x0002, read_access
 );
 
 enum_register!(
-    /// [`0xFFFF`] The application that runs on the module, and so the register map.
+    /// `0xFFFF`: The application that runs on the module, and so the register map.
     ApplicationIdRegister(ApplicationId) @ 0xFFFF, read_only,
     /// I²C Distance Detector, see [`crate::distance`].
     DistanceDetector = 1,

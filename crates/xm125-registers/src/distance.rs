@@ -18,7 +18,7 @@ pub const PEAK_DISTANCE_BASE: u16 = 0x0011;
 /// Address of [`Peak0Strength`]. Peak `n` is at this address plus `n`.
 pub const PEAK_STRENGTH_BASE: u16 = 0x001b;
 
-/// [`0x0003`] Progress and errors of the detector. Commands need `busy` cleared and no error.
+/// `0x0003`: Progress and errors of the detector. Commands need `busy` cleared and no error.
 #[bitfield(u32, order = Lsb)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -122,7 +122,7 @@ impl DetectorStatus {
 
 bitfield_register!(DetectorStatus @ 0x0003, read_access);
 
-/// [`0x0010`] Summary of the last measurement.
+/// `0x0010`: Summary of the last measurement.
 #[bitfield(u32, order = Lsb)]
 #[derive(PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -157,7 +157,7 @@ macro_rules! peak_registers {
     ($kind:ident, $doc:literal, $($type:ident @ $addr:expr),+ $(,)?) => {
         $(
             value_register!(
-                #[doc = concat!("[`", stringify!($addr), "`] ", $doc)]
+                #[doc = concat!("`", stringify!($addr), "`: ", $doc)]
                 $type: $kind @ $addr, read_access
             );
         )+
@@ -195,33 +195,33 @@ peak_registers!(
 );
 
 value_register!(
-    /// [`0x0040`] Start of the measured interval, in millimeters. Default 250.
+    /// `0x0040`: Start of the measured interval, in millimeters. Default 250.
     Start: u32 @ 0x0040, read_access, write_access
 );
 
 value_register!(
-    /// [`0x0041`] End of the measured interval, in millimeters. Default 3000.
+    /// `0x0041`: End of the measured interval, in millimeters. Default 3000.
     End: u32 @ 0x0041, read_access, write_access
 );
 
 value_register!(
-    /// [`0x0042`] Largest step length, in base points. 0 (default) derives it from the profile.
+    /// `0x0042`: Largest step length, in base points. 0 (default) derives it from the profile.
     MaxStepLength: u32 @ 0x0042, read_access, write_access
 );
 
 value_register!(
-    /// [`0x0043`] Enables the close range leakage cancellation. Default `true`.
+    /// `0x0043`: Enables the close range leakage cancellation. Default `true`.
     CloseRangeLeakageCancellation: bool @ 0x0043, read_access, write_access
 );
 
 value_register!(
-    /// [`0x0044`] Signal quality in milli-dB. Higher means more HWAAS, better SNR and more
+    /// `0x0044`: Signal quality in milli-dB. Higher means more HWAAS, better SNR and more
     /// power. Default 20800.
     SignalQuality: i32 @ 0x0044, read_access, write_access
 );
 
 enum_register!(
-    /// [`0x0045`] Longest pulse profile the detector may use. Default [`MaxProfile::Profile5`].
+    /// `0x0045`: Longest pulse profile the detector may use. Default [`MaxProfile::Profile5`].
     MaxProfileRegister(MaxProfile) @ 0x0045, read_write,
     /// Profile 1.
     Profile1 = 1,
@@ -236,7 +236,7 @@ enum_register!(
 );
 
 enum_register!(
-    /// [`0x0046`] How the detector separates peaks from noise. Default [`ThresholdMethod::Cfar`].
+    /// `0x0046`: How the detector separates peaks from noise. Default [`ThresholdMethod::Cfar`].
     ThresholdMethodRegister(ThresholdMethod) @ 0x0046, read_write,
     /// A fixed amplitude, see [`FixedAmplitudeThresholdValue`].
     FixedAmplitude = 1,
@@ -249,7 +249,7 @@ enum_register!(
 );
 
 enum_register!(
-    /// [`0x0047`] Order of the peak registers. Default [`PeakSorting::Strongest`].
+    /// `0x0047`: Order of the peak registers. Default [`PeakSorting::Strongest`].
     PeakSortingRegister(PeakSorting) @ 0x0047, read_write,
     /// Closest peak first.
     Closest = 1,
@@ -258,23 +258,23 @@ enum_register!(
 );
 
 value_register!(
-    /// [`0x0048`] Frames to record for [`ThresholdMethod::Recorded`]. Default 100.
+    /// `0x0048`: Frames to record for [`ThresholdMethod::Recorded`]. Default 100.
     NumFramesRecordedThreshold: u32 @ 0x0048, read_access, write_access
 );
 
 value_register!(
-    /// [`0x0049`] Threshold for [`ThresholdMethod::FixedAmplitude`], in milli-units.
+    /// `0x0049`: Threshold for [`ThresholdMethod::FixedAmplitude`], in milli-units.
     /// Default 100000.
     FixedAmplitudeThresholdValue: u32 @ 0x0049, read_access, write_access
 );
 
 value_register!(
-    /// [`0x004A`] Threshold sensitivity, 0 to 1000 (milli-units of 0.0 to 1.0). Default 500.
+    /// `0x004A`: Threshold sensitivity, 0 to 1000 (milli-units of 0.0 to 1.0). Default 500.
     ThresholdSensitivity: u32 @ 0x004a, read_access, write_access
 );
 
 enum_register!(
-    /// [`0x004B`] Expected shape of the reflector. Default [`ReflectorShape::Generic`].
+    /// `0x004B`: Expected shape of the reflector. Default [`ReflectorShape::Generic`].
     ReflectorShapeRegister(ReflectorShape) @ 0x004b, read_write,
     /// Generic reflector.
     Generic = 1,
@@ -283,17 +283,17 @@ enum_register!(
 );
 
 value_register!(
-    /// [`0x004C`] Threshold for [`ThresholdMethod::FixedStrength`], in milli-dB. Default 0.
+    /// `0x004C`: Threshold for [`ThresholdMethod::FixedStrength`], in milli-dB. Default 0.
     FixedStrengthThresholdValue: i32 @ 0x004c, read_access, write_access
 );
 
 value_register!(
-    /// [`0x0080`] Measures each time the `WAKE_UP` pin wakes the module. Default `false`.
+    /// `0x0080`: Measures each time the `WAKE_UP` pin wakes the module. Default `false`.
     MeasureOnWakeup: bool @ 0x0080, read_access, write_access
 );
 
 enum_register!(
-    /// [`0x0100`] Starts a command. The `busy` bit of [`DetectorStatus`] is set until it ends.
+    /// `0x0100`: Starts a command. The `busy` bit of [`DetectorStatus`] is set until it ends.
     CommandRegister(Command) @ 0x0100, write_only,
     /// Applies the configuration and calibrates sensor and detector.
     ApplyConfigAndCalibrate = 1,
