@@ -160,7 +160,12 @@ impl DetectorConfig {
     pub fn sensor_config(&self) -> Result<SensorConfig, SpeedError> {
         let min_sweep_rate = self.min_sweep_rate()?;
         let sweep_rate = self.sweep_rate.unwrap_or(min_sweep_rate);
-        let sweeps_per_frame = self.num_bins.saturating_mul(4);
+        // Zero bins or more than u16::MAX sweeps per frame cannot make a valid config.
+        let sweeps_per_frame = self
+            .num_bins
+            .checked_mul(4)
+            .filter(|&spf| spf > 0)
+            .ok_or(SpeedError::Value)?;
         self.validate(sweep_rate, min_sweep_rate, sweeps_per_frame)?;
 
         let profile = self
@@ -335,8 +340,11 @@ impl Processor {
         num_segments: usize,
         threshold: f64,
     ) -> Result<Self, SpeedError> {
-        let valid =
-            sweep_rate.is_finite() && sweep_rate > 0.0 && threshold.is_finite() && num_segments > 0;
+        let valid = sweep_rate.is_finite()
+            && sweep_rate > 0.0
+            && threshold.is_finite()
+            && num_segments > 0
+            && sweeps_per_frame > 0;
 
         if !valid {
             return Err(SpeedError::Value);
@@ -593,6 +601,21 @@ mod tests {
     fn max_magnitude_prefers_negative_on_tie() {
         assert!((max_magnitude(&[-2.0, 2.0]) + 2.0).abs() < 1e-12);
         assert!((max_magnitude(&[-1.0, 2.0]) - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn rejects_zero_or_too_many_bins() {
+        for num_bins in [0, u16::MAX / 4 + 1] {
+            let config = DetectorConfig {
+                num_bins,
+                ..DetectorConfig::default()
+            };
+            assert_eq!(config.sensor_config().unwrap_err(), SpeedError::Value);
+        }
+        assert_eq!(
+            Processor::new(0, 1000.0, 4, 2.0).err(),
+            Some(SpeedError::Value)
+        );
     }
 
     #[test]
