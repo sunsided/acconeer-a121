@@ -1,7 +1,8 @@
 //! Shared core of the A121 radar apps (TUI and GUI).
 //!
 //! A [`Session`] runs a [`Source`] and a [`Pipeline`] on a background thread and
-//! sends one [`View`] per frame to the UI:
+//! sends one [`View`] per frame to the UI. A setup with a detector runs a
+//! [`DetectorRunner`](detector::DetectorRunner) instead and sends [`DetectorView`]s:
 //!
 //! ```mermaid
 //! flowchart LR
@@ -9,7 +10,9 @@
 //!     Replay[ReplaySource: recording file] --> Session
 //!     Session -- frames --> Recorder
 //!     Session -- frames --> Pipeline
+//!     Session -- frames --> Detector[DetectorRunner]
 //!     Pipeline -- View --> UI
+//!     Detector -- DetectorView --> UI
 //!     UI -- Command --> Session
 //! ```
 #![forbid(unsafe_code)]
@@ -17,6 +20,7 @@
 pub mod cli;
 pub mod cluster;
 pub mod colormap;
+pub mod detector;
 mod error;
 pub mod pipeline;
 pub mod presets;
@@ -28,7 +32,8 @@ pub mod tracking;
 pub use a121_dsp::Grid;
 pub use a121_dsp::presence::PresenceResult;
 pub use a121_dsp::sparse_iq::AmplitudeMethod;
+pub use detector::{DetectorOutput, DetectorView, Mode};
 pub use error::Error;
 pub use pipeline::{Pipeline, PipelineConfig, Target, View};
 pub use session::{Command, Event, Session};
-pub use source::{LiveSource, ReplaySource, Setup, Source};
+pub use source::{Frames, LiveSource, ReplaySource, Setup, Source};

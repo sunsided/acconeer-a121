@@ -10,7 +10,10 @@ use a121::{Iq, Metadata, ResultInfo, SensorConfig, SessionConfig};
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
+use crate::detector::{DetectorSetup, Mode};
 use crate::record::Reader;
+
+mod calibration;
 
 /// Tick rate of the XM125 Exploration Server. Used if the server does not report one.
 const DEFAULT_TICKS_PER_SECOND: u32 = 1000;
@@ -18,9 +21,14 @@ const DEFAULT_TICKS_PER_SECOND: u32 = 1000;
 /// Longest pause between two replayed frames.
 const MAX_REPLAY_GAP: Duration = Duration::from_secs(1);
 
+/// The frames of one measurement: status and IQ points (sweep-major) of the first sensor
+/// of each group, in group order. A source never returns an empty list.
+pub type Frames = Vec<(ResultInfo, Vec<Iq>)>;
+
 /// Everything needed to interpret the frames of a session.
 ///
-/// The views and recordings use the first sensor of the first group only.
+/// The range-Doppler pipeline uses the first group only. The detectors and the recordings
+/// use the first sensor of each group.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Setup {
     /// The session configuration. Holds one sensor or more.
@@ -29,6 +37,9 @@ pub struct Setup {
     pub metadata: Metadata,
     /// Number of [`ResultInfo::tick`] units per second.
     pub ticks_per_second: u32,
+    /// The detector that processes the frames. `None` selects the range-Doppler pipeline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detector: Option<DetectorSetup>,
 }
 
 impl Setup {
@@ -53,20 +64,20 @@ pub trait Source: Send {
     /// Returns the current setup.
     fn setup(&self) -> &Setup;
 
-    /// Waits for the next frame and returns its status and IQ points (sweep-major).
+    /// Waits for the next measurement and returns one frame per group.
     ///
     /// # Errors
     ///
     /// Returns source-specific errors, for example link failures or a bad recording.
-    fn next_frame(&mut self) -> Result<(ResultInfo, Vec<Iq>), Error>;
+    fn next_frames(&mut self) -> Result<Frames, Error>;
 
-    /// Applies a new sensor configuration.
+    /// Applies a new sensor configuration or detector.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Unsupported`] by default, and source-specific errors.
-    fn reconfigure(&mut self, config: &SensorConfig) -> Result<(), Error> {
-        let _ = config;
+    fn reconfigure(&mut self, mode: &Mode) -> Result<(), Error> {
+        let _ = mode;
         Err(Error::Unsupported("reconfiguration"))
     }
 
@@ -85,31 +96,31 @@ pub struct LiveSource<L: Link> {
 }
 
 impl LiveSource<Box<dyn serialport::SerialPort>> {
-    /// Opens a serial port, sets up `config` and starts streaming.
+    /// Opens a serial port, sets up `mode` and starts streaming.
     ///
     /// # Errors
     ///
-    /// Returns connect, setup and start errors.
-    pub fn open_serial(port: &str, config: &SensorConfig) -> Result<Self, Error> {
-        Self::start(Client::open_serial(port)?, config, port.into())
+    /// Returns connect, calibration, setup and start errors.
+    pub fn open_serial(port: &str, mode: &Mode) -> Result<Self, Error> {
+        Self::start(Client::open_serial(port)?, mode, port.into())
     }
 }
 
 impl LiveSource<TcpStream> {
-    /// Connects to a TCP server, sets up `config` and starts streaming.
+    /// Connects to a TCP server, sets up `mode` and starts streaming.
     ///
     /// # Errors
     ///
-    /// Returns connect, setup and start errors.
-    pub fn open_tcp(address: &str, config: &SensorConfig) -> Result<Self, Error> {
-        Self::start(Client::open_tcp(address)?, config, address.into())
+    /// Returns connect, calibration, setup and start errors.
+    pub fn open_tcp(address: &str, mode: &Mode) -> Result<Self, Error> {
+        Self::start(Client::open_tcp(address)?, mode, address.into())
     }
 }
 
 impl<L: Link + Send> LiveSource<L> {
-    /// Sets up `config` on a connected client and starts streaming.
-    fn start(mut client: Client<L>, config: &SensorConfig, name: String) -> Result<Self, Error> {
-        let setup = setup_and_start(&mut client, config)?;
+    /// Sets up `mode` on a connected client and starts streaming.
+    fn start(mut client: Client<L>, mode: &Mode, name: String) -> Result<Self, Error> {
+        let setup = start_mode(&mut client, mode)?;
 
         Ok(Self {
             client,
@@ -119,20 +130,40 @@ impl<L: Link + Send> LiveSource<L> {
     }
 }
 
+/// Calibrates if the mode needs it, sets up the mode, starts streaming and returns the
+/// setup.
+fn start_mode<L: Link>(client: &mut Client<L>, mode: &Mode) -> Result<Setup, Error> {
+    match mode {
+        Mode::Sensor(config) => setup_and_start(client, config),
+        Mode::Speed(config) => Ok(Setup {
+            detector: Some(DetectorSetup::Speed {
+                config: config.clone(),
+            }),
+            ..setup_and_start(client, &config.sensor_config()?)?
+        }),
+        Mode::Distance(config) => calibration::start_distance(client, config),
+    }
+}
+
 /// Sets up `config`, starts streaming and returns the setup.
 fn setup_and_start<L: Link>(client: &mut Client<L>, config: &SensorConfig) -> Result<Setup, Error> {
     let metadata = client.setup_single(config, None)?.clone();
-    let ticks_per_second = client
-        .system_info()
-        .ticks_per_second()
-        .unwrap_or(DEFAULT_TICKS_PER_SECOND);
     client.start()?;
 
     Ok(Setup {
         session: SessionConfig::single(XM125_SENSOR_ID, config.clone()),
         metadata,
-        ticks_per_second,
+        ticks_per_second: ticks_per_second(client),
+        detector: None,
     })
+}
+
+/// Returns the tick rate that the server reports, or the XM125 default.
+fn ticks_per_second<L: Link>(client: &Client<L>) -> u32 {
+    client
+        .system_info()
+        .ticks_per_second()
+        .unwrap_or(DEFAULT_TICKS_PER_SECOND)
 }
 
 impl<L: Link + Send> Source for LiveSource<L> {
@@ -140,12 +171,19 @@ impl<L: Link + Send> Source for LiveSource<L> {
         &self.setup
     }
 
-    fn next_frame(&mut self) -> Result<(ResultInfo, Vec<Iq>), Error> {
-        Ok(self.client.next_measurement()?.into_parts())
+    fn next_frames(&mut self) -> Result<Frames, Error> {
+        Ok(self
+            .client
+            .next_measurement()?
+            .into_groups()
+            .into_iter()
+            .filter_map(|group| group.into_iter().next())
+            .map(a121::exploration::SensorResult::into_parts)
+            .collect())
     }
 
-    fn reconfigure(&mut self, config: &SensorConfig) -> Result<(), Error> {
-        self.setup = setup_and_start(&mut self.client, config)?;
+    fn reconfigure(&mut self, mode: &Mode) -> Result<(), Error> {
+        self.setup = start_mode(&mut self.client, mode)?;
         Ok(())
     }
 
@@ -181,13 +219,13 @@ impl ReplaySource {
         })
     }
 
-    /// Reads the next frame, and starts again at the end if looping is enabled.
-    fn read(&mut self) -> Result<(ResultInfo, Vec<Iq>), Error> {
-        match self.reader.next_frame() {
+    /// Reads the next measurement, and starts again at the end if looping is enabled.
+    fn read(&mut self) -> Result<Frames, Error> {
+        match self.reader.next_frames() {
             Err(Error::EndOfRecording) if self.looping => {
                 self.reader.rewind()?;
                 self.previous = None;
-                self.reader.next_frame()
+                self.reader.next_frames()
             }
             other => other,
         }
@@ -214,11 +252,13 @@ impl Source for ReplaySource {
         self.reader.setup()
     }
 
-    fn next_frame(&mut self) -> Result<(ResultInfo, Vec<Iq>), Error> {
-        let (info, data) = self.read()?;
-        self.pace(info.tick);
+    fn next_frames(&mut self) -> Result<Frames, Error> {
+        let frames = self.read()?;
+        if let Some((info, _)) = frames.first() {
+            self.pace(info.tick);
+        }
 
-        Ok((info, data))
+        Ok(frames)
     }
 
     fn describe(&self) -> String {
@@ -256,6 +296,7 @@ impl Setup {
             },
             session: SessionConfig::single(XM125_SENSOR_ID, config),
             ticks_per_second,
+            detector: None,
         }
     }
 }

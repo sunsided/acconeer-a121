@@ -4,10 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TryRecvError, TrySendError};
 use std::thread::{self, JoinHandle};
 
-use a121::SensorConfig;
-
+use crate::detector::{DetectorRunner, DetectorView, Mode};
 use crate::record::Recorder;
-use crate::{Error, Pipeline, PipelineConfig, Setup, Source, View};
+use crate::{Error, Frames, Pipeline, PipelineConfig, Setup, Source, View};
 
 /// Number of views that can wait for the UI. Newer views are dropped while it is full.
 const VIEW_QUEUE: usize = 4;
@@ -15,8 +14,8 @@ const VIEW_QUEUE: usize = 4;
 /// A request from the UI to the session thread.
 #[derive(Debug, Clone)]
 pub enum Command {
-    /// Applies a new sensor configuration (live sources only).
-    Reconfigure(SensorConfig),
+    /// Applies a new sensor configuration or detector (live sources only).
+    Reconfigure(Mode),
     /// Replaces the pipeline parameters and resets the filters.
     SetPipeline(PipelineConfig),
     /// Starts recording into a file.
@@ -32,8 +31,10 @@ pub enum Command {
 pub enum Event {
     /// The session (re)started with this setup.
     Started(Box<Setup>),
-    /// One processed frame.
+    /// One frame, processed by the range-Doppler pipeline.
     View(Box<View>),
+    /// One measurement, processed by the detector of the setup.
+    Detector(Box<DetectorView>),
     /// Information for the status line.
     Status(String),
     /// A failure. The session thread ends after a source error.
@@ -115,8 +116,8 @@ struct Worker {
     source: Box<dyn Source>,
     /// Pipeline parameters.
     pipeline_config: PipelineConfig,
-    /// The pipeline for the current setup.
-    pipeline: Option<Pipeline>,
+    /// The processing of the current setup. `None` until the first setup.
+    processing: Option<Processing>,
     /// The active recording.
     recorder: Option<Recorder>,
     /// Requests from the UI.
@@ -136,7 +137,7 @@ impl Worker {
         Self {
             source,
             pipeline_config,
-            pipeline: None,
+            processing: None,
             recorder: None,
             commands,
             events,
@@ -164,22 +165,22 @@ impl Worker {
         }
     }
 
-    /// Reads, records and processes one frame, then sends the view.
+    /// Reads, records and processes one measurement, then sends the view.
     fn step(&mut self) -> Result<(), Error> {
-        let (info, data) = self.source.next_frame()?;
+        let frames = self.source.next_frames()?;
 
         if let Some(recorder) = &mut self.recorder {
-            recorder.write(&info, &data)?;
+            recorder.write(&frames)?;
         }
 
-        let Some(pipeline) = &mut self.pipeline else {
+        let Some(processing) = &mut self.processing else {
             return Ok(());
         };
 
-        let view = pipeline.process(info, &data)?;
+        let event = processing.process(&frames)?;
         // A full queue drops the view: the UI is slower than the sensor. A closed queue
         // ends the thread on the next command poll.
-        match self.events.try_send(Event::View(Box::new(view))) {
+        match self.events.try_send(event) {
             Ok(()) | Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => Ok(()),
         }
     }
@@ -195,10 +196,14 @@ impl Worker {
 
             match command {
                 Command::Stop => return Ok(false),
-                Command::Reconfigure(config) => {
-                    config.validate()?;
+                Command::Reconfigure(mode) => {
+                    if let Mode::Sensor(config) = &mode {
+                        config.validate()?;
+                    }
+
                     self.stop_recording()?;
-                    self.source.reconfigure(&config)?;
+                    self.report(Event::Status(setup_status(&mode).into()));
+                    self.source.reconfigure(&mode)?;
                     self.restart_pipeline()?;
                 }
                 Command::SetPipeline(config) => {
@@ -211,10 +216,16 @@ impl Worker {
         }
     }
 
-    /// Builds a new pipeline for the current setup and announces the setup.
+    /// Builds the pipeline or detector for the current setup and announces the setup.
     fn restart_pipeline(&mut self) -> Result<(), Error> {
         let setup = self.source.setup().clone();
-        self.pipeline = Some(Pipeline::new(&setup, self.pipeline_config.clone())?);
+        self.processing = Some(match &setup.detector {
+            Some(detector) => Processing::Detector(DetectorRunner::new(&setup, detector)?),
+            None => Processing::Pipeline(Box::new(Pipeline::new(
+                &setup,
+                self.pipeline_config.clone(),
+            )?)),
+        });
         self.report(Event::Started(Box::new(setup)));
 
         Ok(())
@@ -243,6 +254,38 @@ impl Worker {
     fn report(&self, event: Event) {
         // A send error only means the UI is gone; the thread ends on the next command poll.
         self.events.send(event).ok();
+    }
+}
+
+/// The processing of a setup: the range-Doppler pipeline or a detector.
+enum Processing {
+    /// The range-Doppler pipeline on the first group.
+    Pipeline(Box<Pipeline>),
+    /// The detector of the setup on all groups.
+    Detector(DetectorRunner),
+}
+
+impl Processing {
+    /// Processes one measurement and returns the view event.
+    fn process(&mut self, frames: &Frames) -> Result<Event, Error> {
+        match self {
+            Self::Pipeline(pipeline) => {
+                let (info, data) = frames
+                    .first()
+                    .ok_or_else(|| Error::Format("measurement without frames".into()))?;
+                Ok(Event::View(Box::new(pipeline.process(*info, data)?)))
+            }
+            Self::Detector(detector) => Ok(Event::Detector(Box::new(detector.process(frames)?))),
+        }
+    }
+}
+
+/// Returns the status text while a source sets up `mode`.
+fn setup_status(mode: &Mode) -> &'static str {
+    match mode {
+        Mode::Sensor(_) => "setting up the sensor …",
+        Mode::Speed(_) => "setting up the speed detector …",
+        Mode::Distance(_) => "calibrating the distance detector: keep the scene still …",
     }
 }
 

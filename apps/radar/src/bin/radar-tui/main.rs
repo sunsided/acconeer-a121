@@ -1,10 +1,12 @@
 //! Terminal radar views for the Acconeer A121.
 //!
 //! Shows the range profile, a waterfall, the range-Doppler map with CFAR targets and the
-//! presence detector, from a live Exploration Server or a recording.
+//! presence detector, from a live Exploration Server or a recording. The detector presets
+//! show the distance detector or the speed detector instead.
 #![forbid(unsafe_code)]
 
 mod app;
+mod detector;
 mod heatmap;
 mod ui;
 

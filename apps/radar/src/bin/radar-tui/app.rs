@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use radar::presets::Preset;
-use radar::{Command, Event, PipelineConfig, Session, Setup, View};
+use radar::{Command, DetectorView, Event, PipelineConfig, Session, Setup, View};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, KeyCode, KeyEvent, KeyEventKind};
 
@@ -21,8 +21,10 @@ pub struct App {
     pub session: Session,
     /// The current setup. `None` until the session starts.
     pub setup: Option<Setup>,
-    /// The latest view.
+    /// The latest view of the range-Doppler pipeline.
     pub view: Option<View>,
+    /// The latest view of the detector, in a detector mode.
+    pub detector: Option<DetectorView>,
     /// The selected preset.
     pub preset: Preset,
     /// The pipeline parameters.
@@ -48,6 +50,7 @@ impl App {
             session,
             setup: None,
             view: None,
+            detector: None,
             preset,
             pipeline: PipelineConfig::default(),
             recording: None,
@@ -85,9 +88,11 @@ impl App {
                 Event::Started(setup) => {
                     self.setup = Some(*setup);
                     self.view = None;
+                    self.detector = None;
                 }
                 Event::View(view) if !self.paused => self.view = Some(*view),
-                Event::View(_) => {}
+                Event::Detector(view) if !self.paused => self.detector = Some(*view),
+                Event::View(_) | Event::Detector(_) => {}
                 Event::Status(text) => {
                     self.status = text;
                     self.error = None;
@@ -110,12 +115,14 @@ impl App {
             KeyCode::Char('1') => self.select_preset(Preset::RangeDoppler),
             KeyCode::Char('2') => self.select_preset(Preset::Presence),
             KeyCode::Char('3') => self.select_preset(Preset::Distance),
+            KeyCode::Char('4') => self.select_preset(Preset::DistanceDetector),
+            KeyCode::Char('5') => self.select_preset(Preset::Speed),
             KeyCode::Char('+') => self.change_threshold(THRESHOLD_STEP_DB),
             KeyCode::Char('-') => self.change_threshold(-THRESHOLD_STEP_DB),
             KeyCode::Char('i') => self.toggle_integration(),
             KeyCode::Char('s') => self.toggle_static_targets(),
             KeyCode::Char('?') => {
-                self.status = "q quit · space pause · r record · 1/2/3 preset · +/- CFAR dB · i integration · s static targets".into();
+                self.status = "q quit · space pause · r record · 1/2/3 preset · 4 distance detector · 5 speed · +/- CFAR dB · i integration · s static targets".into();
             }
             _ => {}
         }
@@ -137,10 +144,12 @@ impl App {
     }
 
     /// Reconfigures a live sensor with a preset. Replays report an error.
+    ///
+    /// The distance detector calibrates first, which takes a moment.
     fn select_preset(&mut self, preset: Preset) {
         self.preset = preset;
         self.recording = None;
-        self.session.send(Command::Reconfigure(preset.config()));
+        self.session.send(Command::Reconfigure(preset.mode()));
     }
 
     /// Changes the CFAR threshold.

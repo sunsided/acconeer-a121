@@ -13,6 +13,39 @@ Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
 ## Pending
 
+### Radar detector modes
+
+Firmware: stock Exploration Server on the XE125. Run each check in `radar-tui` and
+`radar-gui` (`task run:tui -- --preset distance-detector`, keys `4` and `5` switch modes;
+the GUI preset box has the same entries).
+
+Distance detector (`--preset distance-detector`, 0.25 m to 3 m, CFAR threshold):
+
+- [ ] Calibration: start with a still scene. The status shows "calibrating the distance
+  detector", then the envelope view appears without an error. Note the time it takes.
+- [ ] Accuracy: put a flat reflector (metal plate, or a book in foil) at 0.50 m, 1.00 m and
+  2.00 m from the front of the sensor, measured with a tape. The first distance in the
+  list is the reflector. Record the reading at each mark; expect a constant offset of a
+  few cm at most.
+- [ ] Markers: the red marker sits on the envelope peak, and the peak is above the yellow
+  threshold. Without the reflector, the list is empty or shows only fixed clutter.
+- [ ] Recalibration: select the preset again (GUI box or key `4`). The detector calibrates
+  again and the view comes back.
+
+Speed detector (`--preset speed`, 0.3 m to about 1.6 m, up to 3 m/s):
+
+- [ ] Move a hand toward and away from the sensor at about 0.5 m to 1 m. The speed is
+  positive away from the sensor and negative toward it (the sign is not checked on
+  hardware yet). A still hand reads 0.
+- [ ] The per-depth speed is non-zero only near the distance of the hand. "max" holds the
+  speed of largest magnitude since the start.
+
+Both modes:
+
+- [ ] The frame rate is near 10 Hz over USB serial, without `frame delayed`.
+- [ ] Recording: record 10 s in each mode (`r` key or `--record`), then replay with
+  `--replay`. The replay shows the same detector view and does not calibrate again.
+
 ### XM125 I²C presence app (#14)
 
 Firmware: stock `i2c_presence_detector.bin` on the XM125, `firmware/mkr-xm125` with

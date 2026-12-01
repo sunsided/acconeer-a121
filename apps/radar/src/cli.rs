@@ -20,7 +20,8 @@ pub struct SourceArgs {
     /// Replays a recording instead of a live sensor. Loops at the end.
     #[arg(long)]
     pub replay: Option<PathBuf>,
-    /// Sensor configuration preset for live sources.
+    /// Sensor configuration or detector preset for live sources. A replay uses the
+    /// setup of the recording.
     #[arg(long, value_enum, default_value_t = Preset::RangeDoppler)]
     pub preset: Preset,
     /// Records all frames into this file.
@@ -39,13 +40,13 @@ impl SourceArgs {
             return Ok(Box::new(ReplaySource::open(path, true)?));
         }
 
-        let config = self.preset.config();
+        let mode = self.preset.mode();
         if let Some(address) = &self.tcp {
-            return Ok(Box::new(LiveSource::open_tcp(address, &config)?));
+            return Ok(Box::new(LiveSource::open_tcp(address, &mode)?));
         }
 
         let port = self.port.as_deref().unwrap_or(DEFAULT_PORT);
-        Ok(Box::new(LiveSource::open_serial(port, &config)?))
+        Ok(Box::new(LiveSource::open_serial(port, &mode)?))
     }
 
     /// Opens the source and starts a session, with recording if requested.
