@@ -55,7 +55,9 @@ pub enum TankLevelError {
 impl fmt::Display for TankLevelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Range => f.write_str("range start must be before range end, within 0 to 23 m"),
+            Self::Range => f.write_str(
+                "range start must be before range end, start at least 0.015 m, end at most 23 m",
+            ),
             Self::LevelTracking => f.write_str(
                 "level tracking needs a valid partial range, no recorded threshold \
                  and no close range leakage cancellation",
@@ -210,7 +212,7 @@ impl AppConfig {
     pub fn validate(&self) -> Result<(), TankLevelError> {
         let range_ok = self.start_m.is_finite()
             && self.end_m.is_finite()
-            && self.start_m - START_MARGIN_M >= distance::MIN_DIST_M
+            && self.detector_start_m() >= distance::MIN_DIST_M
             && self.end_m <= distance::MAX_DIST_M
             && self.start_m < self.end_m;
 
@@ -245,6 +247,11 @@ impl AppConfig {
         envelope_fwhm_m(self.max_profile) * PARTIAL_RANGE_FWHM_FACTOR
     }
 
+    /// Returns the start of the detector range, 1.5 cm before the tank start.
+    fn detector_start_m(&self) -> f64 {
+        self.start_m - START_MARGIN_M
+    }
+
     /// Returns the distance detector config of the full tank range.
     ///
     /// The range starts 1.5 cm before the tank start and ends 5 % after the tank end, at
@@ -252,7 +259,7 @@ impl AppConfig {
     #[must_use]
     pub fn detector_config(&self) -> distance::DetectorConfig {
         self.detector_config_for(
-            self.start_m - START_MARGIN_M,
+            self.detector_start_m(),
             (self.end_m * END_FACTOR).min(distance::MAX_DIST_M),
         )
     }
