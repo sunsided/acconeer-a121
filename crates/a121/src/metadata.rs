@@ -4,6 +4,9 @@ use heapless::Vec;
 
 use crate::MAX_SUBSWEEPS;
 
+/// One value per subsweep, for example offsets or lengths.
+pub type SubsweepValues = Vec<u32, MAX_SUBSWEEPS>;
+
 /// Layout of the frames of a set-up session.
 ///
 /// All lengths and offsets count IQ points, not bytes.
@@ -14,9 +17,9 @@ pub struct Metadata {
     /// Number of points in one sweep. Never zero for a valid session.
     pub sweep_data_length: u32,
     /// Offset of each subsweep within a sweep.
-    pub subsweep_data_offset: Vec<u32, MAX_SUBSWEEPS>,
+    pub subsweep_data_offset: SubsweepValues,
     /// Number of points of each subsweep.
-    pub subsweep_data_length: Vec<u32, MAX_SUBSWEEPS>,
+    pub subsweep_data_length: SubsweepValues,
     /// Sensor temperature at calibration, in degrees Celsius.
     pub calibration_temperature: i16,
     /// Exact distance between two base points, in meters.

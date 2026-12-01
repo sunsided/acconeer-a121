@@ -1,0 +1,23 @@
+[package]
+name = "a121-dsp"
+description = "Signal processing for Acconeer A121 IQ frames: range-Doppler maps, CFAR, presence detection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords = ["radar", "acconeer", "a121", "cfar", "dsp"]
+categories = ["science", "hardware-support"]
+
+[dependencies]
+a121.workspace = true
+num-complex.workspace = true
+rustfft.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

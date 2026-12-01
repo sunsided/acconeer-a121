@@ -1,0 +1,34 @@
+//! Signal processing for Acconeer A121 IQ frames.
+//!
+//! The algorithms are ports of the Acconeer Python Exploration Tool
+//! (`acconeer.exptool.a121.algo`, Clear BSD license, Copyright Acconeer AB):
+//!
+//! - [`sparse_iq`]: amplitude and phase per distance, and the distance-velocity
+//!   (range-Doppler) map from an FFT over the sweeps of a frame.
+//! - [`presence`]: the presence detector with its intra-frame (fast motion) and
+//!   inter-frame (slow motion) scores.
+//!
+//! The crate adds what the Python tool does not have:
+//!
+//! - [`cfar`]: two-dimensional cell-averaging CFAR on a distance-velocity map.
+//! - [`integrate`]: non-coherent integration of maps over frames.
+//!
+//! ```mermaid
+//! flowchart LR
+//!     Frame --> SparseIq
+//!     SparseIq -- coherent FFT over sweeps --> Map[distance-velocity map]
+//!     Map --> Integrator[non-coherent integration over frames]
+//!     Integrator --> Cfar[2D CA-CFAR]
+//!     Cfar --> Detections
+//!     Frame --> Presence[presence detector]
+//! ```
+#![forbid(unsafe_code)]
+
+pub mod axes;
+pub mod cfar;
+pub mod grid;
+pub mod integrate;
+pub mod presence;
+pub mod sparse_iq;
+
+pub use grid::Grid;
