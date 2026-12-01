@@ -1,6 +1,16 @@
 [workspace]
 resolver = "3"
-members = ["crates/a121", "crates/a121-dsp", "crates/a121-exploration", "crates/radar-core", "apps/radar-tui", "apps/radar-gui"]
+members = [
+    "crates/a121",
+    "crates/a121-dsp",
+    "crates/a121-exploration",
+    "crates/radar-core",
+    "crates/xm125-registers",
+    # "crates/xm125-sim",
+    # "crates/xm125",
+    "apps/radar-tui",
+    "apps/radar-gui",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -21,6 +31,14 @@ egui_plot = "0.38"
 minikalman = "0.9.1"
 a121-dsp = { path = "crates/a121-dsp" }
 heapless = "0.8"
+bitfield-struct = "0.13.0"
+defmt = "1.0.1"
+embedded-hal = "1.0.0"
+embedded-hal-async = "1.0.0"
+fake-bus = "0.1.0"
+hardware-registers = { version = "0.5.0", default-features = false, features = ["i2c"] }
+xm125-registers = { path = "crates/xm125-registers" }
+xm125-sim = { path = "crates/xm125-sim" }
 num-complex = { version = "0.4", default-features = false }
 rustfft = "6.4"
 serde = { version = "1", default-features = false, features = ["derive"] }

@@ -1,0 +1,25 @@
+[package]
+name = "xm125-registers"
+description = "A typed map of the Acconeer XM125 I²C application registers (distance detector and common registers)"
+categories = ["embedded", "hardware-support", "no-std"]
+keywords = ["acconeer", "xm125", "radar", "i2c", "registers"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+defmt = ["dep:defmt"]
+
+[dependencies]
+bitfield-struct.workspace = true
+defmt = { workspace = true, optional = true }
+hardware-registers.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true
