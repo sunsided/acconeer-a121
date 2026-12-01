@@ -4,8 +4,8 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use radar_core::presets::Preset;
-use radar_core::{Command, Event, PipelineConfig, Session, Setup, View};
+use radar::presets::Preset;
+use radar::{Command, Event, PipelineConfig, Session, Setup, View};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, KeyCode, KeyEvent, KeyEventKind};
 

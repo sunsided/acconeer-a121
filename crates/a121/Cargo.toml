@@ -1,6 +1,6 @@
 [package]
 name = "a121"
-description = "no_std model of the Acconeer A121 radar SDK: sensor configs, metadata and IQ frames"
+description = "no_std model of the Acconeer A121 radar SDK (configs, metadata, IQ frames) and an Exploration Server client"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,10 +15,28 @@ categories = ["embedded", "no-std", "hardware-support"]
 heapless.workspace = true
 num-complex.workspace = true
 serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+serialport = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
 
 [features]
+## Use the standard library.
+std = []
 ## Serialize and deserialize configs, metadata and result info.
 serde = ["dep:serde", "heapless/serde"]
+## Exploration Server client over serial or TCP (needs `std`).
+exploration = ["std", "serde", "serde/std", "dep:serde_json", "dep:serialport", "dep:thiserror"]
+
+[[example]]
+name = "dump"
+required-features = ["exploration"]
+
+[[test]]
+name = "session"
+required-features = ["exploration"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true

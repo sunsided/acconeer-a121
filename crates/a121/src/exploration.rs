@@ -1,4 +1,4 @@
-//! Client for the Acconeer A121 Exploration Server protocol.
+//! Client for the Acconeer A121 Exploration Server protocol (feature `exploration`).
 //!
 //! The Exploration Server is the stock firmware that streams raw A121 IQ frames to a
 //! host. The XE125 board exposes it on USB (through a USB-to-UART bridge) and on its UART
@@ -28,8 +28,6 @@
 //!     Host->>Server: stop_streaming
 //!     Server-->>Host: stop
 //! ```
-#![forbid(unsafe_code)]
-
 mod client;
 mod error;
 mod link;

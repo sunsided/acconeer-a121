@@ -8,7 +8,7 @@
 //! └───────────────────────────────────────────────┘
 //! ```
 
-use radar_core::View;
+use radar::View;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};

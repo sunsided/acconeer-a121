@@ -1,7 +1,7 @@
 //! Pipeline and display controls.
 
 use eframe::egui::{ComboBox, DragValue, Slider, Ui};
-use radar_core::{AmplitudeMethod, PipelineConfig};
+use radar::{AmplitudeMethod, PipelineConfig};
 
 /// Draws the pipeline controls. Returns `true` if a value changed.
 pub fn pipeline(ui: &mut Ui, config: &mut PipelineConfig) -> bool {

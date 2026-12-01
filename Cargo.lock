@@ -9,6 +9,9 @@ dependencies = [
  "heapless",
  "num-complex",
  "serde",
+ "serde_json",
+ "serialport",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -20,19 +23,6 @@ dependencies = [
  "rustfft",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "a121-exploration"
-version = "0.1.0"
-dependencies = [
- "a121",
- "heapless",
- "num-complex",
- "serde",
- "serde_json",
- "serialport",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3606,39 +3596,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
-name = "radar-core"
+name = "radar"
 version = "0.1.0"
 dependencies = [
  "a121",
  "a121-dsp",
- "a121-exploration",
  "clap",
+ "eframe",
+ "egui_plot",
  "minikalman",
+ "ratatui",
  "serde",
  "serde_json",
  "serialport",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "radar-gui"
-version = "0.1.0"
-dependencies = [
- "a121",
- "clap",
- "eframe",
- "egui_plot",
- "radar-core",
-]
-
-[[package]]
-name = "radar-tui"
-version = "0.1.0"
-dependencies = [
- "a121",
- "clap",
- "radar-core",
- "ratatui",
 ]
 
 [[package]]

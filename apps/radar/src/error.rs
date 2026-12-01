@@ -7,7 +7,7 @@ use std::io;
 pub enum Error {
     /// The Exploration Server client failed.
     #[error(transparent)]
-    Exploration(#[from] a121_exploration::Error),
+    Exploration(#[from] a121::exploration::Error),
     /// A file operation failed.
     #[error("file I/O failed: {0}")]
     Io(#[from] io::Error),

@@ -3,13 +3,10 @@ resolver = "3"
 members = [
     "crates/a121",
     "crates/a121-dsp",
-    "crates/a121-exploration",
-    "crates/radar-core",
     "crates/xm125-registers",
     "crates/xm125-sim",
     "crates/xm125",
-    "apps/radar-tui",
-    "apps/radar-gui",
+    "apps/radar",
 ]
 
 [workspace.package]
@@ -22,8 +19,6 @@ repository = "https://github.com/sunsided/acconeer"
 
 [workspace.dependencies]
 a121 = { version = "0.1.0", path = "crates/a121" }
-a121-exploration = { version = "0.1.0", path = "crates/a121-exploration" }
-radar-core = { path = "crates/radar-core" }
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.30"
 eframe = "0.37"

@@ -1,12 +1,12 @@
 //! Heatmap widget with two cells per character (upper half-block).
 
-use radar_core::colormap::{DbScale, viridis};
+use radar::colormap::{DbScale, viridis};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
 
-use radar_core::Grid;
+use radar::Grid;
 
 /// Character that shows the upper cell in the foreground and the lower in the background.
 const UPPER_HALF: &str = "▀";

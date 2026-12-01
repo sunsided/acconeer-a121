@@ -85,7 +85,7 @@ tasks:
       - sh: test -e "{{.PORT}}"
         msg: "{{.PORT}} not found — connect the XE125 over USB or set PORT=/dev/ttyACM0"
     cmds:
-      - cargo run -p a121-exploration --example dump -- {{.PORT}} {{.FRAMES}}
+      - cargo run -p a121 --features exploration --example dump -- {{.PORT}} {{.FRAMES}}
 
   run:tui:
     desc: Terminal radar views on a live sensor (PORT=/dev/ttyUSB0, pass options after --)
@@ -96,7 +96,7 @@ tasks:
         msg: "{{.PORT}} not found — connect the XE125 over USB or set PORT=/dev/ttyACM0"
     interactive: true
     cmds:
-      - cargo run --release -p radar-tui -- --port {{.PORT}} {{.CLI_ARGS}}
+      - cargo run --release -p radar --bin radar-tui -- --port {{.PORT}} {{.CLI_ARGS}}
 
   run:tui:replay:
     desc: Terminal radar views on a recording (FILE=recording.a121rec)
@@ -107,7 +107,7 @@ tasks:
         msg: "{{.FILE}} not found — record one with the r key or --record"
     interactive: true
     cmds:
-      - cargo run --release -p radar-tui -- --replay {{.FILE}} {{.CLI_ARGS}}
+      - cargo run --release -p radar --bin radar-tui -- --replay {{.FILE}} {{.CLI_ARGS}}
 
   run:gui:
     desc: Desktop radar views on a live sensor (PORT=/dev/ttyUSB0, pass options after --)
@@ -117,7 +117,7 @@ tasks:
       - sh: test -e "{{.PORT}}"
         msg: "{{.PORT}} not found — connect the XE125 over USB or set PORT=/dev/ttyACM0"
     cmds:
-      - cargo run --release -p radar-gui -- --port {{.PORT}} {{.CLI_ARGS}}
+      - cargo run --release -p radar --bin radar-gui -- --port {{.PORT}} {{.CLI_ARGS}}
 
   run:gui:replay:
     desc: Desktop radar views on a recording (FILE=recording.a121rec)
@@ -127,7 +127,7 @@ tasks:
       - sh: test -f "{{.FILE}}"
         msg: "{{.FILE}} not found — record one with the record button or --record"
     cmds:
-      - cargo run --release -p radar-gui -- --replay {{.FILE}} {{.CLI_ARGS}}
+      - cargo run --release -p radar --bin radar-gui -- --replay {{.FILE}} {{.CLI_ARGS}}
 
   flash:
     desc: Flash an XM125 firmware image from the Acconeer SDK (APP=exploration-server|distance|presence|breathing|cargo, PORT=/dev/ttyUSB0)

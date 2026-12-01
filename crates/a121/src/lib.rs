@@ -1,5 +1,8 @@
 //! Model of the Acconeer A121 radar SDK, free of transport details.
 //!
+//! The crate is `no_std` by default. The `exploration` feature (needs `std`) adds a client for
+//! the Exploration Server in [`exploration`]; `serde` adds (de)serialization.
+//!
 //! This crate holds the types that the Acconeer C SDK (RSS) calls `acc_config_t`,
 //! `acc_processing_metadata_t` and `acc_processing_result_t`. Every transport uses these
 //! types: the Exploration Server client, the I²C register driver, and firmware that links
@@ -15,10 +18,13 @@
 //!     Metadata -- shape --> Frame
 //!     ResultInfo --- Frame
 //! ```
-#![no_std]
+#![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
 
 pub mod config;
+#[cfg(feature = "exploration")]
+#[cfg_attr(docsrs, doc(cfg(feature = "exploration")))]
+pub mod exploration;
 pub mod iq;
 pub mod metadata;
 pub mod result;
