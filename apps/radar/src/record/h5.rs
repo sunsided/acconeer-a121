@@ -371,7 +371,11 @@ fn check_frame_shape(shape: &[usize], meta: &Metadata) -> Result<usize, Error> {
         usize::try_from(meta.sweeps_per_frame()),
         usize::try_from(meta.sweep_data_length),
     );
-    let fits = meta.frame_data_length <= MAX_FRAME_POINTS;
+    // Bound the points of one read by the dataset shape, which sets the allocation.
+    let fits = sweeps
+        .checked_mul(points)
+        .and_then(|n| u32::try_from(n).ok())
+        .is_some_and(|n| n <= MAX_FRAME_POINTS);
     if !fits || expected != (Ok(sweeps), Ok(points)) {
         return Err(Error::Format(format!(
             "frame dataset of shape {shape:?} does not match the metadata"
@@ -399,9 +403,13 @@ fn string(group: &Group, name: &str) -> Result<String, Error> {
         .to_owned())
 }
 
-/// Returns the raw `u32` server tick of an unwrapped exptool tick.
+/// Returns the raw `u32` server tick of an unwrapped exptool tick: the tick modulo 2^32.
+///
+/// The low 32 bits of the two's complement form are the tick modulo 2^32, also for
+/// negative ticks.
 fn raw_tick(tick: i64) -> u32 {
-    u32::try_from(tick.rem_euclid(1 << 32)).expect("rem_euclid(2^32) is in 0..2^32")
+    let [b0, b1, b2, b3, ..] = tick.to_le_bytes();
+    u32::from_le_bytes([b0, b1, b2, b3])
 }
 
 #[cfg(test)]
@@ -565,5 +573,26 @@ mod tests {
         assert_eq!(raw_tick(5), 5);
         assert_eq!(raw_tick((1 << 32) + 7), 7);
         assert_eq!(raw_tick(-1), u32::MAX);
+        assert_eq!(raw_tick(i64::MIN), 0);
+        assert_eq!(raw_tick(i64::MAX), u32::MAX);
+    }
+
+    #[test]
+    fn rejects_frames_larger_than_the_sensor_buffer() {
+        let reader = Reader::open(&fixture("single.h5")).unwrap();
+        let meta = &reader.setup().metadata;
+        assert_eq!(check_frame_shape(&[5, 4, 6], meta).unwrap(), 5);
+
+        let mut large = meta.clone();
+        large.sweep_data_length = 4097;
+        large.frame_data_length = 4097;
+        assert!(matches!(
+            check_frame_shape(&[1, 1, 4097], &large),
+            Err(Error::Format(_))
+        ));
+        assert!(matches!(
+            check_frame_shape(&[1, usize::MAX, 2], meta),
+            Err(Error::Format(_))
+        ));
     }
 }
