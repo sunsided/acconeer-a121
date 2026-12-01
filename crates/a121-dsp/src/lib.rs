@@ -25,6 +25,8 @@
 //!   series.
 //! - [`cargo`]: utilization level and presence in a container, with alternating
 //!   detectors.
+//! - [`obstacle`]: distance and radial speed of obstacles in front of a moving robot, from
+//!   range-Doppler maps with Kalman tracking, and an optional close proximity alarm.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
 //!   search and interpolation, the distance filter, the double-buffering frame filter,
 //!   phase unwrapping, real and Welch spectra, strength and temperature models.
@@ -68,6 +70,7 @@ mod fft;
 pub mod grid;
 pub mod hand_motion;
 pub mod integrate;
+pub mod obstacle;
 pub mod parking;
 pub mod phase_tracking;
 mod prelude;
