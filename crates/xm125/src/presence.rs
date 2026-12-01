@@ -446,6 +446,8 @@ impl<I2C: I2c> PresenceDetector<I2C> {
     /// Restarts the module, which drops the configuration, and returns the plain module.
     ///
     /// The module needs a moment to restart; wait for `MCU_INT` or retry the next read.
+    /// The module ignores the reset while a command is still running, and this method does
+    /// not wait for that; `reconfigure` waits for an idle module and checks the restart.
     ///
     /// # Errors
     ///
