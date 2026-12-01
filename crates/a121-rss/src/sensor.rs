@@ -130,7 +130,14 @@ where
         pins: &'a mut SensorPins<E, I, D>,
     ) -> Result<Self, Error> {
         pins.enable()?;
-        let handle = SensorHandle::create(sensor_id)?;
+        let handle = match SensorHandle::create(sensor_id) {
+            Ok(handle) => handle,
+            Err(e) => {
+                // Leave the sensor powered down on failure; the create error matters more.
+                let _ = pins.disable();
+                return Err(e);
+            }
+        };
 
         Ok(Self {
             handle,
@@ -297,7 +304,11 @@ where
     /// is dropped then.
     pub fn wake(mut self) -> Result<Sensor<'a, E, I, D, Prepared>, Error> {
         self.pins.enable()?;
-        self.handle.hibernate_off()?;
+        if let Err(e) = self.handle.hibernate_off() {
+            // The sensor is dropped on error; leave it powered down.
+            let _ = self.pins.disable();
+            return Err(e);
+        }
 
         Ok(self.map_state(|Hibernating(prepared)| prepared))
     }

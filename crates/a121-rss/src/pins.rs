@@ -77,12 +77,15 @@ where
     /// pin fails.
     pub fn wait_for_interrupt(&mut self, timeout_ms: u32) -> Result<(), Error> {
         let polls = timeout_ms.saturating_mul(POLLS_PER_MS);
-        for _ in 0..=polls {
+        // One poll more than delays, so the total wait stays within `timeout_ms`.
+        for poll in 0..=polls {
             if self.interrupt.is_high().map_err(|_| Error::Pin)? {
                 return Ok(());
             }
 
-            self.delay.delay_us(POLL_INTERVAL_US);
+            if poll < polls {
+                self.delay.delay_us(POLL_INTERVAL_US);
+            }
         }
 
         Err(Error::InterruptTimeout)
