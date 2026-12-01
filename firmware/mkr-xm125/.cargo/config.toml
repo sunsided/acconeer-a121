@@ -1,0 +1,11 @@
+# Arduino MKR WiFi 1010: ATSAMD21G18A (Cortex-M0+), flashed and logged through a CMSIS-DAP probe.
+[build]
+target = "thumbv6m-none-eabi"
+
+[target.thumbv6m-none-eabi]
+runner = "probe-rs run --chip ATSAMD21G18AU"
+linker = "rust-lld"
+rustflags = ["-C", "link-arg=-Tlink.x", "-C", "link-arg=--nmagic", "-C", "link-arg=-Tdefmt.x"]
+
+[env]
+DEFMT_LOG = "debug"
