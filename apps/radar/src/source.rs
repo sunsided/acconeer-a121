@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::detector::{DetectorSetup, Mode};
-use crate::record::Reader;
+use crate::record::{self, Recording};
 
 mod calibration;
 
@@ -48,7 +48,7 @@ impl Setup {
     /// # Panics
     ///
     /// Panics if the session has no sensor. All constructors in this crate check that:
-    /// the live source sets up one sensor, and [`Reader::open`] validates the session.
+    /// the live source sets up one sensor, and [`record::open`] validates the session.
     #[must_use]
     pub fn config(&self) -> &SensorConfig {
         &self
@@ -200,7 +200,7 @@ impl<L: Link + Send> Source for LiveSource<L> {
 /// A recording, replayed at the recorded frame rate.
 pub struct ReplaySource {
     /// The recording reader.
-    reader: Reader,
+    reader: Box<dyn Recording>,
     /// Starts again at the end of the recording.
     looping: bool,
     /// Tick of the previous frame and the time it was returned.
@@ -210,14 +210,14 @@ pub struct ReplaySource {
 }
 
 impl ReplaySource {
-    /// Opens a recording.
+    /// Opens a recording of any supported format, see [`record::open`].
     ///
     /// # Errors
     ///
-    /// Returns the errors of [`Reader::open`].
+    /// Returns the errors of [`record::open`].
     pub fn open(path: &Path, looping: bool) -> Result<Self, Error> {
         Ok(Self {
-            reader: Reader::open(path)?,
+            reader: record::open(path)?,
             looping,
             previous: None,
             name: path.display().to_string(),

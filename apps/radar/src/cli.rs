@@ -17,7 +17,8 @@ pub struct SourceArgs {
     /// TCP address of an Exploration Server, for example 192.168.1.10:6110.
     #[arg(long, conflicts_with = "replay")]
     pub tcp: Option<String>,
-    /// Replays a recording instead of a live sensor. Loops at the end.
+    /// Replays a recording instead of a live sensor. Loops at the end. Reads `.a121rec`
+    /// files, and exptool `.h5` files with the `h5` feature.
     #[arg(long)]
     pub replay: Option<PathBuf>,
     /// Sensor configuration or detector preset for live sources. A replay uses the
