@@ -7,6 +7,8 @@
 //!   (range-Doppler) map from an FFT over the sweeps of a frame.
 //! - [`presence`]: the presence detector with its intra-frame (fast motion) and
 //!   inter-frame (slow motion) scores.
+//! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
+//!   search and interpolation, the distance filter, strength and temperature models.
 //!
 //! The crate adds what the Python tool does not have:
 //!
@@ -24,6 +26,7 @@
 //! ```
 #![forbid(unsafe_code)]
 
+pub mod algo;
 pub mod axes;
 pub mod cfar;
 pub mod grid;
