@@ -1,0 +1,45 @@
+//! Model of the Acconeer A121 radar SDK, free of transport details.
+//!
+//! This crate holds the types that the Acconeer C SDK (RSS) calls `acc_config_t`,
+//! `acc_processing_metadata_t` and `acc_processing_result_t`. Every transport uses these
+//! types: the Exploration Server client, the I²C register driver, and firmware that links
+//! the RSS library.
+//!
+//! The validation rules mirror the Acconeer Python Exploration Tool
+//! (`acconeer.exptool.a121`, Clear BSD license, Copyright Acconeer AB).
+//!
+//! ```mermaid
+//! flowchart LR
+//!     SensorConfig --> SubsweepConfig
+//!     SensorConfig -- setup --> Metadata
+//!     Metadata -- shape --> Frame
+//!     ResultInfo --- Frame
+//! ```
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod config;
+pub mod iq;
+pub mod metadata;
+pub mod result;
+
+pub use config::{
+    ConfigError, IdleState, MAX_SUBSWEEPS, Prf, Profile, SensorConfig, SubsweepConfig,
+};
+pub use iq::Iq;
+pub use metadata::Metadata;
+pub use result::{Frame, ResultInfo};
+
+/// Approximate distance between two adjacent base points, in meters.
+///
+/// The exact value comes from the sensor in [`Metadata::base_step_length_m`]. Use this
+/// constant only before a session is set up.
+pub const APPROX_BASE_STEP_LENGTH_M: f32 = 2.5e-3;
+
+/// Number of points the sensor measures in one sparse IQ batch ("points per chunk").
+///
+/// A step length must be a divisor or a multiple of this value.
+pub const SPARSE_IQ_PPC: u16 = 24;
+
+/// Size of the sensor buffer, in IQ points.
+pub const SENSOR_BUFFER_POINTS: u32 = 4096;

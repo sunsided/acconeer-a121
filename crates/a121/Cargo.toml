@@ -1,0 +1,18 @@
+[package]
+name = "a121"
+description = "no_std model of the Acconeer A121 radar SDK: sensor configs, metadata and IQ frames"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords = ["radar", "acconeer", "a121", "no-std", "embedded"]
+categories = ["embedded", "no-std", "hardware-support"]
+
+[dependencies]
+heapless.workspace = true
+num-complex.workspace = true
+
+[lints]
+workspace = true

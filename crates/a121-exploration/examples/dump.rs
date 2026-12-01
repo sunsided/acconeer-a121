@@ -1,0 +1,59 @@
+//! Streams frames from an Exploration Server and prints one line per frame.
+//!
+//! Usage: `cargo run -p a121-exploration --example dump -- /dev/ttyUSB0 [frames]`
+
+use a121::{Profile, SensorConfig};
+use a121_exploration::{Client, Error};
+
+fn main() -> Result<(), Error> {
+    let mut args = std::env::args().skip(1);
+    let port = args.next().unwrap_or_else(|| "/dev/ttyUSB0".into());
+    let frames: usize = args.next().and_then(|n| n.parse().ok()).unwrap_or(20);
+
+    let mut client = Client::open_serial(&port)?;
+    println!("system info: {:?}", client.system_info().raw);
+    println!("sensors: {:?}", client.sensor_info()?);
+
+    let config = demo_config();
+    let metadata = client.setup(&config, None)?.clone();
+    println!("metadata: {metadata:?}");
+
+    client.start()?;
+    for _ in 0..frames {
+        let measurement = client.next_measurement()?;
+        let (peak_index, peak) = strongest_point(measurement.frame().sweep(0).unwrap_or(&[]));
+        let distance = config.subsweeps[0].distance_m(peak_index, metadata.base_step_length_m);
+        println!(
+            "tick {:>10}  temp {:>3} °C  sat {}  peak |IQ| {peak:>8.1} at {distance:.3} m",
+            measurement.info.tick, measurement.info.temperature, measurement.info.data_saturated,
+        );
+    }
+
+    client.stop()
+}
+
+/// Returns a config for 0.2 m to 1.4 m with 16 sweeps per frame at 10 Hz.
+fn demo_config() -> SensorConfig {
+    let mut config = SensorConfig {
+        sweeps_per_frame: 16,
+        frame_rate: Some(10.0),
+        ..SensorConfig::default()
+    };
+    config.subsweeps[0].start_point = 80;
+    config.subsweeps[0].num_points = 120;
+    config.subsweeps[0].step_length = 4;
+    config.subsweeps[0].profile = Profile::Profile2;
+    config
+}
+
+/// Returns the index and amplitude of the strongest point of a sweep.
+fn strongest_point(sweep: &[a121::Iq]) -> (u16, f32) {
+    sweep
+        .iter()
+        .enumerate()
+        .map(|(i, iq)| (i, f32::from(iq.re).hypot(f32::from(iq.im))))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or((0, 0.0), |(i, amp)| {
+            (u16::try_from(i).unwrap_or(u16::MAX), amp)
+        })
+}

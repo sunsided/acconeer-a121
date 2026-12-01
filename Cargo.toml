@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/a121", "crates/a121-exploration"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+authors = ["Markus Mayer"]
+repository = "https://github.com/sunsided/acconeer"
+
+[workspace.dependencies]
+a121 = { path = "crates/a121" }
+heapless = "0.8"
+num-complex = { version = "0.4", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serialport = { version = "4.8", default-features = false }
+thiserror = "2"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_docs_in_private_items = "warn"
+mod_module_files = "deny"

@@ -1,0 +1,5 @@
+/target
+# Acconeer SDK (closed, licensed): never commit.
+/vendor/acconeer-sdk/
+# Log of the Acconeer flash tool UI
+textual.log
