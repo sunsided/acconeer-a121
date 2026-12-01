@@ -172,14 +172,19 @@ impl<L: Link + Send> Source for LiveSource<L> {
     }
 
     fn next_frames(&mut self) -> Result<Frames, Error> {
-        Ok(self
-            .client
+        // A missing group would shift the group order, so it fails the measurement.
+        self.client
             .next_measurement()?
             .into_groups()
             .into_iter()
-            .filter_map(|group| group.into_iter().next())
-            .map(a121::exploration::SensorResult::into_parts)
-            .collect())
+            .map(|group| {
+                group
+                    .into_iter()
+                    .next()
+                    .map(a121::exploration::SensorResult::into_parts)
+                    .ok_or_else(|| Error::Format("measurement with an empty group".into()))
+            })
+            .collect()
     }
 
     fn reconfigure(&mut self, mode: &Mode) -> Result<(), Error> {

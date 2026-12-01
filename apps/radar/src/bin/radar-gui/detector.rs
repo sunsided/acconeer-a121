@@ -90,7 +90,9 @@ fn speed_summary(ui: &mut Ui, output: &SpeedOutput) {
                 .strong(),
         );
         ui.separator();
-        ui.label(RichText::new(format!("max {:+.2} m/s", output.max_speed_mps)).size(20.0));
+        ui.label(
+            RichText::new(format!("max since start {:+.2} m/s", output.max_speed_mps)).size(20.0),
+        );
     });
     ui.weak("Positive speeds move away from the sensor. 0 means no peak above the threshold.");
 }

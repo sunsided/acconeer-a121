@@ -116,6 +116,9 @@ fn start_detector_session<L: Link>(
 }
 
 /// Sets up `session`, measures `count` times and stops.
+///
+/// The client stops also after a failed measurement. The measurement error has priority
+/// over a stop error.
 fn measure<L: Link>(
     client: &mut Client<L>,
     session: &SessionConfig,
@@ -125,8 +128,11 @@ fn measure<L: Link>(
     client.start()?;
     let measurements = (0..count)
         .map(|_| client.next_measurement())
-        .collect::<Result<Vec<_>, _>>()?;
-    client.stop()?;
+        .collect::<Result<Vec<_>, _>>();
+    let stopped = client.stop();
+
+    let measurements = measurements?;
+    stopped?;
 
     Ok(measurements)
 }

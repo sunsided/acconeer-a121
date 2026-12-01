@@ -88,6 +88,9 @@ pub struct SpeedOutput {
     /// The result of this measurement.
     pub result: SpeedResult,
     /// The speed of largest magnitude since the session (re)started, in meters per second.
+    ///
+    /// It is a hold value: measurements without a peak (speed 0) do not reset it. A new
+    /// session or a preset change resets it to 0.
     pub max_speed_mps: f64,
 }
 
@@ -245,7 +248,12 @@ fn distance_runner(
         .session
         .groups
         .iter()
-        .map(|group| group.first().map_or(Ok(0), |e| sweep_len(&e.config)))
+        .map(|group| {
+            group
+                .first()
+                .ok_or_else(|| Error::Format("session group without sensors".into()))
+                .and_then(|e| sweep_len(&e.config))
+        })
         .collect::<Result<_, _>>()?;
 
     Ok(Runner::Distance {

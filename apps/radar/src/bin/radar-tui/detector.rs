@@ -157,7 +157,10 @@ fn draw_speed_chart(frame: &mut Frame, area: Rect, output: &SpeedOutput) {
 fn speed_panel(output: &SpeedOutput) -> Paragraph<'static> {
     let mut lines = vec![
         Line::from(format!(" speed {:+6.2} m/s ", output.result.max_speed)).bold(),
-        Line::from(format!(" max   {:+6.2} m/s ", output.max_speed_mps)),
+        Line::from(format!(
+            " max   {:+6.2} m/s (since start)",
+            output.max_speed_mps
+        )),
         Line::from(""),
     ];
     lines.extend(
