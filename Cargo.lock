@@ -1072,6 +1072,15 @@ dependencies = [
 
 [[package]]
 name = "defmt"
+version = "0.3.101"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4deef977660e373c458df605a913d4ab121db0ccd18d1ad6976dff7d37cddb53"
+dependencies = [
+ "defmt 1.2.0",
+]
+
+[[package]]
+name = "defmt"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4a0795ac740cb54d7b3775c9c17345f6aaecf884c01733b39d6017738e0e3e1"
@@ -1371,6 +1380,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "embedded-hal"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "361a90feb7004eca4019fb28352a9465666b24f840f5c3cddf0ff13920590b89"
+
+[[package]]
+name = "embedded-hal-async"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c4c685bbef7fe13c3c6dd4da26841ed3980ef33e841cddfa15ce8a8fb3f1884"
+dependencies = [
+ "embedded-hal",
+]
+
+[[package]]
 name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1478,6 +1502,16 @@ checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
 dependencies = [
  "event-listener",
  "pin-project-lite",
+]
+
+[[package]]
+name = "fake-bus"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5408a3d2eb43d2cc17cc14944644f52ad528bf57466506085d2bba8e9be09feb"
+dependencies = [
+ "embedded-hal",
+ "embedded-hal-async",
 ]
 
 [[package]]
@@ -1953,6 +1987,7 @@ version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bfb9eb618601c89945a70e254898da93b13be0388091d42117462b265bb3fad"
 dependencies = [
+ "defmt 0.3.101",
  "hash32",
  "serde",
  "stable_deref_trait",
@@ -5698,12 +5733,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
+name = "xm125"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.2.0",
+ "embedded-hal",
+ "heapless",
+ "xm125-registers",
+ "xm125-sim",
+]
+
+[[package]]
 name = "xm125-registers"
 version = "0.1.0"
 dependencies = [
  "bitfield-struct",
- "defmt",
+ "defmt 1.2.0",
  "hardware-registers",
+]
+
+[[package]]
+name = "xm125-sim"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal",
+ "fake-bus",
+ "xm125-registers",
 ]
 
 [[package]]

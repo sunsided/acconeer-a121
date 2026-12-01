@@ -1,0 +1,30 @@
+[package]
+name = "xm125"
+description = "Platform-agnostic embedded-hal driver for the Acconeer XM125 radar module (I²C distance detector)"
+categories = ["embedded", "hardware-support", "no-std"]
+keywords = ["acconeer", "xm125", "radar", "embedded-hal", "distance"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+defmt = ["dep:defmt", "xm125-registers/defmt", "heapless/defmt-03"]
+
+[dependencies]
+defmt = { workspace = true, optional = true }
+embedded-hal.workspace = true
+heapless.workspace = true
+xm125-registers.workspace = true
+
+[dev-dependencies]
+xm125-sim.workspace = true
+embedded-hal.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true
