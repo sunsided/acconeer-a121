@@ -13,11 +13,15 @@ SPDX-License-Identifier = "EUPL-1.2 OR MIT OR Apache-2.0"
 path = [
     "crates/a121-dsp/src/algo.rs",
     "crates/a121-dsp/src/algo/**",
+    "crates/a121-dsp/src/breathing.rs",
+    "crates/a121-dsp/src/breathing/**",
     "crates/a121-dsp/src/distance.rs",
     "crates/a121-dsp/src/distance/**",
     "crates/a121-dsp/src/sparse_iq.rs",
     "crates/a121-dsp/src/speed.rs",
     "crates/a121-dsp/src/presence.rs",
+    "crates/a121-dsp/src/phase_tracking.rs",
+    "crates/a121-dsp/src/vibration.rs",
     "crates/a121-dsp/tests/fixtures/**",
 ]
 precedence = "override"
