@@ -16,14 +16,12 @@
 //!     Interp --> Speed[speed per point, max speed]
 //! ```
 
-use std::f64::consts::PI;
 use std::fmt;
-use std::sync::Arc;
 
 use a121::{Frame, IdleState, Prf, Profile, SensorConfig, SubsweepConfig};
 use num_complex::Complex64;
-use rustfft::{Fft, FftPlanner};
 
+use crate::algo::spectrum::Welch;
 use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, PERCEIVED_WAVELENGTH_M, count_to_f64, envelope_fwhm_m, select_prf,
     trunc_to_i64,
@@ -312,16 +310,10 @@ pub struct SpeedResult {
 pub struct Processor {
     /// Factor above the median PSD that a peak needs.
     threshold: f64,
-    /// Sweeps per Welch segment.
-    segment_length: usize,
-    /// Periodic Hann window of one segment.
-    window: Vec<f64>,
-    /// `1 / (fs * sum(window²))`: the density scale of the PSD.
-    scale: f64,
+    /// Welch PSD over the sweeps of a point.
+    welch: Welch,
     /// Speed of each FFT bin after the shift, in meters per second.
     velocities: Vec<f64>,
-    /// FFT over one segment.
-    fft: Arc<dyn Fft<f64>>,
 }
 
 impl Processor {
@@ -356,22 +348,16 @@ impl Processor {
             // A frame of this config could never fill one segment.
             return Err(SpeedError::Value);
         }
-        let n = count_to_f64(segment_length);
-        let window: Vec<f64> = (0..segment_length)
-            .map(|i| 0.5 - 0.5 * (2.0 * PI * count_to_f64(i) / n).cos())
-            .collect();
-        let scale = 1.0 / (sweep_rate * window.iter().map(|w| w * w).sum::<f64>());
+        let welch = Welch::new(segment_length, sweep_rate);
 
         Ok(Self {
             threshold,
-            velocities: fftshift(&fft_frequencies(segment_length, sweep_rate))
+            velocities: welch
+                .frequencies()
                 .iter()
                 .map(|f| f * PERCEIVED_WAVELENGTH_M)
                 .collect(),
-            fft: FftPlanner::new().plan_fft_forward(segment_length),
-            segment_length,
-            window,
-            scale,
+            welch,
         })
     }
 
@@ -404,18 +390,19 @@ impl Processor {
     ///
     /// Returns [`SpeedError::FrameLayout`] if the frame has fewer sweeps than one segment.
     pub fn process(&self, frame: &Frame<'_>) -> Result<SpeedResult, SpeedError> {
-        if frame.num_sweeps() < self.segment_length {
+        let rows = self.welch.segment_length();
+
+        if frame.num_sweeps() < rows {
             return Err(SpeedError::FrameLayout);
         }
 
         let points = frame.sweep_len();
-        let rows = self.segment_length;
         let mut psd = vec![0.0; rows * points];
         let mut speed_per_depth = Vec::with_capacity(points);
         let mut thresholds = Vec::with_capacity(points);
 
         for point in 0..points {
-            let column = self.welch(&column(frame, point));
+            let column = self.welch.psd(&column(frame, point));
             let (speed, threshold) = self.speed(&column);
 
             for (row, value) in column.iter().enumerate() {
@@ -433,32 +420,6 @@ impl Processor {
             velocities: self.velocities.clone(),
             thresholds,
         })
-    }
-
-    /// Returns the shifted Welch PSD of one point: mean over segments without overlap.
-    fn welch(&self, samples: &[Complex64]) -> Vec<f64> {
-        let n = self.segment_length;
-        let segments = samples.len() / n;
-        let mut power = vec![0.0; n];
-        let mut buffer = vec![Complex64::default(); n];
-
-        for segment in samples.chunks_exact(n) {
-            let mean = segment.iter().sum::<Complex64>() / count_to_f64(n);
-
-            for ((b, &s), &w) in buffer.iter_mut().zip(segment).zip(&self.window) {
-                *b = (s - mean) * w;
-            }
-
-            self.fft.process(&mut buffer);
-
-            for (p, b) in power.iter_mut().zip(&buffer) {
-                *p += b.norm_sqr() * self.scale;
-            }
-        }
-
-        let segments = count_to_f64(segments);
-
-        fftshift(&power).iter().map(|p| p / segments).collect()
     }
 
     /// Returns the speed and the absolute threshold of one PSD column.
@@ -486,29 +447,6 @@ fn column(frame: &Frame<'_>, point: usize) -> Vec<Complex64> {
         .sweeps()
         .map(|sweep| Complex64::new(f64::from(sweep[point].re), f64::from(sweep[point].im)))
         .collect()
-}
-
-/// Returns the FFT bin frequencies for `n` bins at `fs` hertz, as `numpy.fft.fftfreq`.
-fn fft_frequencies(n: usize, fs: f64) -> Vec<f64> {
-    let step = 1.0 / (count_to_f64(n) * (1.0 / fs));
-    let positive = n.div_ceil(2);
-
-    (0..n)
-        .map(|k| {
-            if k < positive {
-                count_to_f64(k) * step
-            } else {
-                -(count_to_f64(n - k)) * step
-            }
-        })
-        .collect()
-}
-
-/// Moves the zero frequency to the middle, as `numpy.fft.fftshift`.
-fn fftshift(values: &[f64]) -> Vec<f64> {
-    let mut shifted = values.to_vec();
-    shifted.rotate_right(values.len() / 2);
-    shifted
 }
 
 /// Returns the median, as `numpy.median`: the mean of the two middle values for an even
@@ -586,16 +524,6 @@ fn max_magnitude(values: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fft_frequencies_match_numpy() {
-        // numpy.fft.fftfreq(5, 1 / 10) = [0, 2, 4, -4, -2]
-        assert_eq!(fft_frequencies(5, 10.0), vec![0.0, 2.0, 4.0, -4.0, -2.0]);
-        assert_eq!(
-            fftshift(&[0.0, 1.0, 2.0, -2.0, -1.0]),
-            vec![-2.0, -1.0, 0.0, 1.0, 2.0]
-        );
-    }
 
     #[test]
     fn median_of_even_count() {

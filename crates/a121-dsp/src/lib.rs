@@ -18,9 +18,16 @@
 //! - [`tank_level`]: liquid level from the distance detector, with level tracking.
 //! - [`waste_level`]: fill level of a bin from the phase stability over the sweeps.
 //! - [`smart_presence`]: presence per distance zone, with a low power wake up config.
+//! - [`parking`]: a car in front of the sensor from the signature of the range, with an
+//!   obstruction check.
+//! - [`hand_motion`]: hands under a faucet, with a low power presence wake up.
+//! - [`surface_velocity`]: speed of a water surface from the Welch spectrum of a time
+//!   series.
+//! - [`cargo`]: utilization level and presence in a container, with alternating
+//!   detectors.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
 //!   search and interpolation, the distance filter, the double-buffering frame filter,
-//!   phase unwrapping, real spectra, strength and temperature models.
+//!   phase unwrapping, real and Welch spectra, strength and temperature models.
 //!
 //! The crate adds what the Python tool does not have:
 //!
@@ -41,15 +48,19 @@
 pub mod algo;
 pub mod axes;
 pub mod breathing;
+pub mod cargo;
 pub mod cfar;
 pub mod distance;
 pub mod grid;
+pub mod hand_motion;
 pub mod integrate;
+pub mod parking;
 pub mod phase_tracking;
 pub mod presence;
 pub mod smart_presence;
 pub mod sparse_iq;
 pub mod speed;
+pub mod surface_velocity;
 pub mod tank_level;
 pub mod touchless_button;
 pub mod vibration;
