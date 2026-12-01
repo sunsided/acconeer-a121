@@ -204,7 +204,7 @@ Baseline: acconeer-exptool 7.18.2. Column **fw** is the server side in `firmware
 All from exptool `a121/algo`; native ports land in `a121-dsp` (M6/M7). The shared helpers in
 `algo/_utils.py` (peak finding and interpolation, temperature compensation, distance filter,
 double-buffering frame filter, PRF/profile selection, strength) are a prerequisite for most of
-them; `a121-dsp::algo` has all of them except the double-buffering frame filter.
+them; `a121-dsp::algo` has all of them.
 
 | Application | Depends on | Needs | native | Notes |
 |---|---|---|---|---|
@@ -213,9 +213,9 @@ them; `a121-dsp::algo` has all of them except the double-buffering frame filter.
 | Presence detector (config → sensor config, subsweep split) | presence processor | — | ❌ | M6 |
 | Distance detector | `_utils` | several groups and sensor IDs | ✅ | `distance`; golden-tested end to end; I²C variant in `xm125` |
 | Speed detector | — | — | ✅ | `speed`, see section 7 |
-| Phase tracking | — | — | ❌ | M7 |
-| Breathing | presence processor | — | ❌ | M7 |
-| Vibration | double-buffer filter | continuous sweep mode, 1–2 subsweeps | ❌ | M7 |
+| Phase tracking | — | — | ✅ | `phase_tracking`; processor and sensor config, golden-tested |
+| Breathing | presence processor | — | ✅ | `breathing`; app config → sensor config, presets, state machine, golden-tested with and without presence distance |
+| Vibration | double-buffer filter | continuous sweep mode, 1–2 subsweeps | ✅ | `vibration`; app config → sensor config, presets, both modes, low frequency enhancement, golden-tested |
 | Touchless button | `_utils` | 1–2 subsweeps | ❌ | M7 |
 | Tank level | distance detector | several groups | ❌ | M7 |
 | Waste level | — | — | ❌ | M7 |

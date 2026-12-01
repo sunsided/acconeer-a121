@@ -33,6 +33,7 @@ const NOISE_TIME_CONST_S: f32 = 10.0;
 /// The defaults are the defaults of the Acconeer presence processor. The Acconeer presence
 /// detector sets [`PresenceConfig::inter_frame_presence_timeout_s`] to 3 s on top of them.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PresenceConfig {
     /// Enables detection of fast motion within a frame.
     pub intra_enable: bool,
