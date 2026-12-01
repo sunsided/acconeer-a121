@@ -35,8 +35,27 @@ pub enum Error {
     #[error("link closed by the server")]
     Disconnected,
     /// The server reported an error.
+    ///
+    /// If a server module other than the Exploration Server logged an error before, the text
+    /// ends with that log line in parentheses, like in the Python tool.
     #[error("server error: {0}")]
     Server(String),
+    /// The server or its RSS version does not support the sensor or the requested feature.
+    #[error("not supported: {0}")]
+    Unsupported(String),
+    /// The server runs, but it reports no connected sensor.
+    #[error("the Exploration Server runs, but it detects no sensor")]
+    NoSensor,
+    /// The requested baud rate is outside the range the server supports.
+    #[error("baud rate {baud_rate} is outside {min}..={max}")]
+    BaudRate {
+        /// The requested baud rate.
+        baud_rate: u32,
+        /// The lowest supported baud rate.
+        min: u32,
+        /// The highest supported baud rate.
+        max: u32,
+    },
     /// The server sent a message that is not valid here.
     #[error("unexpected message: {0}")]
     Unexpected(String),

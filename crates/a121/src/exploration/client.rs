@@ -1,20 +1,15 @@
 //! Session handling on top of the message framing.
 
-use std::io::{BufRead, BufReader, Read};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-use crate::{Frame, Iq, Metadata, ResultInfo, SensorConfig, SessionConfig};
-use serde_json::{Map, Value};
+use crate::{Metadata, SensorConfig, SessionConfig, TickUnwrapper};
 
-use super::protocol::{self, Message, SensorInfo};
-use super::{DEFAULT_BAUDRATE, Error, Link, XM125_SENSOR_ID, wire};
-
-/// Largest accepted header line, in bytes. Setup answers with calibration data are a few KiB.
-const MAX_HEADER_BYTES: usize = 64 * 1024;
-
-/// Largest accepted payload, in bytes. One full sensor buffer is 16 KiB.
-const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
+use super::measurement::{Measurement, check_metadata, decode_measurement};
+use super::protocol::{CalibrationInfo, Message, SensorInfo, ServerLog};
+use super::stream::Stream;
+use super::version::Features;
+use super::{DEFAULT_BAUDRATE, DEFAULT_TIMEOUT, Error, Link, SystemInfo, XM125_SENSOR_ID, wire};
 
 /// Duration of the UART break that resets the server (pyserial default).
 const BREAK_DURATION: Duration = Duration::from_millis(250);
@@ -22,136 +17,11 @@ const BREAK_DURATION: Duration = Duration::from_millis(250);
 /// Wait after the break until the server accepts commands (Python tool value).
 const BREAK_RECOVERY: Duration = Duration::from_secs(1);
 
-/// Largest number of log or empty messages to skip while the client waits for an answer.
-const MAX_SKIPPED_MESSAGES: usize = 10_000;
+/// Largest number of stale results to drop while the client waits for the stop answer.
+const MAX_DRAINED_RESULTS: usize = 10_000;
 
-/// System information that the server reports on connect.
-#[derive(Debug, Clone)]
-pub struct SystemInfo {
-    /// All keys as the server sends them. The key set depends on the server version.
-    pub raw: Map<String, Value>,
-}
-
-impl SystemInfo {
-    /// Returns the RSS (radar system software) version, for example `a121-v1.8.0`.
-    #[must_use]
-    pub fn rss_version(&self) -> Option<&str> {
-        self.raw.get("rss_version").and_then(Value::as_str)
-    }
-
-    /// Returns the number of [`ResultInfo::tick`] units per second.
-    #[must_use]
-    pub fn ticks_per_second(&self) -> Option<u32> {
-        let value = self.raw.get("ticks_per_second").and_then(Value::as_u64)?;
-        u32::try_from(value).ok()
-    }
-
-    /// Returns the highest UART baud rate the server supports.
-    #[must_use]
-    pub fn max_baudrate(&self) -> Option<u32> {
-        let value = self.raw.get("max_baudrate").and_then(Value::as_u64)?;
-        u32::try_from(value).ok()
-    }
-}
-
-/// The frame of one sensor in a measurement, with its status.
-#[derive(Debug, Clone)]
-pub struct SensorResult {
-    /// ID of the sensor that measured the frame.
-    pub sensor_id: u8,
-    /// Status of the frame.
-    pub info: ResultInfo,
-    /// The IQ points in sweep-major order. The length is a multiple of `sweep_len`.
-    data: Vec<Iq>,
-    /// Number of points in one sweep. Never zero.
-    sweep_len: usize,
-}
-
-impl SensorResult {
-    /// Returns a `sweeps × points` view of the frame.
-    ///
-    /// # Panics
-    ///
-    /// Never. The decoder checks that the data holds whole sweeps.
-    #[must_use]
-    pub fn frame(&self) -> Frame<'_> {
-        Frame::new(&self.data, self.sweep_len)
-            .expect("data holds whole sweeps: checked in check_layout and split_payload")
-    }
-
-    /// Returns the status and the IQ points (sweep-major) without a copy.
-    #[must_use]
-    pub fn into_parts(self) -> (ResultInfo, Vec<Iq>) {
-        (self.info, self.data)
-    }
-}
-
-/// One measurement of a session: one frame per sensor and group.
-///
-/// The single-sensor accessors ([`Measurement::info`], [`Measurement::frame`] and
-/// [`Measurement::into_parts`]) use the first sensor of the first group.
-#[derive(Debug, Clone)]
-pub struct Measurement {
-    /// The frames in the group and sensor order of the session config. Never empty, and
-    /// the first group is never empty.
-    groups: Vec<Vec<SensorResult>>,
-}
-
-impl Measurement {
-    /// Returns the frames per group, in the order of the session config.
-    #[must_use]
-    pub fn groups(&self) -> &[Vec<SensorResult>] {
-        &self.groups
-    }
-
-    /// Returns the frame of the first sensor in the first group.
-    ///
-    /// # Panics
-    ///
-    /// Never. The decoder only builds measurements with a first sensor.
-    #[must_use]
-    pub fn first(&self) -> &SensorResult {
-        self.groups
-            .first()
-            .and_then(|group| group.first())
-            .expect("a measurement has a first sensor: checked in decode_measurement")
-    }
-
-    /// Returns the status of the first sensor in the first group.
-    #[must_use]
-    pub fn info(&self) -> &ResultInfo {
-        &self.first().info
-    }
-
-    /// Returns a `sweeps × points` view of the frame of the first sensor in the first group.
-    #[must_use]
-    pub fn frame(&self) -> Frame<'_> {
-        self.first().frame()
-    }
-
-    /// Returns the status and the IQ points of the first sensor in the first group.
-    ///
-    /// Drops the frames of all other sensors.
-    ///
-    /// # Panics
-    ///
-    /// Never. The decoder only builds measurements with a first sensor.
-    #[must_use]
-    pub fn into_parts(self) -> (ResultInfo, Vec<Iq>) {
-        self.groups
-            .into_iter()
-            .next()
-            .and_then(|group| group.into_iter().next())
-            .expect("a measurement has a first sensor: checked in decode_measurement")
-            .into_parts()
-    }
-
-    /// Returns the frames per group, in the order of the session config.
-    #[must_use]
-    pub fn into_groups(self) -> Vec<Vec<SensorResult>> {
-        self.groups
-    }
-}
+/// Longest link timeout that [`stream_timeout`] returns. Bounds absurd (tiny) update rates.
+const MAX_STREAM_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// State of a set-up session.
 #[derive(Debug)]
@@ -160,6 +30,8 @@ struct Session {
     config: SessionConfig,
     /// Frame layout per group and sensor from the setup answer. Same shape as `config`.
     metadata: Vec<Vec<Metadata>>,
+    /// Calibration results from the setup answer, one per sensor.
+    calibrations: Vec<CalibrationInfo>,
     /// `true` between [`Client::start`] and [`Client::stop`].
     streaming: bool,
 }
@@ -184,21 +56,27 @@ struct Session {
 /// # Ok::<(), a121::exploration::Error>(())
 /// ```
 pub struct Client<L: Link> {
-    /// The buffered link. Writes go to the inner link directly.
-    reader: BufReader<L>,
+    /// The link with message framing and the server log buffer.
+    stream: Stream<L>,
     /// System information from the connect handshake.
     system_info: SystemInfo,
+    /// Sensor list from the connect handshake. Entry 0 is sensor ID 1.
+    sensors: Vec<SensorInfo>,
+    /// Protocol features of the server, from its RSS version.
+    features: Features,
     /// The set-up session, if any.
     session: Option<Session>,
+    /// Unwrapper for the ticks of all measurements of this connection.
+    ticks: TickUnwrapper,
 }
 
 impl Client<Box<dyn serialport::SerialPort>> {
     /// Opens a serial port, connects, and raises the baud rate to the server maximum.
     ///
-    /// The port uses RTS/CTS flow control and a read timeout of 2 seconds. A UART break
-    /// first resets the server to 115200 baud, like the Python tool does: a server left
-    /// at a higher baud rate by an earlier session does not answer otherwise. Use [`Client::connect`] with an own port for other
-    /// settings.
+    /// The port uses RTS/CTS flow control and a read timeout of [`DEFAULT_TIMEOUT`]. A UART
+    /// break first resets the server to 115200 baud, like the Python tool does: a server left
+    /// at a higher baud rate by an earlier session does not answer otherwise. Use
+    /// [`Client::connect`] with an own port for other settings.
     ///
     /// # Errors
     ///
@@ -208,7 +86,7 @@ impl Client<Box<dyn serialport::SerialPort>> {
         // The server UART drops bytes above 115200 baud without RTS/CTS (the Python tool enables it too).
         let mut port = serialport::new(path, DEFAULT_BAUDRATE)
             .flow_control(serialport::FlowControl::Hardware)
-            .timeout(Duration::from_secs(2))
+            .timeout(DEFAULT_TIMEOUT)
             .open()?;
         reset_with_break(port.as_mut())?;
         let mut client = Self::connect(port)?;
@@ -231,7 +109,7 @@ impl Client<TcpStream> {
     /// Returns [`Error::Io`] if the connection fails, and the errors of [`Client::connect`].
     pub fn open_tcp(address: impl ToSocketAddrs) -> Result<Self, Error> {
         let stream = TcpStream::connect(address)?;
-        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        stream.set_read_timeout(Some(DEFAULT_TIMEOUT))?;
         stream.set_nodelay(true)?;
 
         Self::connect(stream)
@@ -239,24 +117,32 @@ impl Client<TcpStream> {
 }
 
 impl<L: Link> Client<L> {
-    /// Connects over an open link and reads the system information.
+    /// Connects over an open link, reads the system and sensor information, and checks them.
     ///
     /// # Errors
     ///
-    /// Returns an error if the link fails or the server does not answer with system info.
+    /// - [`Error::Unsupported`] if the server is not for the A121 (`sensor` is not `a121`)
+    ///   or its RSS version is 0.2.0 or older.
+    /// - [`Error::Protocol`] if the RSS version is missing or not valid.
+    /// - [`Error::NoSensor`] if the server reports no connected sensor.
+    /// - Link errors, and [`Error::Unexpected`] for a wrong answer.
     pub fn connect(link: L) -> Result<Self, Error> {
-        let mut reader = BufReader::new(link);
-        send(&mut reader, wire::get_system_info())?;
+        let mut stream = Stream::new(link);
+        let system_info = request_system_info(&mut stream)?;
+        let features = Features::of(system_info.parsed_rss_version()?)?;
 
-        let raw = match receive(&mut reader)? {
-            Message::SystemInfo(raw) => raw,
-            other => return Err(unexpected(&other)),
-        };
+        let sensors = request_sensor_info(&mut stream)?;
+        if !sensors.iter().any(|sensor| sensor.connected) {
+            return Err(Error::NoSensor);
+        }
 
         Ok(Self {
-            reader,
-            system_info: SystemInfo { raw },
+            stream,
+            system_info,
+            sensors,
+            features,
             session: None,
+            ticks: TickUnwrapper::new(),
         })
     }
 
@@ -264,6 +150,14 @@ impl<L: Link> Client<L> {
     #[must_use]
     pub fn system_info(&self) -> &SystemInfo {
         &self.system_info
+    }
+
+    /// Returns the sensor list from the connect handshake. Entry 0 is sensor ID 1.
+    ///
+    /// At least one sensor is connected: [`Client::connect`] checks it.
+    #[must_use]
+    pub fn sensor_info(&self) -> &[SensorInfo] {
+        &self.sensors
     }
 
     /// Returns the metadata of the first sensor in the first group of the set-up session.
@@ -286,56 +180,95 @@ impl<L: Link> Client<L> {
         self.session.as_ref().map(|s| &s.config)
     }
 
-    /// Asks the server for the sensor list. Entry 0 is sensor ID 1.
+    /// Returns the calibration results of the set-up session, one per sensor.
     ///
-    /// # Errors
-    ///
-    /// Returns an error if the link fails or the server answers with another message.
-    pub fn sensor_info(&mut self) -> Result<Vec<SensorInfo>, Error> {
-        send(&mut self.reader, wire::get_sensor_info())?;
+    /// Empty without a session, or if the server sends no calibration. Store them and give
+    /// them to [`Client::setup_with_calibrations`] to skip the calibration in a later setup.
+    #[must_use]
+    pub fn calibrations(&self) -> &[CalibrationInfo] {
+        self.session
+            .as_ref()
+            .map_or(&[], |s| s.calibrations.as_slice())
+    }
 
-        match receive(&mut self.reader)? {
-            Message::SensorInfo(infos) => Ok(infos),
-            other => Err(unexpected(&other)),
-        }
+    /// Removes and returns the server log lines received so far, oldest first.
+    ///
+    /// The client keeps the most recent 256 lines. Older lines drop out.
+    pub fn take_logs(&mut self) -> Vec<ServerLog> {
+        self.stream.take_logs()
     }
 
     /// Changes the UART baud rate of the server, then of the link.
     ///
+    /// The baud rate must be in `115200..=max_baudrate` of the system info. If the server
+    /// does not report `max_baudrate`, only the lower bound applies.
+    ///
     /// # Errors
     ///
-    /// Returns an error if the link fails or the server does not confirm.
+    /// Returns [`Error::BaudRate`] for a baud rate out of range, link errors, and
+    /// [`Error::Unexpected`] if the server does not confirm.
     pub fn set_baud_rate(&mut self, baud_rate: u32) -> Result<(), Error> {
-        send(&mut self.reader, &wire::set_uart_baudrate(baud_rate))?;
+        let max = self.system_info.max_baudrate().unwrap_or(u32::MAX);
+        if !(DEFAULT_BAUDRATE..=max).contains(&baud_rate) {
+            return Err(Error::BaudRate {
+                baud_rate,
+                min: DEFAULT_BAUDRATE,
+                max,
+            });
+        }
 
-        match receive(&mut self.reader)? {
+        self.stream.send(&wire::set_uart_baudrate(baud_rate))?;
+        match self.stream.receive()? {
             Message::BaudrateSet => {}
             other => return Err(unexpected(&other)),
         }
 
-        self.reader.get_mut().set_baud_rate(baud_rate)?;
+        self.stream.link_mut().set_baud_rate(baud_rate)?;
 
         Ok(())
     }
 
-    /// Validates `session` and sets it up on the server.
+    /// Validates `session` and sets it up on the server. The server calibrates the sensors.
     ///
     /// Returns the metadata per group and sensor, in the shape of `session.groups`. A
     /// streaming session stops first.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Session`] for an invalid session config, [`Error::Server`] if the
-    /// server rejects it, [`Error::Protocol`] if the metadata does not match the session,
-    /// and link errors.
+    /// Returns the errors of [`Client::setup_with_calibrations`].
     pub fn setup(&mut self, session: &SessionConfig) -> Result<&[Vec<Metadata>], Error> {
+        self.setup_with_calibrations(session, &[])
+    }
+
+    /// Sets up `session` like [`Client::setup`], but with stored calibration results.
+    ///
+    /// The server uses the given calibrations instead of a new calibration for their
+    /// sensors. Get them from [`Client::calibrations`] after an earlier setup.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::Session`] for an invalid session config.
+    /// - [`Error::Unsupported`] if the RSS version of the server does not support the
+    ///   config (5.2 or 15.6 MHz PRF, IQ imbalance compensation) or calibration reuse.
+    /// - [`Error::Server`] if the server rejects the setup.
+    /// - [`Error::Protocol`] if the metadata does not match the session, and link errors.
+    pub fn setup_with_calibrations(
+        &mut self,
+        session: &SessionConfig,
+        calibrations: &[CalibrationInfo],
+    ) -> Result<&[Vec<Metadata>], Error> {
         session.validate()?;
+        self.features.check(session, !calibrations.is_empty())?;
         self.stop()?;
         self.session = None;
 
-        send(&mut self.reader, &wire::setup(session)?)?;
-        let metadata = match receive(&mut self.reader)? {
-            Message::Setup { metadata } => metadata,
+        let command = wire::setup(session, self.features, calibrations)?;
+        self.stream.send(&command)?;
+        let (metadata, calibrations) = match self.stream.receive()? {
+            Message::Setup {
+                metadata,
+                calibrations,
+            } => (metadata, calibrations),
             other => return Err(unexpected(&other)),
         };
 
@@ -343,6 +276,7 @@ impl<L: Link> Client<L> {
         let session = self.session.insert(Session {
             config: session.clone(),
             metadata,
+            calibrations,
             streaming: false,
         });
 
@@ -380,6 +314,10 @@ impl<L: Link> Client<L> {
 
     /// Starts streaming frames of the set-up session.
     ///
+    /// The link read timeout becomes `max(1.5 × frame period + 1 s, 2 s)`, like in the
+    /// Python tool, so slow sessions do not time out. [`Client::stop`] restores
+    /// [`DEFAULT_TIMEOUT`].
+    ///
     /// # Errors
     ///
     /// Returns [`Error::NoSession`] without a session, and link and protocol errors.
@@ -389,8 +327,11 @@ impl<L: Link> Client<L> {
             return Ok(());
         }
 
-        send(&mut self.reader, wire::start_streaming())?;
-        match receive(&mut self.reader)? {
+        self.stream
+            .link_mut()
+            .set_timeout(stream_timeout(&session.config))?;
+        self.stream.send(wire::start_streaming())?;
+        match self.stream.receive()? {
             Message::Started => {}
             other => return Err(unexpected(&other)),
         }
@@ -405,30 +346,33 @@ impl<L: Link> Client<L> {
     /// # Errors
     ///
     /// Returns [`Error::NoSession`] if no session streams, [`Error::Protocol`] if the
-    /// payload does not match the metadata, and link errors (also on timeout).
+    /// payload does not match the metadata or the server sends an empty result, and link
+    /// errors (also on timeout).
     pub fn next_measurement(&mut self) -> Result<Measurement, Error> {
         let session = self.session.as_ref().ok_or(Error::NoSession)?;
         if !session.streaming {
             return Err(Error::NoSession);
         }
 
-        for _ in 0..MAX_SKIPPED_MESSAGES {
-            match receive(&mut self.reader)? {
-                Message::EmptyResult => {}
-                Message::Result {
-                    result_info,
-                    payload,
-                } => return decode_measurement(session, &result_info, &payload),
-                other => return Err(unexpected(&other)),
-            }
+        match self.stream.receive()? {
+            Message::Result {
+                result_info,
+                payload,
+            } => decode_measurement(
+                &session.config,
+                &session.metadata,
+                &result_info,
+                &payload,
+                &mut self.ticks,
+            ),
+            other => Err(unexpected(&other)),
         }
-
-        Err(Error::Protocol("too many empty results".into()))
     }
 
     /// Stops streaming and drops the frames that are still in transit.
     ///
-    /// Does nothing if no session streams.
+    /// Does nothing if no session streams. Restores the link timeout to
+    /// [`DEFAULT_TIMEOUT`] and forgets the error log context, like the Python tool.
     ///
     /// # Errors
     ///
@@ -438,14 +382,16 @@ impl<L: Link> Client<L> {
             return Ok(());
         };
 
-        send(&mut self.reader, wire::stop_streaming())?;
-        for _ in 0..MAX_SKIPPED_MESSAGES {
-            match receive(&mut self.reader)? {
+        self.stream.send(wire::stop_streaming())?;
+        for _ in 0..MAX_DRAINED_RESULTS {
+            match self.stream.receive()? {
                 Message::Stopped => {
                     session.streaming = false;
+                    self.stream.link_mut().set_timeout(DEFAULT_TIMEOUT)?;
+                    self.stream.clear_error_context();
                     return Ok(());
                 }
-                Message::Result { .. } | Message::EmptyResult => {}
+                Message::Result { .. } => {}
                 other => return Err(unexpected(&other)),
             }
         }
@@ -455,7 +401,33 @@ impl<L: Link> Client<L> {
 
     /// Returns the link and drops the client. A streaming session keeps streaming.
     pub fn into_inner(self) -> L {
-        self.reader.into_inner()
+        self.stream.into_inner()
+    }
+}
+
+/// Asks for the system information and checks that the server is for the A121.
+fn request_system_info<L: Link>(stream: &mut Stream<L>) -> Result<SystemInfo, Error> {
+    stream.send(wire::get_system_info())?;
+    let system_info = match stream.receive()? {
+        Message::SystemInfo(raw) => SystemInfo { raw },
+        other => return Err(unexpected(&other)),
+    };
+
+    match system_info.sensor() {
+        Some("a121") => Ok(system_info),
+        other => Err(Error::Unsupported(format!(
+            "wrong sensor version, expected a121 but got {other:?}"
+        ))),
+    }
+}
+
+/// Asks for the sensor list.
+fn request_sensor_info<L: Link>(stream: &mut Stream<L>) -> Result<Vec<SensorInfo>, Error> {
+    stream.send(wire::get_sensor_info())?;
+
+    match stream.receive()? {
+        Message::SensorInfo(infos) => Ok(infos),
+        other => Err(unexpected(&other)),
     }
 }
 
@@ -470,187 +442,53 @@ fn reset_with_break(port: &mut dyn serialport::SerialPort) -> Result<(), Error> 
     Ok(())
 }
 
-/// Writes one command line and flushes it.
-fn send<L: Link>(reader: &mut BufReader<L>, line: &[u8]) -> Result<(), Error> {
-    let inner = reader.get_mut();
-    inner.write_all(line)?;
-    inner.flush()?;
+/// Returns the link read timeout for a streaming session.
+///
+/// The value is `max(1.5 × period + 1 s, DEFAULT_TIMEOUT)`, like in the Python tool. The
+/// period is the longer of the update period and the frame duration estimate, capped at
+/// [`MAX_STREAM_TIMEOUT`].
+fn stream_timeout(config: &SessionConfig) -> Duration {
+    let period = update_period_s(config).max(frame_duration_s(config));
+    let timeout = Duration::try_from_secs_f64(1.5 * period + 1.0).unwrap_or(MAX_STREAM_TIMEOUT);
 
-    Ok(())
+    timeout.clamp(DEFAULT_TIMEOUT, MAX_STREAM_TIMEOUT)
 }
 
-/// Reads messages until one is not a log line. Returns server errors as [`Error::Server`].
-fn receive<L: Link>(reader: &mut BufReader<L>) -> Result<Message, Error> {
-    for _ in 0..MAX_SKIPPED_MESSAGES {
-        match read_message(reader)? {
-            Message::Log => {}
-            Message::Error(text) => return Err(Error::Server(text)),
-            message => return Ok(message),
-        }
-    }
-
-    Err(Error::Protocol("too many log messages".into()))
-}
-
-/// Reads one header line and its payload, then decodes them.
-fn read_message<L: Link>(reader: &mut BufReader<L>) -> Result<Message, Error> {
-    let line = read_header_line(reader)?;
-    let header: Map<String, Value> = serde_json::from_slice(&line)?;
-
-    let payload = match header.get("payload_size") {
-        None => Vec::new(),
-        Some(size) => read_payload(reader, size)?,
+/// Returns `1 / update rate` in seconds, or 0 without a rate.
+///
+/// The rate is the session update rate, else the frame rate of a single-sensor session.
+fn update_period_s(config: &SessionConfig) -> f64 {
+    let single_sensor_rate = match config.groups.as_slice() {
+        [group] if group.len() == 1 => group.first().and_then(|e| e.config.frame_rate),
+        _ => None,
     };
 
-    protocol::parse(header, payload)
+    config
+        .update_rate
+        .or(single_sensor_rate)
+        .filter(|rate| rate.is_finite() && *rate > 0.0)
+        .map_or(0.0, |rate| 1.0 / f64::from(rate))
 }
 
-/// Reads one header line, bounded by [`MAX_HEADER_BYTES`]. The newline stays in the line.
-fn read_header_line<L: Link>(reader: &mut BufReader<L>) -> Result<Vec<u8>, Error> {
-    let mut line = Vec::new();
-    let limit = u64::try_from(MAX_HEADER_BYTES).expect("64 KiB fits into u64") + 1;
-    reader.by_ref().take(limit).read_until(b'\n', &mut line)?;
+/// Returns an estimate of one update in seconds: per group, the slowest sensor frame.
+///
+/// shortcut: counts only `sweeps_per_frame / sweep_rate`, not the measured sweep time
+/// that the Python tool models; add that model if fast sessions with long sweeps time out.
+fn frame_duration_s(config: &SessionConfig) -> f64 {
+    let frame = |sensor: &SensorConfig| {
+        sensor
+            .sweep_rate
+            .filter(|rate| rate.is_finite() && *rate > 0.0)
+            .map_or(0.0, |rate| {
+                f64::from(sensor.sweeps_per_frame) / f64::from(rate)
+            })
+    };
 
-    if line.last() == Some(&b'\n') {
-        return Ok(line);
-    }
-
-    if line.len() > MAX_HEADER_BYTES {
-        return Err(Error::HeaderTooLong {
-            limit: MAX_HEADER_BYTES,
-        });
-    }
-
-    Err(Error::Disconnected)
-}
-
-/// Reads a payload of the size the header announces, bounded by [`MAX_PAYLOAD_BYTES`].
-fn read_payload<L: Link>(reader: &mut BufReader<L>, size: &Value) -> Result<Vec<u8>, Error> {
-    let size = size
-        .as_u64()
-        .ok_or_else(|| Error::Protocol(format!("invalid payload_size {size}")))?;
-    let length = usize::try_from(size)
-        .ok()
-        .filter(|&n| n <= MAX_PAYLOAD_BYTES)
-        .ok_or(Error::PayloadTooLarge {
-            size,
-            limit: MAX_PAYLOAD_BYTES,
-        })?;
-
-    let mut payload = vec![0; length];
-    reader.read_exact(&mut payload)?;
-
-    Ok(payload)
-}
-
-/// Checks that the metadata has the shape of the session and describes whole sweeps.
-fn check_metadata(session: &SessionConfig, metadata: &[Vec<Metadata>]) -> Result<(), Error> {
-    let same_shape = metadata.len() == session.groups.len()
-        && metadata
-            .iter()
-            .zip(&session.groups)
-            .all(|(entries, group)| entries.len() == group.len());
-    if !same_shape {
-        return Err(Error::Protocol(
-            "metadata groups do not match the session config".into(),
-        ));
-    }
-
-    metadata.iter().flatten().try_for_each(check_layout)
-}
-
-/// Checks that the metadata describes whole sweeps.
-fn check_layout(metadata: &Metadata) -> Result<(), Error> {
-    let sweep = metadata.sweep_data_length;
-    if sweep == 0 || !metadata.frame_data_length.is_multiple_of(sweep) {
-        return Err(Error::Protocol(format!(
-            "frame length {} is not a multiple of sweep length {sweep}",
-            metadata.frame_data_length
-        )));
-    }
-
-    Ok(())
-}
-
-/// Decodes the frames of all sensors and checks their sizes against the metadata.
-fn decode_measurement(
-    session: &Session,
-    result_info: &[Vec<ResultInfo>],
-    payload: &[u8],
-) -> Result<Measurement, Error> {
-    let same_shape = result_info.len() == session.metadata.len()
-        && result_info
-            .iter()
-            .zip(&session.metadata)
-            .all(|(infos, group)| infos.len() == group.len());
-    if !same_shape {
-        return Err(Error::Protocol(
-            "result_info groups do not match the session".into(),
-        ));
-    }
-
-    let mut parts = split_payload(&session.metadata, payload)?.into_iter();
-    let groups = session
-        .config
+    config
         .groups
         .iter()
-        .zip(result_info)
-        .map(|(group, infos)| {
-            group
-                .iter()
-                .zip(infos)
-                .zip(parts.by_ref())
-                .map(|((entry, &info), (data, sweep_len))| SensorResult {
-                    sensor_id: entry.sensor_id,
-                    info,
-                    data,
-                    sweep_len,
-                })
-                .collect()
-        })
-        .collect();
-
-    Ok(Measurement { groups })
-}
-
-/// Splits a result payload into one frame per sensor, in group and sensor order.
-///
-/// Each frame takes `frame_data_length` points of its metadata. Returns the points and
-/// the sweep length of each frame.
-fn split_payload(
-    metadata: &[Vec<Metadata>],
-    payload: &[u8],
-) -> Result<Vec<(Vec<Iq>, usize)>, Error> {
-    let mut rest = payload;
-    let mut parts = Vec::new();
-
-    for entry in metadata.iter().flatten() {
-        let points = usize::try_from(entry.frame_data_length)
-            .map_err(|_| Error::Protocol("frame length does not fit into usize".into()))?;
-        let bytes = points.saturating_mul(crate::iq::IQ_BYTES);
-        let (part, tail) = rest.split_at_checked(bytes).ok_or_else(|| {
-            Error::Protocol(format!(
-                "payload has {} bytes, metadata needs more",
-                payload.len()
-            ))
-        })?;
-
-        let mut data = vec![Iq::default(); points];
-        crate::iq::decode_le(part, &mut data);
-        let sweep_len = usize::try_from(entry.sweep_data_length)
-            .expect("sweep length <= frame length, which fits into usize");
-        parts.push((data, sweep_len));
-        rest = tail;
-    }
-
-    if !rest.is_empty() {
-        return Err(Error::Protocol(format!(
-            "payload has {} bytes more than the metadata needs",
-            rest.len()
-        )));
-    }
-
-    Ok(parts)
+        .map(|group| group.iter().map(|e| frame(&e.config)).fold(0.0, f64::max))
+        .sum()
 }
 
 /// Builds the error for a message that is not valid in the current step.
@@ -661,118 +499,46 @@ fn unexpected(message: &Message) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SensorEntry;
 
-    /// Builds metadata for frames of `sweeps` sweeps with `sweep_len` points.
-    fn layout(sweeps: u32, sweep_len: u32) -> Metadata {
-        Metadata {
-            frame_data_length: sweeps * sweep_len,
-            sweep_data_length: sweep_len,
-            subsweep_data_offset: heapless::Vec::from_slice(&[0]).unwrap(),
-            subsweep_data_length: heapless::Vec::from_slice(&[sweep_len]).unwrap(),
-            calibration_temperature: 25,
-            base_step_length_m: 0.0025,
-            max_sweep_rate: 1000.0,
-            high_speed_mode: None,
-            tick_period_us: 0,
+    /// Returns a single-sensor session with the given rates.
+    fn session(update_rate: Option<f32>, frame_rate: Option<f32>) -> SessionConfig {
+        let config = SensorConfig {
+            frame_rate,
+            ..SensorConfig::default()
+        };
+        SessionConfig {
+            update_rate,
+            ..SessionConfig::single(1, config)
         }
     }
 
-    /// Builds a session of 2 groups × 2 sensors: (1, 2) then (3, 1), with point counts 2, 3, 4, 6.
-    fn two_by_two() -> Session {
-        let mut config = SessionConfig::single(1, SensorConfig::default());
-        let entry = |sensor_id| SensorEntry {
-            sensor_id,
-            config: SensorConfig::default(),
-        };
-        config.groups[0].push(entry(2)).unwrap();
-        let mut second = crate::SensorGroup::new();
-        second.push(entry(3)).unwrap();
-        second.push(entry(1)).unwrap();
-        config.groups.push(second).unwrap();
-
-        Session {
-            config,
-            metadata: vec![
-                vec![layout(1, 2), layout(1, 3)],
-                vec![layout(2, 2), layout(3, 2)],
-            ],
-            streaming: true,
-        }
-    }
-
-    /// Encodes points `0..count` as IQ pairs `(i, -i)`, little endian.
-    fn payload(count: i16) -> Vec<u8> {
-        (0..count)
-            .flat_map(|i| [i.to_le_bytes(), (-i).to_le_bytes()].concat())
-            .collect()
-    }
-
-    /// Builds result infos whose ticks count up in group and sensor order.
-    fn infos() -> Vec<Vec<ResultInfo>> {
-        let info = |tick| ResultInfo {
-            tick,
-            ..ResultInfo::default()
-        };
-        vec![vec![info(10), info(11)], vec![info(12), info(13)]]
+    #[test]
+    fn timeout_is_at_least_the_default() {
+        assert_eq!(stream_timeout(&session(None, None)), DEFAULT_TIMEOUT);
+        assert_eq!(stream_timeout(&session(Some(10.0), None)), DEFAULT_TIMEOUT);
     }
 
     #[test]
-    fn payload_splits_by_group_then_sensor() {
-        let measurement = decode_measurement(&two_by_two(), &infos(), &payload(15)).unwrap();
-        let groups = measurement.groups();
-
-        let ids: Vec<Vec<u8>> = groups
-            .iter()
-            .map(|g| g.iter().map(|r| r.sensor_id).collect())
-            .collect();
-        assert_eq!(ids, [[1, 2], [3, 1]]);
-
-        let firsts: Vec<i16> = groups
-            .iter()
-            .flatten()
-            .map(|r| r.frame().data()[0].re)
-            .collect();
-        assert_eq!(firsts, [0, 2, 5, 9]);
-        assert_eq!(groups[1][1].frame().num_sweeps(), 3);
-        assert_eq!(groups[1][1].frame().sweep(2).unwrap()[1], Iq::new(14, -14));
-        assert_eq!(groups[1][0].info.tick, 12);
-
-        assert_eq!(measurement.info().tick, 10);
-        assert_eq!(measurement.frame().data().len(), 2);
-        assert_eq!(measurement.into_parts().1, [Iq::new(0, 0), Iq::new(1, -1)]);
+    fn timeout_grows_with_the_period() {
+        assert_eq!(
+            stream_timeout(&session(Some(0.5), None)),
+            Duration::from_secs(4)
+        );
+        assert_eq!(
+            stream_timeout(&session(None, Some(0.25))),
+            Duration::from_secs(7)
+        );
+        assert_eq!(
+            stream_timeout(&session(Some(1e-30), None)),
+            MAX_STREAM_TIMEOUT
+        );
     }
 
     #[test]
-    fn payload_size_must_match() {
-        let session = two_by_two();
-        assert!(matches!(
-            decode_measurement(&session, &infos(), &payload(14)),
-            Err(Error::Protocol(_))
-        ));
-        assert!(matches!(
-            decode_measurement(&session, &infos(), &payload(16)),
-            Err(Error::Protocol(_))
-        ));
-    }
-
-    #[test]
-    fn result_info_shape_must_match() {
-        let mut short = infos();
-        short[1].pop();
-        assert!(matches!(
-            decode_measurement(&two_by_two(), &short, &payload(15)),
-            Err(Error::Protocol(_))
-        ));
-    }
-
-    #[test]
-    fn metadata_shape_must_match() {
-        let session = two_by_two();
-        assert!(check_metadata(&session.config, &session.metadata).is_ok());
-        assert!(matches!(
-            check_metadata(&session.config, &session.metadata[..1]),
-            Err(Error::Protocol(_))
-        ));
+    fn timeout_follows_slow_sweeps() {
+        let mut config = session(None, None);
+        config.groups[0][0].config.sweeps_per_frame = 40;
+        config.groups[0][0].config.sweep_rate = Some(10.0);
+        assert_eq!(stream_timeout(&config), Duration::from_secs(7));
     }
 }
