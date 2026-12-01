@@ -13,6 +13,31 @@ Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
 ## Pending
 
+### XM125 I²C presence app
+
+Firmware: stock `i2c_presence_detector.bin` on the XM125, `firmware/mkr-xm125` with
+`--features presence` on the MKR. The XM125 runs our own `xm125-fw` at the moment, so this
+needs a firmware swap with the user present: hold DFU, press RESET,
+`task flash APP=presence`, press RESET. Then flash the MKR with
+`task fw:run -- --features presence`. Afterwards restore the firmware the next test needs.
+
+- [ ] The MKR log shows RSS 1.14.0, `presence detector running, 300..2500 mm`, and no
+  `configuration failed` or `start failed`.
+- [ ] Empty room: `presence false`, low intra and inter scores.
+- [ ] Wave a hand at about 1 m: `presence true`, distance near 1000 mm, intra score above
+  1300 (the default threshold).
+- [ ] Sit still at about 1.5 m: presence stays true through the inter score; distance near
+  1500 mm.
+- [ ] Wave once between two reads, then step out: the next read shows `sticky true` with
+  `presence false`, the read after it `sticky false`.
+- [ ] Detection on GPIO: `MISC_GPIO0` (XE125 header) is high while presence is detected,
+  low otherwise. Check with a meter or LED.
+- [ ] Reset the MKR while the detector runs: `reconfigure()` restarts the module and the log
+  continues without a power cycle.
+- [ ] The status after `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits. The
+  driver does not require the other OK bits (unlike the distance detector); record which
+  bits the real module sets.
+
 ### Exploration Server client gaps (M4)
 
 Firmware: stock Exploration Server. Run the automated part with

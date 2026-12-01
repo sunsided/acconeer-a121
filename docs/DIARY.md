@@ -51,7 +51,7 @@ it was part of that agent's written task.
 |---|---|---|---|
 | Acconeer A121 SDK 1.14.0, XM125 package (`vendor/acconeer-sdk/xm125`) | Acconeer limited license | RSS API headers, static libraries | bindgen at build time; libraries linked unchanged |
 | Same SDK: `xm125.ioc`, board and integration sources (`Src/`, delivered as C source), linker script, makefile | Acconeer limited license | pin assignments, clock tree, flash/RAM layout, how the stock server treats a UART break | read for facts; written in own words in `firmware/xm125-fw/README.md`, `memory.x`, `src/board.rs` |
-| Same SDK: register protocol headers (`*_reg_protocol.h`) and I²C user guides | Acconeer limited license | register addresses, fields and commands of the XM125 I²C applications | read for facts; registers described in own words in `crates/xm125-registers` |
+| Same SDK: register protocol headers (`Inc/*_reg_protocol.h`) and I²C user guides (`doc/XM125 I2C * User Guide.pdf`) | Acconeer limited license | register addresses, bit fields, enum values, default values, units and command semantics of the XM125 I²C applications | read for facts; registers described in own words in `crates/xm125-registers`, behaviour modelled in own code in `crates/xm125-sim` |
 | acconeer-python-exploration (exptool) 7.18.2 | BSD-3-Clause-Clear | Exploration Server protocol semantics; signal processing and detector algorithms | protocol re-implemented; algorithms ported with attribution; golden test data |
 | Stock Exploration Server firmware on the XE125 | Acconeer limited license | reference behaviour of the protocol and frame data | observed over USB serial only |
 | STM32L431 reference manual, embassy-stm32, probe-rs | public / open source | MCU peripherals, HAL, flashing | normal use |
@@ -112,3 +112,26 @@ it was part of that agent's written task.
   connect, our own error messages, reconnect by UART break, frame timing, range profile
   level. One timing fix followed (start the next measurement before sending a frame). No
   SPI tracing, no memory dumps, no debugger session took place.
+
+### 2026-12-01: XM125 I²C presence app
+
+- Read two SDK files: `Inc/presence_reg_protocol.h` and
+  `doc/XM125 I2C Presence Detector User Guide.pdf` (converted to text with `pdftotext` in a
+  scratch directory outside the repository). No other SDK file was opened for this change.
+- Facts taken from them: the register addresses (`0x0003`, `0x0010` to `0x0013`, `0x0020`,
+  `0x0040` to `0x0057` without `0x0042`, `0x0080`, `0x0100`, `0xFFFF`); the bit positions of
+  the detector status and the presence result; the profile and command enum values; the
+  default value and unit of each configuration register (mm, mHz, ms, milli-units); the
+  0 to 30 s range of the inter-frame presence timeout; and the command semantics (apply the
+  configuration, start and stop the detector, reset before a new configuration, busy and
+  error bits, the sticky flag that a read clears, detection on `MISC_GPIO0`).
+- Everything is described in our own words in `crates/xm125-registers/src/presence.rs`,
+  the simulation model and the driver docs. No header text, comment or user guide prose was
+  copied. The HWAAS limit of 1 to 511 in the driver validation comes from general A121
+  knowledge, not from these two files.
+- The simulation model (`crates/xm125-sim`) is our own behavioural model of the documented
+  register interface. It is not derived from Acconeer code; the presence filters are not
+  modelled.
+- No disassembly, decompilation or inspection of firmware images (`i2c_presence_detector.bin`
+  or any other) took place. The stock presence image has not been flashed yet; that needs
+  the user at the bench (see `docs/hardware-validation.md`).
