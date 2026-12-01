@@ -129,6 +129,37 @@ tasks:
     cmds:
       - cargo run --release -p radar-gui -- --replay {{.FILE}} {{.CLI_ARGS}}
 
+  flash:
+    desc: Flash an XM125 firmware image from the Acconeer SDK (APP=exploration-server|distance|presence|breathing|cargo, PORT=/dev/ttyUSB0)
+    summary: |
+      Flashes one of the prebuilt images in the Acconeer SDK (vendor/acconeer-sdk, not tracked)
+      with the Acconeer flash tool over the XE125 USB port.
+
+      Put the module into its bootloader first: hold DFU, press and release RESET, then
+      release DFU. Press RESET after flashing to start the new firmware.
+
+      Flashing replaces the running firmware. The radar apps need APP=exploration-server;
+      the xm125 driver needs APP=distance.
+    requires:
+      vars:
+        - name: APP
+          enum: [exploration-server, distance, presence, breathing, cargo]
+    vars:
+      SDK_OUT: '{{.SDK_OUT | default "vendor/acconeer-sdk/xm125/out"}}'
+      IMAGE: >-
+        {{if eq .APP "exploration-server"}}acc_exploration_server_a121.bin{{end}}{{if eq .APP "distance"}}i2c_distance_detector.bin{{end}}{{if eq .APP "presence"}}i2c_presence_detector.bin{{end}}{{if eq .APP "breathing"}}i2c_ref_app_breathing.bin{{end}}{{if eq .APP "cargo"}}i2c_example_cargo.bin{{end}}
+    preconditions:
+      - sh: test -f "{{.SDK_OUT}}/{{.IMAGE}}"
+        msg: "{{.SDK_OUT}}/{{.IMAGE}} not found — unzip acconeer_xm125_a121-v*.zip into vendor/acconeer-sdk/"
+      - sh: python3 -c "import acconeer.exptool.flash"
+        msg: "Acconeer flash tool not found — pip install acconeer-exptool"
+      - sh: test -e "{{.PORT}}"
+        msg: "{{.PORT}} not found — connect the XE125 over USB or set PORT=/dev/ttyACM0"
+    prompt: "Replace the firmware on {{.PORT}} with {{.IMAGE}}? The module must be in its bootloader (DFU + RESET)."
+    interactive: true
+    cmds:
+      - python3 -m acconeer.exptool.flash flash XE125 --image "{{.SDK_OUT}}/{{.IMAGE}}" --port "{{.PORT}}"
+
   clean:
     desc: Remove build output
     status:
