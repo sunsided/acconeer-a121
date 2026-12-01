@@ -58,9 +58,9 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 
 | Capability | SDK / server | model | expl | rss | Notes |
 |---|---|---|---|---|---|
-| Several sensors measuring at once | session groups | ❌ | ❌ | ❌ | the decoder parses nested groups, but `setup` and results accept one sensor only (M1) |
-| Several groups run in sequence | session groups | ❌ | ❌ | ❌ | M1 |
-| Session update rate | server setup | ❌ | 🟡 | — | per-call `setup` argument, no caller sets it; M1 moves it into `SessionConfig` |
+| Several sensors measuring at once | session groups | ✅ | ✅ | ❌ | `SessionConfig`; up to 5 sensors per group (fixed capacity, no `alloc`) |
+| Several groups run in sequence | session groups | ✅ | ✅ | ❌ | up to 4 groups |
+| Session update rate | server setup | ✅ | ✅ | — | `SessionConfig::update_rate`; excludes a sensor frame rate |
 
 ## 3. Sensor lifecycle and RSS core
 
@@ -172,12 +172,12 @@ Baseline: acconeer-exptool 7.18.2.
 | `start_streaming` / `stop_streaming` | ✅ | stop drains by message count, not by timeout |
 | `set_uart_baudrate` | 🟡 | automatic max works; public setter does not check 115200..max |
 | `setup`, one group, one sensor | ✅ | |
-| `setup` with several groups and sensors, extended results | ❌ | M1 |
+| `setup` with several groups and sensors, extended results | ✅ | `Client::setup(&SessionConfig)` |
 | Send stored calibration in `setup` | ❌ | M4 |
 | Parse calibration info in setup response | ❌ | M4 |
 | Setup response metadata | ✅ | |
 | Result info fields | ✅ | |
-| Result payload split per group and sensor | 🟡 | one sensor only (M1) |
+| Result payload split per group and sensor | ✅ | wrong payload size is an error |
 | Empty result message | 🟡 | skipped silently; exptool treats it as an error |
 | Error message | 🟡 | no log context appended |
 | Log messages | 🟡 | parsed and dropped; the protocol has no set-log-level command |
@@ -229,7 +229,7 @@ range-Doppler map, multi-target Kalman tracker.
 |---|---|---|
 | Own `.a121rec` format (JSON header + binary frames) | ✅ | |
 | Per-frame result info and IQ | ✅ | tick stored raw, not unwrapped |
-| Session config with groups and sensor IDs | 🟡 | `SensorConfig` only (M1) |
+| Session config with groups and sensor IDs | 🟡 | header stores the session (format v2, v1 still loads); frames for the first sensor only |
 | Server / client info, UUID, timestamp in header | ❌ | |
 | Several sessions per file | ❌ | |
 | Stored calibrations | ❌ | |
