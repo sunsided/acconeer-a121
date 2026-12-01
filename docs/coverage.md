@@ -26,6 +26,7 @@ Layers (columns):
 - **rss**: direct sensor access through Acconeer's RSS library (`a121-rss`).
 - **i2c**: XM125 I²C applications (`xm125-registers`, `xm125`, `xm125-sim`).
 - **native**: own Rust implementation (`a121-dsp`).
+- **fw**: own XM125 firmware (`firmware/xm125-fw`), section 9 only.
 
 Milestones (M0–M8) refer to the roadmap.
 
@@ -161,36 +162,38 @@ median × threshold, interpolated).
 
 ## 9. Exploration Server protocol
 
-Baseline: acconeer-exptool 7.18.2.
+Baseline: acconeer-exptool 7.18.2. Column **fw** is the server side in `firmware/xm125-fw`
+(M3, built but not yet run on hardware).
 
-| Capability | expl | Notes |
-|---|---|---|
-| Framing: JSON header line, optional binary payload | ✅ | adds size limits (header 64 KiB, payload 1 MiB) |
-| Message parse order | ✅ | same order as exptool |
-| `get_system_info` | 🟡 | accessors for RSS version, ticks per second, max baud rate only; no `sensor == "a121"` check |
-| `get_sensor_info` | 🟡 | not called on connect; empty list not rejected |
-| `start_streaming` / `stop_streaming` | ✅ | stop drains by message count, not by timeout |
-| `set_uart_baudrate` | 🟡 | automatic max works; public setter does not check 115200..max |
-| `setup`, one group, one sensor | ✅ | |
-| `setup` with several groups and sensors, extended results | ✅ | `Client::setup(&SessionConfig)` |
-| Send stored calibration in `setup` | ❌ | M4 |
-| Parse calibration info in setup response | ❌ | M4 |
-| Setup response metadata | ✅ | |
-| Result info fields | ✅ | |
-| Result payload split per group and sensor | ✅ | wrong payload size is an error |
-| Empty result message | 🟡 | skipped silently; exptool treats it as an error |
-| Error message | 🟡 | no log context appended |
-| Log messages | 🟡 | parsed and dropped; the protocol has no set-log-level command |
-| Older-server fallbacks (calibration reuse, 5.2 / 15.6 MHz PRF, IQ imbalance key) | ❌ | always sends the latest keys; servers before RSS 1.9.1 reject setup |
-| Tick unwrapping (u32 wrap) | 🟡 | apps use wrapping deltas only |
-| Time drift monitor | ❌ | |
-| Link timeout scaled from update rate | ❌ | fixed 2 s |
-| Session state checks | ✅ | |
-| Serial transport (RTS/CTS, break on connect) | ✅ | |
-| TCP transport | ✅ | no default port 6110 |
-| Direct USB bulk transport (XC120 / XE121) | ❌ | no such hardware here; low priority |
-| Device auto-detection by VID/PID | ❌ | |
-| Mock server (synthetic frames from a config) | ❌ | replay of recordings exists |
+| Capability | expl | fw | Notes |
+|---|---|---|---|
+| Framing: JSON header line, optional binary payload | ✅ | ✅ | adds size limits (header 64 KiB, payload 1 MiB); fw: command lines up to 2 KiB |
+| Message parse order | ✅ | — | same order as exptool |
+| `get_system_info` | 🟡 | ✅ | accessors for RSS version, ticks per second, max baud rate only; no `sensor == "a121"` check |
+| `get_sensor_info` | 🟡 | ✅ | not called on connect; empty list not rejected; fw: sensor 1 only |
+| `start_streaming` / `stop_streaming` | ✅ | ✅ | stop drains by message count, not by timeout |
+| `set_uart_baudrate` | 🟡 | ✅ | automatic max works; public setter does not check 115200..max; fw: 9600 to 2000000 |
+| `setup`, one group, one sensor | ✅ | ✅ | fw: calibrates on every setup, recalibrates on `calibration_needed` |
+| `setup` with several groups and sensors, extended results | ✅ | ⛔ | `Client::setup(&SessionConfig)`; fw: the XM125 has one sensor |
+| Send stored calibration in `setup` | ❌ | ❌ | M4 |
+| Parse calibration info in setup response | ❌ | ❌ | M4 |
+| Setup response metadata | ✅ | ✅ | fw: tick period 0, as the stock XM125 server |
+| Result info fields | ✅ | ✅ | fw: tick is a millisecond clock since boot |
+| Result payload split per group and sensor | ✅ | — | wrong payload size is an error |
+| Empty result message | 🟡 | — | skipped silently; exptool treats it as an error; fw never sends it |
+| Error message | 🟡 | ✅ | no log context appended |
+| Log messages | 🟡 | ❌ | parsed and dropped; the protocol has no set-log-level command; fw: RSS log goes to defmt |
+| Older-server fallbacks (calibration reuse, 5.2 / 15.6 MHz PRF, IQ imbalance key) | ❌ | 🟡 | always sends the latest keys; servers before RSS 1.9.1 reject setup; fw accepts a setup without the IQ imbalance key |
+| Tick unwrapping (u32 wrap) | 🟡 | — | apps use wrapping deltas only |
+| Time drift monitor | ❌ | — | |
+| Link timeout scaled from update rate | ❌ | — | fixed 2 s |
+| Server-side update rate limit | — | ✅ | fw: minimum time between frames |
+| Session state checks | ✅ | ✅ | fw: start without setup is an error |
+| Serial transport (RTS/CTS, break on connect) | ✅ | ✅ | fw: a break resets the MCU |
+| TCP transport | ✅ | — | no default port 6110 |
+| Direct USB bulk transport (XC120 / XE121) | ❌ | — | no such hardware here; low priority |
+| Device auto-detection by VID/PID | ❌ | — | |
+| Mock server (synthetic frames from a config) | ❌ | — | replay of recordings exists |
 
 ## 10. Applications
 

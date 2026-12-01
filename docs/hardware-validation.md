@@ -20,7 +20,8 @@ Firmware: stock Exploration Server.
 Needs the M3 firmware (`firmware/xm125-fw`) on the XM125's STM32L431. This replaces the
 stock firmware, so schedule it for when someone is at the bench.
 
-- [ ] The firmware links against `libacconeer_a121.a` (first time the bindings are linked).
+- [x] The firmware links against `libacconeer_a121.a` (first time the bindings are linked).
+  The `xm125-fw` release build links without changes to `a121-rss` (no hardware needed).
 - [ ] The RSS log callback prints sensible messages. The crate types the variadic C log function
   as a 3-argument function, which is sound on ARM AAPCS but not yet run.
 - [ ] RSS frees memory through `mem_free` with the pointers `mem_alloc` handed out (allocator header).
@@ -28,6 +29,29 @@ stock firmware, so schedule it for when someone is at the bench.
   fixed reflector.
 - [ ] Assembly test passes all six tests on a healthy module.
 - [ ] Hibernate and wake keep producing valid frames.
+
+### `xm125-fw` (#?)
+
+Firmware: `firmware/xm125-fw` (replaces the stock firmware). Built blind: no run on hardware
+yet. Needs a CMSIS-DAP probe on the XE125 SWD header; the header pin order is still to confirm
+(see the firmware README).
+
+- [ ] Before flashing: record a reference with the stock Exploration Server, for example
+  `task run:tui -- --record` with the sensor at a fixed reflector, and note the `dump` output.
+- [ ] `task xfw:run` flashes over SWD at `0x0800_0000`, and the defmt log shows the RSS version.
+- [ ] `cargo run -p a121 --example dump --features exploration -- /dev/ttyUSB0` connects: the
+  UART break resets the firmware, `set_uart_baudrate` to 2 Mbaud works with RTS/CTS, and the
+  frames stream.
+- [ ] The range profile in `task run:tui` matches the stock firmware on the same reflector (peak
+  distance and amplitude level), and the result ticks advance at 1000 per second.
+- [ ] A second connect (new UART break) works without a power cycle.
+- [ ] A setup with 4 subsweeps and a large frame (near 4095 points) prepares; a too large one
+  gives a `buffer too small` error message, and the next setup works.
+- [ ] Warming the module (or a long run) sets `calibration_needed`; the firmware recalibrates
+  and keeps streaming.
+- [ ] The RSS log lines in defmt are readable (see the `a121-rss` entry above).
+- [ ] Restore: hold DFU, press RESET, `task flash APP=exploration-server`, press RESET; the
+  stock server answers again.
 
 ## Done
 
