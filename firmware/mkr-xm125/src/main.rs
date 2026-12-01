@@ -3,6 +3,10 @@
 //! The board wakes the XM125, checks that it runs the I²C Distance Detector, configures
 //! it, and logs the detected distances twice per second over RTT (defmt).
 //!
+//! With the `presence` feature, the board expects the I²C Presence Detector instead, starts
+//! it, and logs the presence result twice per second. The XM125 then needs the presence
+//! image (`task flash APP=presence`).
+//!
 //! Wiring (both boards powered over USB, 3.3 V logic, common GND):
 //!
 //! | MKR pin    | SAMD21 | XE125 signal |
@@ -27,7 +31,7 @@ use hal::fugit::RateExtU32;
 use hal::gpio::{AlternateD, PA08, PA09, Pin, Pins, Reset};
 use hal::pac::{CorePeripherals, Peripherals};
 use hal::sercom::i2c;
-use xm125::{DistanceConfig, Xm125};
+use xm125::Xm125;
 
 /// Longest wait for `MCU_INT` after `WAKE_UP`, in milliseconds.
 const READY_TIMEOUT_MS: u32 = 2_000;
@@ -86,6 +90,17 @@ fn main() -> ! {
         Err(e) => defmt::error!("version read failed: {}", defmt::Debug2Format(&e)),
     }
 
+    #[cfg(feature = "presence")]
+    run_presence(device, &mut delay);
+    #[cfg(not(feature = "presence"))]
+    run_distance(device, &mut delay);
+}
+
+/// Configures the distance detector and logs its peaks forever.
+#[cfg(not(feature = "presence"))]
+fn run_distance<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: &mut D) -> ! {
+    use xm125::DistanceConfig;
+
     // More sensitive than the defaults (0.5, 20.8 dB): a hand is a weak reflector and
     // drops below the CFAR threshold beyond about 45 cm with the defaults.
     let config = DistanceConfig::new(200, 2000)
@@ -97,7 +112,7 @@ fn main() -> ! {
         Err(e) => halt("not the distance detector application", &e),
     };
     // reconfigure() also resets a configuration that survived a reset of the MKR.
-    if let Err(e) = detector.reconfigure(&config, &mut delay) {
+    if let Err(e) = detector.reconfigure(&config, delay) {
         halt("configuration failed", &e);
     }
     defmt::info!(
@@ -107,7 +122,51 @@ fn main() -> ! {
     );
 
     loop {
-        measure_once(&mut detector, &mut delay);
+        measure_once(&mut detector, delay);
+        delay.delay_ms(MEASURE_INTERVAL_MS);
+    }
+}
+
+/// Configures and starts the presence detector and logs its result forever.
+///
+/// The detection also drives `MISC_GPIO0` on the XM125, for a check with a meter or LED.
+#[cfg(feature = "presence")]
+fn run_presence<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: &mut D) -> ! {
+    let config = xm125::PresenceConfig::default().with_detection_on_gpio(true);
+
+    let mut detector = match device.into_presence_detector() {
+        Ok(detector) => detector,
+        Err(e) => halt("not the presence detector application", &e),
+    };
+    // reconfigure() also resets a configuration that survived a reset of the MKR.
+    if let Err(e) = detector.reconfigure(&config, delay) {
+        halt("configuration failed", &e);
+    }
+
+    if let Err(e) = detector.start(delay) {
+        halt("start failed", &e);
+    }
+
+    defmt::info!(
+        "presence detector running, {}..{} mm",
+        config.start_mm,
+        config.end_mm
+    );
+
+    loop {
+        match detector.read_result() {
+            Ok(r) => defmt::info!(
+                "presence {} (sticky {}), {} mm, intra {}, inter {} ({} °C)",
+                r.detected,
+                r.detected_sticky,
+                r.distance_mm,
+                r.intra_score,
+                r.inter_score,
+                r.temperature
+            ),
+            Err(e) => defmt::error!("read failed: {}", defmt::Debug2Format(&e)),
+        }
+
         delay.delay_ms(MEASURE_INTERVAL_MS);
     }
 }
@@ -170,6 +229,7 @@ fn wait_ready(mcu_int: &mut impl InputPin, delay: &mut impl DelayNs) {
 }
 
 /// Measures once, recalibrates when the module asks for it, and logs the peaks.
+#[cfg(not(feature = "presence"))]
 fn measure_once<I: embedded_hal::i2c::I2c, D: DelayNs>(
     detector: &mut xm125::DistanceDetector<I>,
     delay: &mut D,

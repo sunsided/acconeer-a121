@@ -12,6 +12,10 @@ publish = false
 # Own workspace: this crate builds for thumbv6m-none-eabi only.
 [workspace]
 
+[features]
+# Drive the I²C Presence Detector instead of the Distance Detector.
+presence = []
+
 [dependencies]
 atsamd-hal = { version = "0.23", default-features = false, features = ["samd21g", "samd21g-rt", "defmt"] }
 cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
