@@ -181,6 +181,46 @@ tasks:
     cmds:
       - cargo run --release
 
+  xfw:build:
+    desc: Build the XM125 firmware that serves the Exploration Server protocol through RSS (needs the Acconeer SDK)
+    dir: firmware/xm125-fw
+    env:
+      ACCONEER_SDK_DIR: '{{.ACCONEER_SDK_DIR | default (joinPath .ROOT_DIR "vendor/acconeer-sdk/xm125")}}'
+    preconditions: &xfw
+      - sh: rustup target list --installed | grep -q thumbv7em-none-eabihf
+        msg: "thumbv7em-none-eabihf missing — rustup target add thumbv7em-none-eabihf"
+      - sh: test -f "$ACCONEER_SDK_DIR/lib/libacconeer_a121.a"
+        msg: "Acconeer SDK not found — unzip it into vendor/acconeer-sdk/ or set ACCONEER_SDK_DIR"
+    cmds:
+      - cargo build --release
+
+  xfw:test:
+    desc: Run the host tests of the XM125 firmware protocol code (no SDK needed)
+    dir: firmware/xm125-fw
+    cmds:
+      - >-
+        cargo test --lib --target "$(rustc -vV | sed -n 's/^host: //p')"
+
+  xfw:run:
+    desc: "Needs hardware: flash the XM125 firmware over SWD and stream its defmt log (restore with task flash APP=exploration-server)"
+    summary: |
+      Flashes firmware/xm125-fw over SWD at the flash start of the STM32L431CB and replaces
+      the stock firmware. Connect the debug probe to the XE125 SWD header first (see
+      firmware/xm125-fw/README.md). To go back to the stock Exploration Server, run
+      task flash APP=exploration-server.
+    dir: firmware/xm125-fw
+    env:
+      ACCONEER_SDK_DIR: '{{.ACCONEER_SDK_DIR | default (joinPath .ROOT_DIR "vendor/acconeer-sdk/xm125")}}'
+    preconditions:
+      - sh: command -v probe-rs
+        msg: "probe-rs not found — cargo install probe-rs-tools"
+      - sh: probe-rs list 2>/dev/null | grep -q '\['
+        msg: "no debug probe found — connect the probe to the XE125 SWD header and check udev rules"
+    prompt: "Replace the XM125 firmware with xm125-fw over SWD?"
+    interactive: true
+    cmds:
+      - cargo run --release
+
   clean:
     desc: Remove build output
     status:

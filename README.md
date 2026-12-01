@@ -47,6 +47,9 @@ task run:gui:replay FILE=recording-1764600000.a121rec
   and uses RTS/CTS flow control at up to 2 Mbaud.
 - **XM125 over I²C**: flash an I²C application (for example the distance detector) and use
   `xm125` from any `embedded-hal` 1.0 host. Default address `0x52`, up to 400 kHz.
+- **Own XM125 firmware** ([`firmware/xm125-fw`](firmware/xm125-fw), experimental): drives the A121
+  through `a121-rss` and speaks the Exploration Server protocol, so the same host tools work.
+  Flashed over SWD; needs the SDK to build.
 
 The Acconeer SDK, its firmware images and libraries are not part of this repository. Get
 them from the [Acconeer developer site](https://developer.acconeer.com/).
