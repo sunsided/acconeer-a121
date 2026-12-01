@@ -98,6 +98,11 @@ SWD wiring of the debug probe (CMSIS-DAP, for example a DAP-Link):
 but does not show the XE125 debug header. Find the header and its pin order in the XE125
 user guide or schematic before you connect the probe. Power the board over USB.
 
+## Provenance
+
+[`docs/DIARY.md`](../../docs/DIARY.md) records which sources this was built from and what was not
+done (no disassembly, no SDK files in the repository).
+
 ## Restore the stock firmware
 
 The ROM bootloader is always there. Put the module into DFU mode (hold DFU, press and

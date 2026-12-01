@@ -6,7 +6,7 @@ use std::sync::Arc;
 use a121::{Frame, Iq, ResultInfo};
 use a121_dsp::Grid;
 use a121_dsp::axes::{VelocityAxis, distances_m, velocity_axis};
-use a121_dsp::cfar::{CfarConfig, ca_cfar_2d};
+use a121_dsp::cfar::{CfarConfig, os_cfar_2d};
 use a121_dsp::integrate::NoncoherentIntegrator;
 use a121_dsp::presence::{Presence, PresenceConfig, PresenceResult};
 use a121_dsp::sparse_iq::{AmplitudeMethod, SparseIq};
@@ -42,7 +42,12 @@ impl Default for PipelineConfig {
             cfar: CfarConfig::default(),
             min_speed_mps: 0.05,
             waterfall_rows: 200,
-            presence: PresenceConfig::default(),
+            presence: PresenceConfig {
+                // The default of the exptool presence detector. Without it, the inter score
+                // reports presence for about 8 s after a person leaves the scene.
+                inter_frame_presence_timeout_s: Some(3),
+                ..PresenceConfig::default()
+            },
             tracker: TrackerConfig::default(),
         }
     }
@@ -55,7 +60,7 @@ pub struct Target {
     pub distance_m: f32,
     /// Radial velocity, in meters per second. Positive values move away.
     pub velocity_mps: f32,
-    /// Power above the local noise, in dB.
+    /// Power above the median power of the range-Doppler map, in dB.
     pub snr_db: f32,
     /// Row of the range-Doppler map.
     pub row: usize,
@@ -235,7 +240,7 @@ impl Pipeline {
 
     /// Runs CFAR and converts the detections to physical units.
     fn targets(&self, map: &Grid) -> Vec<Target> {
-        ca_cfar_2d(map, &self.config.cfar)
+        os_cfar_2d(map, &self.config.cfar)
             .into_iter()
             .filter_map(|d| {
                 Some(Target {
@@ -328,5 +333,108 @@ mod tests {
         assert!((target.velocity_mps - 0.625).abs() < 0.01, "{target:?}");
         assert!((view.frame_rate_hz - 10.0).abs() < 0.01);
         assert_eq!(view.waterfall.rows(), 5);
+    }
+
+    /// Returns deterministic white noise in `-amplitude..amplitude` for sample `index`.
+    /// Uses the `SplitMix64` hash.
+    fn noise(index: usize, amplitude: i16) -> i16 {
+        let mut z = u64::try_from(index)
+            .expect("test indexes fit in u64")
+            .wrapping_add(0x9e37_79b9_7f4a_7c15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+        i16::try_from(z >> 49).expect("15 bits fit in i16") % (2 * amplitude) - amplitude
+    }
+
+    /// Builds one frame with noise, a static reflector at points 0 to 4 and, if
+    /// `person` is set, a person at points 30 to 50.
+    ///
+    /// The person is an extended target: each point has three velocity components
+    /// (body parts) between 0.375 and 0.625 m/s. It covers the training cells of a
+    /// small local CFAR window. A slow sway changes the mean sweep from frame to frame,
+    /// which the inter-frame presence score sees.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        reason = "test signal values stay far inside the i16 range"
+    )]
+    fn scene_frame(setup: &Setup, frame: usize, person: bool) -> Vec<Iq> {
+        let sweeps = usize::from(setup.config().sweeps_per_frame);
+        let points = usize::try_from(setup.metadata.sweep_data_length).unwrap();
+        let mut data = Vec::with_capacity(sweeps * points);
+
+        for s in 0..sweeps {
+            for p in 0..points {
+                let index = (frame * sweeps + s) * points + p;
+                let mut re = f32::from(noise(index, 60));
+                let mut im = f32::from(noise(index + 7_919, 60));
+                if p < 5 {
+                    re += 1500.0;
+                }
+                if person && (30..=50).contains(&p) {
+                    re += 300.0 + 150.0 * (0.9 * frame as f32).sin();
+                    for (k, cycles) in [0.15_f32, 0.2, 0.25].into_iter().enumerate() {
+                        let phase =
+                            std::f32::consts::TAU * (cycles * s as f32 + 0.37 * (p + k) as f32);
+                        re += 300.0 * phase.cos();
+                        im += 300.0 * phase.sin();
+                    }
+                }
+                data.push(Iq::new(re as i16, im as i16));
+            }
+        }
+
+        data
+    }
+
+    /// Runs the pipeline over `frames` frames of [`scene_frame`] and returns the last view.
+    /// The person is in the scene for the frames where `person` returns `true`.
+    fn run_scene(frames: u32, person: impl Fn(u32) -> bool) -> View {
+        let setup = Setup::offline(Preset::RangeDoppler.config(), 1000);
+        let mut pipeline = Pipeline::new(&setup, PipelineConfig::default()).unwrap();
+        let mut view = None;
+
+        for frame in 0..frames {
+            let data = scene_frame(&setup, usize::try_from(frame).unwrap(), person(frame));
+            let info = ResultInfo {
+                tick: frame * 100,
+                ..ResultInfo::default()
+            };
+            view = Some(pipeline.process(info, &data).unwrap());
+        }
+
+        view.expect("frames is not zero")
+    }
+
+    #[test]
+    fn finds_extended_moving_target() {
+        let view = run_scene(10, |_| true);
+
+        assert_ne!(view.targets, Vec::new());
+        for target in &view.targets {
+            assert!((30..=50).contains(&target.col), "{target:?}");
+            assert!(target.velocity_mps > 0.3, "{target:?}");
+        }
+        assert!(view.tracks.iter().any(|t| t.confirmed));
+    }
+
+    #[test]
+    fn static_scene_has_no_targets() {
+        let view = run_scene(10, |_| false);
+
+        assert_eq!(view.targets, Vec::new());
+        assert_eq!(view.tracks, Vec::new());
+    }
+
+    #[test]
+    fn presence_ends_after_person_leaves() {
+        // 3 s with the person, then 6 s without.
+        let present = run_scene(30, |_| true).presence;
+        let left = run_scene(90, |frame| frame < 30).presence;
+
+        assert!(present.is_some_and(|p| p.presence_detected));
+        let left = left.expect("the setup has a frame rate");
+        assert!(!left.presence_detected, "{left:?}");
     }
 }
