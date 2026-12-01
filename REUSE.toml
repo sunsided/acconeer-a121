@@ -19,6 +19,8 @@ path = [
     "crates/a121-dsp/src/distance.rs",
     "crates/a121-dsp/src/distance/**",
     "crates/a121-dsp/src/hand_motion.rs",
+    "crates/a121-dsp/src/obstacle.rs",
+    "crates/a121-dsp/src/obstacle/**",
     "crates/a121-dsp/src/parking.rs",
     "crates/a121-dsp/src/sparse_iq.rs",
     "crates/a121-dsp/src/speed.rs",

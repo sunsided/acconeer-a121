@@ -102,7 +102,7 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 | Exponential averages (float, IQ) | `acc_vector_*_update_exponential_average` | — | 🟡 | private in `presence.rs` |
 | Argmax, with edge skip | `acc_vector_float_argmax*` | — | 🟡 | private in `presence.rs`, no edge skip |
 | Peak position interpolation | `acc_processing_helper_interpolate_peak_position` | — | ✅ | `algo::interpolate_peaks`, `algo::find_peaks` |
-| Depth filter (FIR along the distance axis) | `acc_vector_float_create_depth_filter_vector` etc. | — | ✅ | `algo::DistanceFilter`: exptool's first-order Butterworth, zero phase (`filtfilt`); obstacle detection (M7) can reuse it |
+| Depth filter (FIR along the distance axis) | `acc_vector_float_create_depth_filter_vector` etc. | — | ✅ | `algo::DistanceFilter`: exptool's first-order Butterworth, zero phase (`filtfilt`); obstacle detection uses it |
 | IQ vector arithmetic | `acc_vector_iq_*` | — | — | `num-complex` covers it |
 | Welch PSD (two-sided, Hann, no overlap), `fftfreq`, `fftshift` | — | — | ✅ | `algo::spectrum::Welch`; shared by the speed detector and surface velocity |
 
@@ -230,7 +230,7 @@ them; `a121-dsp::algo` has all of them.
 | Parking | `_utils` | 1–2 subsweeps | ✅ | `parking`; presets, sensor/session config, calibration from tx-off frames (one frame gives both noise levels), car and obstruction processors, golden-tested with calibration |
 | Hand motion | presence processor | config swap | ✅ | `hand_motion`; example app and mode handler, swap as a returned mode; golden-tested over two wake ups; no history plot |
 | Surface velocity | `_utils` | continuous sweeps | ✅ | `surface_velocity`; app config → sensor config, processor golden-tested in both sweep modes; frames under 32 sweeps skip the double-buffering filter |
-| Obstacle detection | touchless button, `_utils` | several sensors, subsweeps | 🟡 | range-Doppler + threshold + Kalman exist; no background calibration, depth filter, robot-speed angle |
+| Obstacle detection | touchless button, `_utils` | several sensors, subsweeps | ✅ | `obstacle`; config → sensor and session configs (one group per sensor), offset and threshold calibration from frames, depth filter, range-Doppler peaks, subsweep merge, Kalman tracking, close proximity via `touchless_button`, robot-speed angle; golden-tested with 1 and 2 sensors, 2 subsweeps and close proximity; no tick time, no H5 record |
 | Cargo | distance + presence detectors | alternating configs | ✅ | `cargo`; presets, detector configs, swap schedule as a returned mode, distance results from the caller; golden-tested with a fake distance detector |
 | Bilateration | distance detector | exactly 2 sensors | ❌ | M7; needs M1 and two sensors |
 
