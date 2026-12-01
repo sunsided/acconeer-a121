@@ -10,7 +10,7 @@
 //!
 //! The crate adds what the Python tool does not have:
 //!
-//! - [`cfar`]: two-dimensional cell-averaging CFAR on a distance-velocity map.
+//! - [`cfar`]: two-dimensional order-statistic CFAR (map median) on a distance-velocity map.
 //! - [`integrate`]: non-coherent integration of maps over frames.
 //!
 //! ```mermaid
@@ -18,7 +18,7 @@
 //!     Frame --> SparseIq
 //!     SparseIq -- coherent FFT over sweeps --> Map[distance-velocity map]
 //!     Map --> Integrator[non-coherent integration over frames]
-//!     Integrator --> Cfar[2D CA-CFAR]
+//!     Integrator --> Cfar[2D OS-CFAR]
 //!     Cfar --> Detections
 //!     Frame --> Presence[presence detector]
 //! ```

@@ -28,7 +28,10 @@ const NOISE_NORM_FACTOR: f32 = 4.472_136;
 /// Time constant of the noise low-pass filter, in seconds.
 const NOISE_TIME_CONST_S: f32 = 10.0;
 
-/// Parameters of the presence detector. The defaults are the Acconeer defaults.
+/// Parameters of the presence detector.
+///
+/// The defaults are the defaults of the Acconeer presence processor. The Acconeer presence
+/// detector sets [`PresenceConfig::inter_frame_presence_timeout_s`] to 3 s on top of them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PresenceConfig {
     /// Enables detection of fast motion within a frame.
@@ -230,8 +233,10 @@ impl Presence {
         self.update_noise(&columns);
         let intra = self.update_intra(&columns);
         let inter = self.update_inter(&columns);
+        let indexes = self.update_scores(&intra, &inter);
+        // The timeout scales the new inter score, so it comes after the score update.
         self.apply_timeout();
-        let result = self.decide(intra, inter);
+        let result = self.decide(indexes, intra, inter);
         self.update_index = self.update_index.saturating_add(1);
 
         Ok(result)
@@ -315,10 +320,12 @@ impl Presence {
         self.previous_presence_score = self.inter_presence_score;
     }
 
-    /// Updates the output scores and decides presence and distance.
-    fn decide(&mut self, intra: Vec<f32>, inter: Vec<f32>) -> PresenceResult {
-        let (intra_index, intra_max) = argmax(&intra);
-        let (inter_index, inter_max) = argmax(&inter);
+    /// Updates the smoothed output scores with the largest point scores.
+    ///
+    /// Returns the point indexes of the largest intra and inter scores.
+    fn update_scores(&mut self, intra: &[f32], inter: &[f32]) -> (usize, usize) {
+        let (intra_index, intra_max) = argmax(intra);
+        let (inter_index, inter_max) = argmax(inter);
 
         let intra_sf = self.factors.intra_output;
         self.intra_presence_score =
@@ -328,6 +335,18 @@ impl Presence {
         self.inter_presence_score =
             inter_sf * self.inter_presence_score + (1.0 - inter_sf) * inter_max;
 
+        (intra_index, inter_index)
+    }
+
+    /// Decides presence and distance from the output scores.
+    ///
+    /// `indexes` holds the point indexes of the largest intra and inter scores.
+    fn decide(
+        &self,
+        (intra_index, inter_index): (usize, usize),
+        intra: Vec<f32>,
+        inter: Vec<f32>,
+    ) -> PresenceResult {
         let config = &self.config;
         let index = if config.intra_enable
             && self.intra_presence_score > config.intra_detection_threshold

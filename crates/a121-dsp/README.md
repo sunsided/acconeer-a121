@@ -4,7 +4,7 @@ Signal processing for Acconeer A121 IQ frames:
 
 - `sparse_iq`: amplitude, phase and the distance-velocity (range-Doppler) map;
 - `presence`: intra-frame and inter-frame presence detection;
-- `cfar`: two-dimensional cell-averaging CFAR on a range-Doppler map;
+- `cfar`: two-dimensional order-statistic CFAR (map median) on a range-Doppler map;
 - `integrate`: non-coherent integration of maps over frames;
 - `axes`: distance and velocity axes.
 

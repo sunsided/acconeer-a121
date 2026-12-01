@@ -12,11 +12,15 @@ from acconeer.exptool import a121
 from acconeer.exptool.a121._core.entities.containers import ResultContext
 from acconeer.exptool.a121.algo import presence, sparse_iq
 
-SPF, POINTS, FRAMES, FRAME_RATE = 16, 12, 25, 10.0
+SPF, POINTS, FRAMES, FRAME_RATE = 16, 12, 40, 10.0
+# The reflector stops moving after this frame, so the inter score falls and the timeout acts.
+MOVING_FRAMES = 10
+# Inter-frame presence timeout of the second presence processor, in seconds.
+TIMEOUT_S = 1
 
 
 def make_frames():
-    """Deterministic frames: static reflector, a moving reflector and noise."""
+    """Deterministic frames: static reflector, a reflector that moves and then stops, and noise."""
     rng = np.random.default_rng(1234)
     frames = []
     for f in range(FRAMES):
@@ -24,7 +28,7 @@ def make_frames():
         points = np.arange(POINTS)[None, :]
         static = 800 * np.exp(-((points - 3) ** 2) / 2.0)
         phase = 2 * np.pi * (0.15 * sweeps + 0.05 * f)
-        moving = 400 * np.exp(-((points - 8) ** 2) / 2.0) * np.exp(1j * phase)
+        moving = 400 * np.exp(-((points - 8) ** 2) / 2.0) * np.exp(1j * phase) * (f < MOVING_FRAMES)
         noise = rng.normal(0, 20, (SPF, POINTS)) + 1j * rng.normal(0, 20, (SPF, POINTS))
         z = np.round(static + moving + noise)
         frames.append(z)
@@ -53,8 +57,14 @@ def main():
         sensor_config=config, metadata=metadata,
         processor_config=presence._processors.ProcessorConfig(),
     )
+    pres_timeout = presence._processors.Processor(
+        sensor_config=config, metadata=metadata,
+        processor_config=presence._processors.ProcessorConfig(inter_frame_presence_timeout=TIMEOUT_S),
+    )
 
-    out = {"spf": SPF, "points": POINTS, "frame_rate": FRAME_RATE, "frames": []}
+    out = {
+        "spf": SPF, "points": POINTS, "frame_rate": FRAME_RATE, "timeout_s": TIMEOUT_S, "frames": [],
+    }
     for z in frames:
         frame_struct = np.empty(z.shape, dtype=[("real", "i2"), ("imag", "i2")])
         frame_struct["real"], frame_struct["imag"] = z.real, z.imag
@@ -65,6 +75,7 @@ def main():
         )
         s = sparse.process([{1: result}])[0][1][0]
         p = pres.process(result)
+        pt = pres_timeout.process(result)
         out["frames"].append({
             "iq": [[int(v.real), int(v.imag)] for v in z.flatten()],
             "amplitudes": s.amplitudes.tolist(),
@@ -76,6 +87,8 @@ def main():
             "inter": p.inter.tolist(),
             "detected": bool(p.presence_detected),
             "distance": float(p.presence_distance),
+            "timeout_inter_score": float(pt.inter_presence_score),
+            "timeout_detected": bool(pt.presence_detected),
         })
 
     path = pathlib.Path(__file__).with_name("golden.json")
