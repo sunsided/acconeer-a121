@@ -23,6 +23,8 @@
 //! - [`hand_motion`]: hands under a faucet, with a low power presence wake up.
 //! - [`surface_velocity`]: speed of a water surface from the Welch spectrum of a time
 //!   series.
+//! - [`cargo`]: utilization level and presence in a container, with alternating
+//!   detectors.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
 //!   search and interpolation, the distance filter, the double-buffering frame filter,
 //!   phase unwrapping, real and Welch spectra, strength and temperature models.
@@ -46,6 +48,7 @@
 pub mod algo;
 pub mod axes;
 pub mod breathing;
+pub mod cargo;
 pub mod cfar;
 pub mod distance;
 pub mod grid;

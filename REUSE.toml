@@ -15,6 +15,7 @@ path = [
     "crates/a121-dsp/src/algo/**",
     "crates/a121-dsp/src/breathing.rs",
     "crates/a121-dsp/src/breathing/**",
+    "crates/a121-dsp/src/cargo.rs",
     "crates/a121-dsp/src/distance.rs",
     "crates/a121-dsp/src/distance/**",
     "crates/a121-dsp/src/hand_motion.rs",

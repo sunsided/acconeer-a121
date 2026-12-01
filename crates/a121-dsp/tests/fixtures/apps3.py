@@ -6,11 +6,16 @@ reflectors with a known motion and Gaussian noise. Fake clients feed them to the
 applications, which drive a client themselves.
 """
 
+import types
+
 import numpy as np
 from acconeer.exptool import a121
-from acconeer.exptool.a121.algo import hand_motion, parking, surface_velocity
+from acconeer.exptool.a121.algo import cargo, hand_motion, parking, presence, surface_velocity
+from acconeer.exptool.a121.algo.cargo import _configs as cargo_configs
+from acconeer.exptool.a121.algo.cargo import _ex_app as cargo_app
 
 from apps import clean, noise, sensor_json
+from apps2 import presence_processor_json
 from detectors import BASE_STEP_M, iq_json, make_result, metadata_for
 
 SENSOR_ID = 1
@@ -325,6 +330,126 @@ def surface_golden(rng):
     return {"configs": configs, "scenarios": scenarios}
 
 
+class FakeDistanceDetector:
+    """A distance detector that gives scripted distances: the closest cargo moves closer."""
+
+    count = 0
+
+    def __init__(self, client, sensor_ids, detector_config, context):
+        self.config = detector_config
+
+    def start(self, recorder=None, _algo_group=None):
+        pass
+
+    def stop_detector(self):
+        pass
+
+    def get_next(self):
+        n = FakeDistanceDetector.count
+        FakeDistanceDetector.count += 1
+        distances = [] if n % 5 == 3 else [2.4 - 0.05 * n, 2.9]
+        FakeDistanceDetector.last = distances
+        result = types.SimpleNamespace(
+            distances=distances, processor_results=None, service_extended_result=[{SENSOR_ID: None}],
+        )
+        return {SENSOR_ID: result}
+
+
+CARGO_PRESENCE = dict(update_rate=2.0, sweeps_per_frame=6, burst_rate=0.1, inter_detection_threshold=2.0,
+                      intra_detection_threshold=1.5)
+# Cargo scenarios: which detectors run, the utilization level config, and the frames.
+CARGO_SCENARIOS = [
+    {"name": "distance_steering", "presence": True, "level": True, "level_config": dict(update_rate=1.0),
+     "frames": 40},
+    {"name": "presence_steering", "presence": True, "level": True, "level_config": dict(update_rate=0.05),
+     "frames": 46},
+    {"name": "presence_only", "presence": True, "level": False, "level_config": dict(), "frames": 44},
+    {"name": "level_only", "presence": False, "level": True, "level_config": dict(), "frames": 8},
+]
+# The person moves in the container in these presence frames (counted over all scenarios).
+CARGO_PERSON_SPANS = [(3, 8), (25, 40), (70, 76)]
+
+
+def cargo_frame_function(rng):
+    """Returns the frame function of the cargo fake client."""
+    state = {"index": 0}
+
+    def frame(config, index):
+        f = state["index"]
+        state["index"] += 1
+        spf = config.sweeps_per_frame
+        points = sum(s.num_points for s in config.subsweeps)
+        z = 300 * np.exp(1j * (0.1 + 0.3 * np.arange(points)))[None, :] + noise(rng, (spf, points), 10.0)
+        if any(start <= f < end for start, end in CARGO_PERSON_SPANS):
+            phase = rng.uniform(-np.pi, np.pi) + 0.3 * np.arange(spf)[:, None]
+            z = z + 500 * np.exp(-((np.arange(points) - 2) ** 2) / 4.0)[None, :] * np.exp(1j * phase)
+        return z, 25
+
+    return frame
+
+
+def cargo_golden(rng):
+    """Returns cargo presets and app runs with a fake distance detector."""
+    presets = []
+    for name, config in [
+        ("10_ft", cargo_configs.get_10_ft_container_config()),
+        ("20_ft", cargo_configs.get_20_ft_container_config()),
+        ("40_ft", cargo_configs.get_40_ft_container_config()),
+        ("no_lens", cargo_configs.get_no_lens_config()),
+    ]:
+        presence_config = cargo_app.ExApp.get_presence_config(
+            config.cargo_presence_config, *config.container_size.presence_range,
+        )
+        distance_config = cargo_app.ExApp.get_distance_config(
+            config.utilization_level_config, *config.container_size.distance_range,
+        )
+        presets.append({
+            "preset": name, "presence_sensor": sensor_json(presence_config.to_sensor_config()),
+            "presence_processor": presence_processor_json(presence_config),
+            "distance": {
+                "start_m": distance_config.start_m, "end_m": distance_config.end_m,
+                "update_rate": distance_config.update_rate, "signal_quality": distance_config.signal_quality,
+                "threshold_sensitivity": distance_config.threshold_sensitivity,
+                "reflector_shape": distance_config.reflector_shape.name,
+            },
+        })
+
+    cargo_app.DistanceDetector = FakeDistanceDetector
+    client = FakeClient(cargo_frame_function(rng))
+    scenarios = []
+    for s in CARGO_SCENARIOS:
+        config = cargo.ExAppConfig(
+            activate_presence=s["presence"], activate_utilization_level=s["level"],
+            cargo_presence_config=cargo.CargoPresenceConfig(**CARGO_PRESENCE),
+            utilization_level_config=cargo.UtilizationLevelConfig(**s["level_config"]),
+            container_size=cargo.ContainerSize.CONTAINER_10_FT,
+        )
+        context = cargo.ExAppContext(
+            presence_context=presence.DetectorContext(estimated_frame_rate=CARGO_PRESENCE["update_rate"]),
+            distance_context=object(),
+        )
+        app = cargo.ExApp(client=client, sensor_id=SENSOR_ID, ex_app_config=config, ex_app_context=context)
+        app.start()
+        frames = []
+        for _ in range(s["frames"]):
+            client.log = []
+            r = app.get_next()
+            frame = {"mode": r.mode.name}
+            if r.mode.name == "PRESENCE":
+                frame["iq"] = client.log[-1][0]["iq"]
+            else:
+                frame["distances"] = FakeDistanceDetector.last
+            frame.update({
+                "presence_detected": r.presence_detected,
+                "inter_presence_score": None if r.inter_presence_score is None else float(r.inter_presence_score),
+                "intra_presence_score": None if r.intra_presence_score is None else float(r.intra_presence_score),
+                "distance": r.distance, "level_m": r.level_m, "level_percent": r.level_percent,
+            })
+            frames.append(frame)
+        scenarios.append({**s, "frames": frames})
+    return {"presence": CARGO_PRESENCE, "presets": presets, "scenarios": scenarios}
+
+
 def generate():
     """Returns all golden data of this module."""
     rng = np.random.default_rng(24680)
@@ -332,4 +457,5 @@ def generate():
         "parking": parking_golden(rng),
         "hand_motion": hand_motion_golden(rng),
         "surface_velocity": surface_golden(rng),
+        "cargo": cargo_golden(rng),
     }

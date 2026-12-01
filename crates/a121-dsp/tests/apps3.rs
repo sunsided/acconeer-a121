@@ -4,6 +4,9 @@
 //! `tests/fixtures/generate.py` writes the golden data with `tests/fixtures/apps3.py`.
 
 use a121::{Frame, IdleState, Iq, Profile, SensorConfig, SubsweepConfig};
+use a121_dsp::algo::ReflectorShape;
+use a121_dsp::cargo::{self, Measurement, Mode};
+use a121_dsp::distance::DetectorResult;
 use a121_dsp::hand_motion::{self, AppMode, DetectionState};
 use a121_dsp::{parking, surface_velocity};
 use serde_json::Value;
@@ -614,6 +617,199 @@ fn surface_velocity_processor_matches_python() {
                 .unwrap();
 
             assert_surface(&r, e, &format!("surface {name} frame {index}"));
+        }
+    }
+}
+
+/// Asserts the processor parameters of a presence detector config.
+fn assert_presence_processor(config: &a121_dsp::presence::DetectorConfig, e: &Value, what: &str) {
+    let fields = [
+        (
+            config.intra_detection_threshold,
+            "intra_detection_threshold",
+        ),
+        (
+            config.inter_detection_threshold,
+            "inter_detection_threshold",
+        ),
+        (config.inter_frame_fast_cutoff_hz, "inter_frame_fast_cutoff"),
+        (config.inter_output_time_const_s, "inter_output_time_const"),
+        (config.intra_frame_time_const_s, "intra_frame_time_const"),
+    ];
+
+    for (actual, key) in fields {
+        assert_close(
+            f64::from(actual),
+            num(&e[key]),
+            TOLERANCE,
+            &format!("{what} {key}"),
+        );
+    }
+
+    assert!(
+        e["inter_frame_presence_timeout"].is_null(),
+        "{what} timeout"
+    );
+    assert_eq!(
+        config.inter_frame_presence_timeout_s, None,
+        "{what} timeout"
+    );
+}
+
+#[test]
+fn cargo_presets_match_python() {
+    let golden = golden();
+
+    for case in golden["cargo"]["presets"].as_array().unwrap() {
+        let name = case["preset"].as_str().unwrap();
+        let config = match name {
+            "10_ft" => cargo::AppConfig::container_10_ft(),
+            "20_ft" => cargo::AppConfig::container_20_ft(),
+            "40_ft" => cargo::AppConfig::container_40_ft(),
+            "no_lens" => cargo::AppConfig::no_lens(),
+            other => panic!("unknown preset {other}"),
+        };
+        let presence = config.presence_config();
+        let distance = config.distance_config();
+        let e = &case["distance"];
+
+        assert_sensor(
+            &presence.sensor_config().unwrap(),
+            &case["presence_sensor"],
+            &format!("cargo {name} presence"),
+        );
+        assert_presence_processor(
+            &presence,
+            &case["presence_processor"],
+            &format!("cargo {name}"),
+        );
+        assert_close(distance.start_m, num(&e["start_m"]), TOLERANCE, "start");
+        assert_close(distance.end_m, num(&e["end_m"]), TOLERANCE, "end");
+        assert_option(
+            distance.update_rate.map(f64::from),
+            &e["update_rate"],
+            "update rate",
+        );
+        assert_close(
+            distance.signal_quality,
+            num(&e["signal_quality"]),
+            TOLERANCE,
+            "signal quality",
+        );
+        assert_close(
+            distance.threshold_sensitivity,
+            num(&e["threshold_sensitivity"]),
+            TOLERANCE,
+            "sensitivity",
+        );
+        assert_eq!(e["reflector_shape"].as_str(), Some("PLANAR"));
+        assert_eq!(distance.reflector_shape, ReflectorShape::Planar);
+    }
+}
+
+/// Builds the cargo config of a scenario.
+fn cargo_config(presence: &Value, scenario: &Value) -> cargo::AppConfig {
+    let mut utilization_level = cargo::UtilizationLevelConfig::default();
+
+    if let Some(rate) = scenario["level_config"]["update_rate"].as_f64() {
+        utilization_level.update_rate = as_f32(rate);
+    }
+
+    cargo::AppConfig {
+        activate_presence: boolean(&scenario["presence"]),
+        presence: cargo::PresenceConfig {
+            update_rate: as_f32(num(&presence["update_rate"])),
+            sweeps_per_frame: int(&presence["sweeps_per_frame"]),
+            burst_rate: num(&presence["burst_rate"]),
+            inter_detection_threshold: as_f32(num(&presence["inter_detection_threshold"])),
+            intra_detection_threshold: as_f32(num(&presence["intra_detection_threshold"])),
+            ..cargo::PresenceConfig::default()
+        },
+        activate_utilization_level: boolean(&scenario["level"]),
+        utilization_level,
+        container_size: cargo::ContainerSize::Container10Ft,
+    }
+}
+
+/// Returns a distance detector result with the golden distances.
+fn distance_result(distances: &Value) -> DetectorResult {
+    let distances = nums(distances);
+
+    DetectorResult {
+        strengths: vec![0.0; distances.len()],
+        distances,
+        near_edge_status: false,
+        calibration_needed: false,
+        temperature: 25,
+        processor_results: Vec::new(),
+    }
+}
+
+/// Asserts an optional `f32` score against a JSON number or `null`.
+fn assert_score(actual: Option<f32>, expected: &Value, what: &str) {
+    match (actual, expected.as_f64()) {
+        (Some(a), Some(e)) => assert_close(f64::from(a), e, PRESENCE_TOLERANCE, what),
+        (None, None) => {}
+        _ => panic!("{what}: {actual:?} != {expected}"),
+    }
+}
+
+/// Asserts a cargo result against a golden frame.
+fn assert_cargo(r: &cargo::AppResult, e: &Value, what: &str) {
+    assert_eq!(
+        r.presence_detected,
+        e["presence_detected"].as_bool(),
+        "{what} presence"
+    );
+    assert_score(
+        r.inter_presence_score,
+        &e["inter_presence_score"],
+        &format!("{what} inter"),
+    );
+    assert_score(
+        r.intra_presence_score,
+        &e["intra_presence_score"],
+        &format!("{what} intra"),
+    );
+    assert_option(r.distance_m, &e["distance"], &format!("{what} distance"));
+    assert_option(r.level_m, &e["level_m"], &format!("{what} level"));
+    assert_option(
+        r.level_percent,
+        &e["level_percent"],
+        &format!("{what} percent"),
+    );
+}
+
+#[test]
+fn cargo_app_matches_python() {
+    let golden = golden();
+    let presence = &golden["cargo"]["presence"];
+
+    for scenario in golden["cargo"]["scenarios"].as_array().unwrap() {
+        let name = scenario["name"].as_str().unwrap();
+        let config = cargo_config(presence, scenario);
+        let mut app = cargo::App::new(&config, BASE_STEP_M).unwrap();
+
+        for (index, e) in scenario["frames"].as_array().unwrap().iter().enumerate() {
+            let what = format!("cargo {name} frame {index}");
+            let r = match e["mode"].as_str().unwrap() {
+                "PRESENCE" => {
+                    assert_eq!(app.mode(), Mode::Presence, "{what} mode");
+                    let points = app.presence_sensor_config().unwrap().sweep_points();
+                    let iq = samples(&e["iq"]);
+                    let frame = Frame::new(&iq, usize::try_from(points).unwrap()).unwrap();
+                    app.process(Measurement::Presence(&frame)).unwrap()
+                }
+                "DISTANCE" => {
+                    assert_eq!(app.mode(), Mode::Distance, "{what} mode");
+                    let result = distance_result(&e["distances"]);
+                    app.process(Measurement::Distance(&result)).unwrap()
+                }
+                other => panic!("unknown mode {other}"),
+            };
+
+            assert_eq!(r.switch_to.is_some(), r.mode != app.mode(), "{what} switch");
+            assert_cargo(&r, e, &what);
         }
     }
 }
