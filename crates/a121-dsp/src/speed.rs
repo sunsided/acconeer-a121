@@ -351,6 +351,10 @@ impl Processor {
         }
 
         let segment_length = (sweeps_per_frame / num_segments).max(2);
+        if sweeps_per_frame < segment_length {
+            // A frame of this config could never fill one segment.
+            return Err(SpeedError::Value);
+        }
         let n = count_to_f64(segment_length);
         let window: Vec<f64> = (0..segment_length)
             .map(|i| 0.5 - 0.5 * (2.0 * PI * count_to_f64(i) / n).cos())
@@ -614,6 +618,10 @@ mod tests {
         }
         assert_eq!(
             Processor::new(0, 1000.0, 4, 2.0).err(),
+            Some(SpeedError::Value)
+        );
+        assert_eq!(
+            Processor::new(1, 1000.0, 4, 2.0).err(),
             Some(SpeedError::Value)
         );
     }
