@@ -1,0 +1,95 @@
+version: '3'
+
+vars:
+  PORT: '{{ .PORT | default "/dev/ttyUSB0" }}'
+  FRAMES: '{{ .FRAMES | default "20" }}'
+
+tasks:
+  default:
+    cmds:
+      - task --list --sort=none
+    silent: true
+
+  build:
+    desc: Build all crates, tests and examples
+    preconditions: &cargo
+      - sh: command -v cargo
+        msg: "cargo not found — install Rust from https://rustup.rs/"
+    cmds:
+      - cargo build --workspace --all-targets
+
+  test:
+    desc: Run all tests, including doctests (pass extra args after --)
+    preconditions: *cargo
+    cmds:
+      - cargo test --workspace {{.CLI_ARGS}}
+
+  fmt:
+    desc: Format all code
+    aliases: [format]
+    preconditions: *cargo
+    cmds:
+      - cargo fmt --all
+
+  fmt:check:
+    desc: Check formatting without changes
+    preconditions: *cargo
+    cmds:
+      - cargo fmt --all -- --check
+
+  lint:
+    desc: Run pedantic clippy, warnings are errors
+    preconditions: *cargo
+    cmds:
+      - cargo clippy --workspace --all-targets -- -D warnings
+
+  lint:fix:
+    desc: Apply clippy fixes
+    aliases: [fix]
+    preconditions: *cargo
+    cmds:
+      - cargo clippy --workspace --all-targets --fix --allow-dirty --allow-staged
+
+  docs:
+    desc: Build docs, private items included, warnings are errors
+    preconditions: *cargo
+    env:
+      RUSTDOCFLAGS: -D warnings
+    cmds:
+      - cargo doc --workspace --no-deps --document-private-items
+
+  docs:open:
+    desc: Build and open docs
+    preconditions: *cargo
+    cmds:
+      - cargo doc --workspace --no-deps --document-private-items --open
+
+  check:
+    desc: Run all static checks (format, lint, docs)
+    cmds:
+      - task: fmt:check
+      - task: lint
+      - task: docs
+
+  ci:
+    desc: Run the full CI sequence (checks, then tests)
+    cmds:
+      - task: check
+      - task: test
+
+  run:dump:
+    desc: Stream frames from the Exploration Server (PORT=/dev/ttyUSB0 FRAMES=20)
+    preconditions:
+      - sh: command -v cargo
+        msg: "cargo not found — install Rust from https://rustup.rs/"
+      - sh: test -e "{{.PORT}}"
+        msg: "{{.PORT}} not found — connect the XE125 over USB or set PORT=/dev/ttyACM0"
+    cmds:
+      - cargo run -p a121-exploration --example dump -- {{.PORT}} {{.FRAMES}}
+
+  clean:
+    desc: Remove build output
+    status:
+      - test ! -d target
+    cmds:
+      - cargo clean
