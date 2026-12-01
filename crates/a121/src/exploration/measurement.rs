@@ -14,7 +14,8 @@ pub struct SensorResult {
     /// The tick of [`SensorResult::info`] unwrapped across `u32` wraps.
     ///
     /// The count is monotonic for the life of the [`Client`](super::Client), see
-    /// [`TickUnwrapper`].
+    /// [`TickUnwrapper`]. The unwrapper advances with every measurement the client decodes,
+    /// whether or not the caller keeps it, so dropping measurements does not break the count.
     pub unwrapped_tick: u64,
     /// The IQ points in sweep-major order. The length is a multiple of `sweep_len`.
     data: Vec<Iq>,

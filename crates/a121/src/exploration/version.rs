@@ -326,6 +326,19 @@ mod tests {
         ));
         assert_eq!(Features::of(v("a121-v1.14.0")).unwrap(), Features::LATEST);
 
+        // PEP 440: a release candidate of 1.9.1 sorts after its dev builds, so it has the key;
+        // a dev build on top of a 1.9.0 candidate (1.9.0rc2.dev50) does not.
+        assert!(
+            Features::of(v("a121-v1.9.1-rc1"))
+                .unwrap()
+                .iq_imbalance_compensation
+        );
+        assert!(
+            !Features::of(v("a121-v1.9.0-rc1-50-gabc"))
+                .unwrap()
+                .iq_imbalance_compensation
+        );
+
         let before_iq = Features::of(v("a121-v1.9.0-83-gabc")).unwrap();
         assert!(before_iq.prf_15_6_mhz && !before_iq.iq_imbalance_compensation);
         assert!(
