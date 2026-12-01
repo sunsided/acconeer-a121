@@ -14,7 +14,7 @@ desktop radar views.
 |---|---|---|
 | [`a121`](crates/a121) | yes | Sensor and subsweep configuration with the SDK's validation rules, metadata, result info, IQ frames; feature `exploration` adds the Exploration Server client (serial or TCP, needs `std`) |
 | [`a121-rss`](crates/a121-rss) | yes | Bindings to Acconeer's RSS library for firmware that drives the sensor over SPI; needs the licensed SDK, which is not included (not published) |
-| [`a121-dsp`](crates/a121-dsp) | no | Range-Doppler map, 2D OS-CFAR, non-coherent integration, presence detector |
+| [`a121-dsp`](crates/a121-dsp) | yes (`alloc`) | Range-Doppler map, 2D OS-CFAR, non-coherent integration, presence detector |
 | [`xm125-registers`](crates/xm125-registers) | yes | Typed register map of the XM125 I²C applications (distance, presence, breathing, cargo) |
 | [`xm125`](crates/xm125) | yes | `embedded-hal` 1.0 driver for the XM125 I²C applications |
 | [`xm125-sim`](crates/xm125-sim) | no | Register-level model of the XM125 I²C applications for host tests on [`fake-bus`](https://crates.io/crates/fake-bus) (not published) |
