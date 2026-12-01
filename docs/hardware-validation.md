@@ -146,8 +146,21 @@ bootloader (DFU), because SWD did not attach (see below); there is no defmt log 
         frames (60 to 135) where the person was out of range. Static scene: 0 targets
         before and after.
       - Follow-up: one person gives up to 14 local peaks per frame (body parts at different
-        speeds), so the tracker opens several tracks per person. Clustering of detections
-        is not done yet.
+        speeds), so the tracker opens several tracks per person.
+      - **Outcome (feature/detection-clustering):** the pipeline now groups the targets of
+        one frame before the tracker (`radar::cluster`). Two targets are linked if they are
+        at most 0.3 m apart in distance and 0.5 m/s in velocity. Each connected group
+        becomes one target at its power-weighted centroid. Replay of the person recording
+        (245 frames, 139 with targets, 4.09 targets per such frame, up to 14):
+        - Clusters per frame with targets: before 4.09 (max 14), after 1.11 (max 3). The
+          person gives more than one cluster in 14 frames, before in 114.
+        - Live tracks per frame, over all 245 frames: before 3.80 on average, max 16 (the track limit, in 2
+          frames). After 0.82, max 3.
+        - Confirmed tracks: before 5.48 per frame with a confirmed track and 43 track IDs;
+          after 1.25 and 7 track IDs. A second confirmed track remains in 30 frames. These
+          come from fast velocity reversals, which leave the tracker gate; the old track
+          then coasts for 5 frames. Tracker tuning, not clustering.
+        - Static scene: 0 targets, 0 clusters and 0 tracks, as before.
       - Presence: the Rust port matches exptool's presence processor on both recordings
         (scores within 5e-5, the same decision in every frame). The static scene never
         reports presence (intra at most 1.18 of 1.3, inter at most 0.91 of 1.0). The false
