@@ -1,0 +1,42 @@
+[package]
+name = "a121-rss"
+description = "no_std Rust bindings to Acconeer's A121 RSS library (the SDK is not included)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["radar", "acconeer", "a121", "no-std", "embedded"]
+categories = ["embedded", "no-std", "hardware-support"]
+# The crate links Acconeer's licensed RSS library. Never publish it.
+publish = false
+
+[features]
+## Wait for the sensor interrupt with `embedded-hal-async`.
+async = ["dep:embedded-hal-async"]
+
+[dependencies]
+a121.workspace = true
+embedded-hal.workspace = true
+embedded-hal-async = { workspace = true, optional = true }
+heapless.workspace = true
+
+# The RSS library exists only for ARM; the HAL slot needs a critical section there.
+[target.'cfg(target_arch = "arm")'.dependencies]
+critical-section.workspace = true
+
+[build-dependencies]
+bindgen = "0.72"
+
+# The workspace forbids unsafe code. This crate needs it for the C library, so it denies
+# unsafe code instead and allows it only in the `ffi` and `hal` modules.
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_docs_in_private_items = "warn"
+mod_module_files = "deny"

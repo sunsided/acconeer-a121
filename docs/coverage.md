@@ -23,7 +23,7 @@ Layers (columns):
 
 - **model**: types and validation in `a121` (no_std).
 - **expl**: Exploration Server client (`a121`, feature `exploration`).
-- **rss**: direct sensor access through Acconeer's RSS library (`a121-rss`, planned).
+- **rss**: direct sensor access through Acconeer's RSS library (`a121-rss`).
 - **i2c**: XM125 I²C applications (`xm125-registers`, `xm125`, `xm125-sim`).
 - **native**: own Rust implementation (`a121-dsp`).
 
@@ -37,21 +37,21 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 
 | Capability | SDK | model | expl | rss | Notes |
 |---|---|---|---|---|---|
-| Number of subsweeps (1–4) | `acc_config_num_subsweeps_*` | ✅ | ✅ | ❌ | |
-| Sweeps per frame | `acc_config_sweeps_per_frame_*` | ✅ | ✅ | ❌ | |
-| Sweep rate | `acc_config_sweep_rate_*` | ✅ | ✅ | ❌ | `Option`, `None` = off |
-| Frame rate | `acc_config_frame_rate_*` | ✅ | ✅ | ❌ | `Option`, `None` = off |
-| Continuous sweep mode | `acc_config_continuous_sweep_mode_*` | ✅ | ✅ | ❌ | |
-| Double buffering | `acc_config_double_buffering_*` | ✅ | ✅ | ❌ | |
-| Inter-frame / inter-sweep idle state | `acc_config_inter_*_idle_state_*` | ✅ | ✅ | ❌ | ordering validated |
-| Start point, number of points, step length | `acc_config*_start_point_*` etc. | ✅ | ✅ | ❌ | step-length rule validated |
-| Profile 1–5 | `acc_config*_profile_*` | ✅ | ✅ | ❌ | |
-| HWAAS (1–511) | `acc_config*_hwaas_*` | ✅ | ✅ | ❌ | |
-| Receiver gain (0–23) | `acc_config*_receiver_gain_*` | ✅ | ✅ | ❌ | |
-| Enable TX, loopback | `acc_config*_enable_tx_*`, `*_enable_loopback_*` | ✅ | ✅ | ❌ | loopback vs. profile 2 validated |
-| Phase enhancement, IQ imbalance compensation | `acc_config*_phase_enhancement_*` etc. | ✅ | ✅ | ❌ | |
-| PRF (6 values) | `acc_config*_prf_*` | ✅ | ✅ | ❌ | 19.5 MHz needs profile 1; MMD/MUR helpers |
-| Validation | (inside RSS) | ✅ | — | ❌ | own rules in `config/error.rs`; cross-check against RSS once M2 lands |
+| Number of subsweeps (1–4) | `acc_config_num_subsweeps_*` | ✅ | ✅ | ✅ | |
+| Sweeps per frame | `acc_config_sweeps_per_frame_*` | ✅ | ✅ | ✅ | |
+| Sweep rate | `acc_config_sweep_rate_*` | ✅ | ✅ | ✅ | `Option`, `None` = off |
+| Frame rate | `acc_config_frame_rate_*` | ✅ | ✅ | ✅ | `Option`, `None` = off |
+| Continuous sweep mode | `acc_config_continuous_sweep_mode_*` | ✅ | ✅ | ✅ | |
+| Double buffering | `acc_config_double_buffering_*` | ✅ | ✅ | ✅ | |
+| Inter-frame / inter-sweep idle state | `acc_config_inter_*_idle_state_*` | ✅ | ✅ | ✅ | ordering validated |
+| Start point, number of points, step length | `acc_config*_start_point_*` etc. | ✅ | ✅ | ✅ | step-length rule validated |
+| Profile 1–5 | `acc_config*_profile_*` | ✅ | ✅ | ✅ | |
+| HWAAS (1–511) | `acc_config*_hwaas_*` | ✅ | ✅ | ✅ | |
+| Receiver gain (0–23) | `acc_config*_receiver_gain_*` | ✅ | ✅ | ✅ | |
+| Enable TX, loopback | `acc_config*_enable_tx_*`, `*_enable_loopback_*` | ✅ | ✅ | ✅ | loopback vs. profile 2 validated |
+| Phase enhancement, IQ imbalance compensation | `acc_config*_phase_enhancement_*` etc. | ✅ | ✅ | ✅ | |
+| PRF (6 values) | `acc_config*_prf_*` | ✅ | ✅ | ✅ | 19.5 MHz needs profile 1; MMD/MUR helpers |
+| Validation | (inside RSS) | ✅ | — | 🟡 | own rules in `config/error.rs`; `a121-rss` runs them before RSS, which checks again on prepare; no cross-check test yet |
 | Config logging | `acc_config_log` | ✅ | — | — | `Debug` |
 
 ## 2. Sessions: groups and multiple sensors
@@ -66,28 +66,28 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 
 | Capability | SDK | expl | rss | Notes |
 |---|---|---|---|---|
-| Create / destroy sensor | `acc_sensor_create`, `_destroy` | 🟡 | ❌ | the server owns the sensor |
-| Calibrate | `acc_sensor_calibrate` | 🟡 | ❌ | implicit in server setup |
-| Calibration info (temperature) | `acc_sensor_get_cal_info` | ✅ | ❌ | `Metadata::calibration_temperature`, `CalibrationInfo::temperature` |
-| Validate calibration | `acc_sensor_validate_calibration` | ❌ | ❌ | |
-| Store / restore calibration result | `acc_cal_result_t` | ✅ | ❌ | expl: `Client::calibrations` / `setup_with_calibrations`; needed for low-power use |
-| Prepare | `acc_sensor_prepare` | 🟡 | ❌ | server `setup` |
-| Measure, wait for interrupt, read | `acc_sensor_measure`, `_read` | 🟡 | ❌ | server streaming |
-| Sensor connected | `acc_sensor_connected` | 🟡 | ❌ | from server sensor info |
-| Sensor status dump | `acc_sensor_status` | ❌ | ❌ | |
-| Hibernate on / off | `acc_sensor_hibernate_*` | ❌ | ❌ | |
-| HAL: SPI transfer, max transfer size, memory, log | `acc_hal_a121_t` | — | ❌ | M2, over embedded-hal 1.0 |
-| HAL integration: supply, enable, interrupt, sensor count | `acc_hal_integration_*` | — | ❌ | M2/M3 |
-| Log level | `acc_rss_set_log_level` | ❌ | ❌ | |
-| Buffer size for a config | `acc_rss_get_buffer_size` | — | ❌ | model has a point budget, not bytes |
-| Assembly test (6 hardware tests) | `acc_rss_assembly_test_*` | — | ❌ | M2/M3 diagnostics |
-| RSS version | `acc_version_get*` | 🟡 | ❌ | string from server, no hex |
+| Create / destroy sensor | `acc_sensor_create`, `_destroy` | 🟡 | ✅ | the server owns the sensor |
+| Calibrate | `acc_sensor_calibrate` | 🟡 | ✅ | implicit in server setup |
+| Calibration info (temperature) | `acc_sensor_get_cal_info` | ✅ | ✅ | `Metadata::calibration_temperature`, `CalibrationInfo::temperature` |
+| Validate calibration | `acc_sensor_validate_calibration` | ❌ | ✅ |  |
+| Store / restore calibration result | `acc_cal_result_t` | ✅ | ✅ | expl: `Client::calibrations` / `setup_with_calibrations`; needed for low-power use |
+| Prepare | `acc_sensor_prepare` | 🟡 | ✅ | server `setup` |
+| Measure, wait for interrupt, read | `acc_sensor_measure`, `_read` | 🟡 | ✅ | server streaming |
+| Sensor connected | `acc_sensor_connected` | 🟡 | ✅ | from server sensor info |
+| Sensor status dump | `acc_sensor_status` | ❌ | ✅ |  |
+| Hibernate on / off | `acc_sensor_hibernate_*` | ❌ | ✅ |  |
+| HAL: SPI transfer, max transfer size, memory, log | `acc_hal_a121_t` | — | 🟡 | over embedded-hal 1.0 `SpiDevice`; no 16-bit transfer, fixed max transfer size, log without format arguments, one SPI device for all sensor IDs |
+| HAL integration: supply, enable, interrupt, sensor count | `acc_hal_integration_*` | — | 🟡 | `SensorPins`: enable, interrupt (polled or async); no supply control; one sensor |
+| Log level | `acc_rss_set_log_level` | ❌ | ✅ |  |
+| Buffer size for a config | `acc_rss_get_buffer_size` | — | ✅ | model has a point budget, not bytes |
+| Assembly test (6 hardware tests) | `acc_rss_assembly_test_*` | — | ✅ | M2/M3 diagnostics |
+| RSS version | `acc_version_get*` | 🟡 | ✅ | string from server, no hex |
 
 ## 4. Processing, metadata and results
 
 | Capability | SDK | model | native | Notes |
 |---|---|---|---|---|
-| Processing create / execute | `acc_processing_*` | 🟡 | — | IQ decoding on the host (`iq.rs`) |
+| Processing create / execute | `acc_processing_*` | 🟡 | — | IQ decoding on the host (`iq.rs`); `a121-rss` runs RSS processing on the target |
 | Metadata: frame/sweep length, subsweep offsets/lengths, max sweep rate, high-speed mode | `acc_processing_metadata_t` | ✅ | — | plus base step length, tick period |
 | Result: saturated, frame delayed, calibration needed, temperature, frame | `acc_processing_result_t` | ✅ | — | plus tick |
 | Complex int16 IQ | `acc_int16_complex_t` | ✅ | — | |

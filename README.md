@@ -13,6 +13,7 @@ desktop radar views.
 | Crate | `no_std` | What it does |
 |---|---|---|
 | [`a121`](crates/a121) | yes | Sensor and subsweep configuration with the SDK's validation rules, metadata, result info, IQ frames; feature `exploration` adds the Exploration Server client (serial or TCP, needs `std`) |
+| [`a121-rss`](crates/a121-rss) | yes | Bindings to Acconeer's RSS library for firmware that drives the sensor over SPI; needs the licensed SDK, which is not included (not published) |
 | [`a121-dsp`](crates/a121-dsp) | no | Range-Doppler map, 2D CA-CFAR, non-coherent integration, presence detector |
 | [`xm125-registers`](crates/xm125-registers) | yes | Typed register map of the XM125 I²C applications (distance detector, common registers) |
 | [`xm125`](crates/xm125) | yes | `embedded-hal` 1.0 driver for the XM125 I²C distance detector |
@@ -30,6 +31,8 @@ The `radar` crate builds two binaries (features `tui` and `gui`, both on by defa
   and presence, in the terminal.
 - **`radar-gui`**: the same views on physical axes (egui), plus a live editor for the
   sensor configuration.
+
+![radar-gui with a person walking in front of an XE125: range profile, waterfall and range-Doppler map](docs/images/radar-gui.jpg)
 
 Both read a live Exploration Server or replay a recording:
 

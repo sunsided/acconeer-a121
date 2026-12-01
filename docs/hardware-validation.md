@@ -9,25 +9,15 @@ Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
 ### Exploration Server client gaps (M4)
 
-Firmware: stock Exploration Server, XE125 on `/dev/ttyUSB0`.
+Firmware: stock Exploration Server. Run the automated part with
+`A121_PORT=/dev/ttyUSB0 cargo test -p a121 --features exploration --test hardware -- --ignored --test-threads=1`.
 
-- [ ] Connect with `cargo run -p a121 --example dump --features exploration -- /dev/ttyUSB0`.
-  The system info shows `"sensor":"a121"` and an RSS version that parses (for example
-  `a121-v1.14.0`). The sensor list has sensor 1 connected.
-- [ ] Sensor check: connect to a server with the sensor not detected (if a board without a
-  working sensor is at hand). Expect `Error::NoSensor`, not a hang or a setup error.
-- [ ] Baud rate: `open_serial` raises the rate to `max_baudrate` and streams frames.
-  `set_baud_rate(9600)` and `set_baud_rate(max + 1)` fail with `Error::BaudRate` and the
-  link keeps working.
-- [ ] Calibration reuse across two setups: `setup` once, store `client.calibrations()`
-  (expect one entry for sensor 1 with a plausible temperature), then
-  `setup_with_calibrations` with the stored entry. The second setup succeeds, the frames
-  look the same, and `calibration_needed` stays `false`.
-- [ ] Server error context: set up a config the server rejects (for example a too large
-  `num_points`). The `Error::Server` text carries the RSS error log in parentheses, and
-  `take_logs()` returns the log lines.
-- [ ] Link timeout: stream with `update_rate` 0.2 Hz (5 s period) for a few frames. No
-  timeout occurs (the link timeout is 8.5 s), and the link is back at 2 s after `stop`.
+- [ ] Sensor check: connect to a server whose sensor is not detected (needs a board without a
+  working sensor). Expect `Error::NoSensor`, not a hang or a setup error.
+- [ ] Server error context: set up a config that passes local validation but that the server
+  rejects. The `Error::Server` text carries the RSS error log in parentheses, and
+  `take_logs()` returns the log lines. No such config found yet; local validation catches
+  the obvious ones.
 - [ ] Not practical here: a run past the u32 tick wrap. At 1000 ticks per second the wrap
   comes after about 49.7 days. Coverage relies on the unit tests of `a121::TickUnwrapper`
   and the scripted-server test in `crates/a121/tests/session.rs`.
@@ -38,10 +28,43 @@ Firmware: stock Exploration Server, XE125 on `/dev/ttyUSB0`.
 
 Firmware: stock Exploration Server.
 
-- [ ] `cargo run -p a121 --example dump --features exploration -- /dev/ttyACM0` still streams
-  single-sensor frames of the expected shape (regression of the `setup_single` path).
-- [ ] `radar-tui` and `radar-gui` run live against the XE125 as before.
-- [ ] Record a session with `radar` and replay it (format version 2).
-- [ ] Replay a recording made before #7 (format version 1).
 - [ ] Not testable here: a real multi-sensor server (needs a board with several A121s, such as an XE121).
   Coverage relies on the scripted-server test in `crates/a121/tests/session.rs`.
+
+### `a121-rss` (#8)
+
+Needs the M3 firmware (`firmware/xm125-fw`) on the XM125's STM32L431. This replaces the
+stock firmware, so schedule it for when someone is at the bench.
+
+- [ ] The firmware links against `libacconeer_a121.a` (first time the bindings are linked).
+- [ ] The RSS log callback prints sensible messages. The crate types the variadic C log function
+  as a 3-argument function, which is sound on ARM AAPCS but not yet run.
+- [ ] RSS frees memory through `mem_free` with the pointers `mem_alloc` handed out (allocator header).
+- [ ] Calibration, prepare, measure and read give frames that match the Exploration Server on a
+  fixed reflector.
+- [ ] Assembly test passes all six tests on a healthy module.
+- [ ] Hibernate and wake keep producing valid frames.
+
+## Done
+
+- 2026-12-01, M4, stock Exploration Server (RSS a121-v1.14.0), `tests/hardware.rs`:
+  - Connect with the strict checks (`sensor` is `a121`, RSS version parses, sensor 1 connected).
+  - Baud rates 9600 and max + 1 are rejected with `Error::BaudRate`; streaming works after.
+  - Calibration reuse: one stored calibration for sensor 1; a second setup with it streams
+    without `calibration_needed`.
+  - Streaming at a 0.2 Hz update rate does not time out.
+  - The `dump` example still streams.
+- 2026-12-01, #7, stock Exploration Server (RSS a121-v1.14.0):
+  - The `dump` example streams single-sensor frames (16 sweeps × 120 points, 26 °C).
+  - `radar-tui` ran live with `--record`.
+  - A version 2 recording replays.
+  - A version 1 recording made with the pre-#7 binary replays.
+  - `radar-gui` live, range-Doppler preset (profile 2, 0.15–1.34 m, 32 sweeps at 1 kHz, 10 Hz):
+    one person standing (peak and presence at 0.66 m), one person moving (Doppler up to
+    about +0.8 m/s), and two people standing (peaks near 0.3 m and 0.9 m). Presence followed
+    the person in all three.
+    - **Finding:** CFAR reported 0 targets and 0 tracks in all three, including the moving
+      person, although the range-Doppler map showed clear moving energy. Standing people at
+      0 m/s are expected to be dropped (min. speed 0.05 m/s), but the moving person is not.
+      To investigate: the CFAR threshold of 12 dB with 2/6 training cells over a blob smeared
+      by 3-frame integration, and the min-speed mask.
