@@ -5,6 +5,12 @@ and where it came from. Remove an entry once it passes; open an issue or PR if i
 
 Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
+> **Measurements of Acconeer's firmware are references, not benchmarks.** Some entries
+> record values measured with the stock Exploration Server (frame interval, noise floor,
+> peak level). They are only used as a reference to check that our own implementation
+> behaves the same on the same hardware. They are not performance comparisons or ratings
+> of Acconeer's software, and they must not be published or used as such.
+
 ## Pending
 
 ### Exploration Server client gaps (M4)

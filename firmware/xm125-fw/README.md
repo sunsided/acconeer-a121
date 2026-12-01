@@ -10,7 +10,8 @@ cargo run -p a121 --example dump --features exploration -- /dev/ttyUSB0
 task run:tui
 ```
 
-> **Status: built, not yet run on hardware.** See the `xm125-fw` entry in
+> **Status: runs on an XE125 (first run 2026-12-01), flashed over the UART ROM bootloader.**
+> SWD and the defmt log are not working yet. See the `xm125-fw` entries in
 > [`docs/hardware-validation.md`](../../docs/hardware-validation.md).
 
 ## Build
@@ -78,6 +79,19 @@ ST ROM bootloader in system memory, which the Acconeer flash tool uses. `memory.
 therefore uses the same layout, and flashing over SWD overwrites the whole application
 area. The ROM bootloader stays, so the stock firmware can always come back.
 
+## Flash without a debug probe
+
+The ST ROM bootloader takes the image over the XE125 USB port, as for the stock firmware.
+Put the module into DFU mode (hold DFU, press and release RESET, release DFU), then:
+
+```sh
+task xfw:build
+llvm-objcopy -O binary target/thumbv7em-none-eabihf/release/xm125-fw xm125-fw.bin
+python3 -m acconeer.exptool.flash flash XE125 --image xm125-fw.bin --port /dev/ttyUSB0
+```
+
+Press RESET to start it. There is no defmt log this way.
+
 ## Flash and run (needs hardware)
 
 ```sh
@@ -97,6 +111,11 @@ SWD wiring of the debug probe (CMSIS-DAP, for example a DAP-Link):
 **To confirm at the bench:** the SDK documentation names SWD debuggers (J-Link, ST-LINK)
 but does not show the XE125 debug header. Find the header and its pin order in the XE125
 user guide or schematic before you connect the probe. Power the board over USB.
+
+## Provenance
+
+[`docs/DIARY.md`](../../docs/DIARY.md) records which sources this was built from and what was not
+done (no disassembly, no SDK files in the repository).
 
 ## Restore the stock firmware
 
