@@ -35,6 +35,10 @@ required-features = ["exploration"]
 name = "session"
 required-features = ["exploration"]
 
+[[test]]
+name = "hardware"
+required-features = ["exploration"]
+
 [package.metadata.docs.rs]
 all-features = true
 

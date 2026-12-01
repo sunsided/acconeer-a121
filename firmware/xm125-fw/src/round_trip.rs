@@ -116,7 +116,7 @@ fn client_session_against_encoders() {
     assert_eq!(client.system_info().rss_version(), Some("a121-v1.14.0"));
     assert_eq!(client.system_info().ticks_per_second(), Some(1000));
     assert_eq!(client.system_info().max_baudrate(), Some(2_000_000));
-    assert!(client.sensor_info().unwrap()[0].connected);
+    assert!(client.sensor_info()[0].connected);
     client.set_baud_rate(2_000_000).unwrap();
 
     let metadata = client.setup_single(&test_config(), Some(5.0)).unwrap();

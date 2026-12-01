@@ -12,7 +12,7 @@ fn main() -> Result<(), Error> {
 
     let mut client = Client::open_serial(&port)?;
     println!("system info: {:?}", client.system_info().raw);
-    println!("sensors: {:?}", client.sensor_info()?);
+    println!("sensors: {:?}", client.sensor_info());
 
     let config = demo_config();
     let metadata = client.setup_single(&config, None)?.clone();

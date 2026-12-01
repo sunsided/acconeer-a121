@@ -17,11 +17,13 @@
 //! ```mermaid
 //! sequenceDiagram
 //!     Host->>Server: get_system_info
-//!     Server-->>Host: system_info
+//!     Server-->>Host: system_info (sensor a121, RSS version)
+//!     Host->>Server: get_sensor_info
+//!     Server-->>Host: sensor_info (one sensor or more connected)
 //!     Host->>Server: set_uart_baudrate (serial only)
 //!     Server-->>Host: ok, set baudrate
-//!     Host->>Server: setup (session config)
-//!     Server-->>Host: metadata, tick_period
+//!     Host->>Server: setup (session config, stored calibrations)
+//!     Server-->>Host: metadata, tick_period, calibration_info
 //!     Host->>Server: start_streaming
 //!     Server-->>Host: start
 //!     loop each frame
@@ -30,19 +32,37 @@
 //!     Host->>Server: stop_streaming
 //!     Server-->>Host: stop
 //! ```
+//!
+//! The server can send log lines at any time. The client keeps the most recent ones (see
+//! [`Client::take_logs`]) and appends the last error log to a server error.
+//!
+//! Older servers lack some features. The client derives them from the RSS version and
+//! rejects a setup that the server cannot do, like the Python tool.
 mod client;
 mod error;
 mod link;
+mod measurement;
 mod protocol;
+mod stream;
+mod system_info;
+mod version;
 mod wire;
 
-pub use client::{Client, Measurement, SensorResult, SystemInfo};
+use std::time::Duration;
+
+pub use client::Client;
 pub use error::Error;
 pub use link::Link;
-pub use protocol::SensorInfo;
+pub use measurement::{Measurement, SensorResult};
+pub use protocol::{CalibrationInfo, SensorInfo, ServerLog};
+pub use system_info::SystemInfo;
+pub use version::RssVersion;
 
 /// Sensor ID of the only sensor on an XM125 module.
 pub const XM125_SENSOR_ID: u8 = 1;
 
 /// Baud rate the Exploration Server uses after reset.
 pub const DEFAULT_BAUDRATE: u32 = 115_200;
+
+/// Read timeout of a link outside a streaming session (Python tool value).
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(2);
