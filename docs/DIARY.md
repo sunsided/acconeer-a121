@@ -179,6 +179,12 @@ it was part of that agent's written task.
   register interfaces. It is not derived from Acconeer code. The breathing analysis and the
   cargo algorithms are not modelled: the model reports the rate and the distances that the
   test sets.
+- Review of PR #20: the same four files were read again, and no other SDK file. Facts
+  checked: the cargo status has no bit 9 (its header defines 18 status fields, bits 0 to 8
+  and 10 to 18), so bit 9 stays reserved and out of the error mask. The setup examples of
+  both user guides accept a configuration only if the status equals all eight OK bits. The
+  driver now requires all eight OK bits for these two applications, not only
+  `CONFIG_APPLY_OK`. The presence detector keeps its check; its guide was not read again.
 - No disassembly, decompilation or inspection of firmware images
   (`i2c_ref_app_breathing.bin`, `i2c_example_cargo.bin` or any other) took place. Neither
   app has been flashed or run on hardware yet; the bench checks are listed in

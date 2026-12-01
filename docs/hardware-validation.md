@@ -67,7 +67,8 @@ then `task fw:run -- --features breathing`.
 
 - [ ] The driver wakes the module, checks app ID 3, configures 300..1500 mm and starts
   without `configuration failed` or `start failed`. The status after
-  `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits.
+  `APPLY_CONFIGURATION` has all eight OK bits (0 to 7) and no error bits; the driver
+  rejects the configuration otherwise.
 - [ ] The first reads show state `Init`; with nobody in range the state becomes
   `NoPresence`.
 - [ ] A person sits still at about 0.8 m: the state goes to `DetermineDistance` for about
@@ -88,7 +89,8 @@ Firmware: stock `i2c_example_cargo.bin` on the XM125, `firmware/mkr-xm125` with
   presence enabled, without `configuration failed`. This also checks the status register at
   `0x0004` and the command register at `0x0030` on real hardware.
 - [ ] Record the status after `APPLY_CONFIGURATION`. The user guide's example expects all
-  eight OK bits (0 to 7) and nothing else.
+  eight OK bits (0 to 7) and nothing else, and the driver rejects the configuration without
+  all eight.
 - [ ] Fill level: put a flat reflector at 1.00 m and 2.00 m. `cargo at` reads the distance;
   `fill level` is the container length (about 3 m for 10 ft) minus it. Record the length
   that the app uses (level + distance).

@@ -58,7 +58,7 @@ pub struct ApplicationStatus {
     /// RSS register error.
     #[bits(1, access = RO)]
     pub rss_register_error: bool,
-    /// Reserved.
+    /// Reserved. The cargo map has no configuration create step, so no bit 9.
     #[bits(1)]
     __: bool,
     /// Sensor create error.
@@ -106,10 +106,13 @@ impl ApplicationStatus {
         self.into_bits() & Self::ERROR_MASK != 0
     }
 
-    /// Returns `true` if the configuration was applied and no error is set.
+    /// Returns `true` if all setup steps succeeded (all OK bits set) and no error is set.
+    ///
+    /// The setup example of the user guide accepts a configuration only with all eight OK
+    /// bits, so `CONFIG_APPLY_OK` alone is not enough.
     #[must_use]
     pub const fn is_configured(&self) -> bool {
-        self.config_apply_ok() && !self.has_error()
+        self.into_bits() & Self::ALL_OK_MASK == Self::ALL_OK_MASK && !self.has_error()
     }
 }
 
@@ -271,6 +274,10 @@ mod tests {
     fn status_fields() {
         let status = ApplicationStatus::from_bits(ApplicationStatus::ALL_OK_MASK);
         assert!(status.is_configured());
+        assert!(
+            !ApplicationStatus::from_bits(0xfe).is_configured(),
+            "RSS register OK missing"
+        );
         assert!(status.cargo_calibrate_ok());
         assert!(ApplicationStatus::from_bits(1 << 8).rss_register_error());
         assert!(ApplicationStatus::from_bits(1 << 17).application_error());

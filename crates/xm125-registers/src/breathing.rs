@@ -101,10 +101,13 @@ impl AppStatus {
         self.into_bits() & Self::ERROR_MASK != 0
     }
 
-    /// Returns `true` if the configuration was applied and no error is set.
+    /// Returns `true` if all setup steps succeeded (all OK bits set) and no error is set.
+    ///
+    /// The setup example of the user guide accepts a configuration only with all eight OK
+    /// bits, so `CONFIG_APPLY_OK` alone is not enough.
     #[must_use]
     pub const fn is_configured(&self) -> bool {
-        self.config_apply_ok() && !self.has_error()
+        self.into_bits() & Self::ALL_OK_MASK == Self::ALL_OK_MASK && !self.has_error()
     }
 }
 
@@ -269,6 +272,10 @@ mod tests {
     #[test]
     fn status_and_result_fields() {
         assert!(AppStatus::from_bits(AppStatus::ALL_OK_MASK).is_configured());
+        assert!(
+            !AppStatus::from_bits(1 << 7).is_configured(),
+            "apply OK only"
+        );
         assert!(AppStatus::from_bits(1 << 28).app_error());
         assert!(AppStatus::from_bits(1 << 28).has_error());
         assert!(AppStatus::from_bits(1 << 31).busy());

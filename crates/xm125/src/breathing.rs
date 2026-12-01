@@ -37,7 +37,9 @@ const MAX_HWAAS: u32 = 511;
 /// values.
 ///
 /// The frame rate and the intra detection threshold are milli-units here, as in the
-/// registers. The unit is part of each field name.
+/// registers. Fields with a physical unit name it in a suffix (`_mm`, `_s`, `_bpm`,
+/// `_millihz`). The threshold has no unit; its field holds milli-units without a suffix,
+/// as the thresholds of [`PresenceConfig`](crate::PresenceConfig) do.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct BreathingConfig {
