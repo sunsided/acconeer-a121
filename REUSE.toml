@@ -32,6 +32,7 @@ path = [
     "crates/a121-dsp/src/vibration.rs",
     "crates/a121-dsp/src/waste_level.rs",
     "crates/a121-dsp/tests/fixtures/**",
+    "apps/radar/tests/fixtures/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Markus Mayer", "2018-2026 Acconeer AB"]

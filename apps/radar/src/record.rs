@@ -24,6 +24,9 @@
 //!
 //! Version 1 stored one sensor config in `config`. The reader still accepts it and maps it
 //! to a session with only sensor [`XM125_SENSOR_ID`].
+//!
+//! [`open`] also reads Acconeer Exploration Tool `.h5` recordings when the `h5` feature is
+//! on (see the `h5` module).
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
@@ -35,6 +38,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{Error, Frames, Setup};
+
+#[cfg(feature = "h5")]
+pub mod h5;
 
 /// Value of the `format` key in the header.
 const FORMAT: &str = "a121-recording";
@@ -56,6 +62,73 @@ const MAX_FRAME_POINTS: u32 = 4096;
 
 /// Size of the fixed part of a frame record, in bytes.
 const RECORD_HEADER_BYTES: usize = 11;
+
+/// First bytes of an HDF5 file without a user block.
+const HDF5_SIGNATURE: &[u8; 8] = b"\x89HDF\r\n\x1a\n";
+
+/// A recording that a replay reads, in any supported file format.
+pub trait Recording: Send {
+    /// Returns the session setup of the recording.
+    fn setup(&self) -> &Setup;
+
+    /// Reads the next measurement: one frame per group of the session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::EndOfRecording`] after the last measurement, and format-specific
+    /// errors for a bad file.
+    fn next_frames(&mut self) -> Result<Frames, Error>;
+
+    /// Moves back to the first measurement.
+    ///
+    /// # Errors
+    ///
+    /// Returns format-specific errors.
+    fn rewind(&mut self) -> Result<(), Error>;
+}
+
+/// Opens a recording of any supported format.
+///
+/// A file that starts with the HDF5 signature, or has the extension `h5` or `hdf5`, is an
+/// Acconeer Exploration Tool recording. All other files are `.a121rec` recordings.
+///
+/// # Errors
+///
+/// Returns the errors of [`Reader::open`] or `h5::Reader::open`. Returns
+/// [`Error::Format`] for an HDF5 file if the `h5` feature is off.
+pub fn open(path: &Path) -> Result<Box<dyn Recording>, Error> {
+    if !is_hdf5(path)? {
+        return Ok(Box::new(Reader::open(path)?));
+    }
+
+    #[cfg(feature = "h5")]
+    return Ok(Box::new(h5::Reader::open(path)?));
+
+    #[cfg(not(feature = "h5"))]
+    Err(Error::Format(
+        "HDF5 recordings need the `h5` feature of the radar crate".into(),
+    ))
+}
+
+/// Returns `true` if `path` starts with the HDF5 signature or has an HDF5 extension.
+///
+/// # Errors
+///
+/// Returns [`Error::Io`] if the file cannot be read.
+fn is_hdf5(path: &Path) -> Result<bool, Error> {
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    if extension.eq_ignore_ascii_case("h5") || extension.eq_ignore_ascii_case("hdf5") {
+        return Ok(true);
+    }
+
+    let mut head = [0_u8; HDF5_SIGNATURE.len()];
+    let read = File::open(path)?.read(&mut head)?;
+
+    Ok(head.get(..read) == Some(HDF5_SIGNATURE.as_slice()))
+}
 
 /// Header line of a recording, as the recorder writes it.
 #[derive(Serialize)]
@@ -246,35 +319,6 @@ impl Reader {
         })
     }
 
-    /// Returns the session setup of the recording.
-    #[must_use]
-    pub fn setup(&self) -> &Setup {
-        &self.setup
-    }
-
-    /// Reads the next measurement: one frame per group of the session.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::EndOfRecording`] at the end of the file, [`Error::Format`] for a
-    /// bad or cut record or a measurement with missing groups, and [`Error::Io`] for read
-    /// errors.
-    pub fn next_frames(&mut self) -> Result<Frames, Error> {
-        let groups = self.setup.session.groups.len();
-        let mut frames = Vec::with_capacity(groups);
-
-        for _ in 0..groups {
-            match self.next_frame() {
-                Err(Error::EndOfRecording) if !frames.is_empty() => {
-                    return Err(Error::Format("measurement with missing groups".into()));
-                }
-                frame => frames.push(frame?),
-            }
-        }
-
-        Ok(frames)
-    }
-
     /// Reads the next frame record.
     ///
     /// # Errors
@@ -317,13 +361,42 @@ impl Reader {
 
         Ok((info, data))
     }
+}
+
+impl Recording for Reader {
+    fn setup(&self) -> &Setup {
+        &self.setup
+    }
+
+    /// Reads the next measurement: one frame per group of the session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::EndOfRecording`] at the end of the file, [`Error::Format`] for a
+    /// bad or cut record or a measurement with missing groups, and [`Error::Io`] for read
+    /// errors.
+    fn next_frames(&mut self) -> Result<Frames, Error> {
+        let groups = self.setup.session.groups.len();
+        let mut frames = Vec::with_capacity(groups);
+
+        for _ in 0..groups {
+            match self.next_frame() {
+                Err(Error::EndOfRecording) if !frames.is_empty() => {
+                    return Err(Error::Format("measurement with missing groups".into()));
+                }
+                frame => frames.push(frame?),
+            }
+        }
+
+        Ok(frames)
+    }
 
     /// Moves back to the first frame.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Io`] if the seek fails.
-    pub fn rewind(&mut self) -> Result<(), Error> {
+    fn rewind(&mut self) -> Result<(), Error> {
         self.input.seek(SeekFrom::Start(self.frames_start))?;
         Ok(())
     }
