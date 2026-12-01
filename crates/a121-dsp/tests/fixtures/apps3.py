@@ -8,7 +8,7 @@ applications, which drive a client themselves.
 
 import numpy as np
 from acconeer.exptool import a121
-from acconeer.exptool.a121.algo import hand_motion, parking
+from acconeer.exptool.a121.algo import hand_motion, parking, surface_velocity
 
 from apps import clean, noise, sensor_json
 from detectors import BASE_STEP_M, iq_json, make_result, metadata_for
@@ -252,10 +252,84 @@ def hand_motion_golden(rng):
     }
 
 
+SURFACE_CONFIGS = [
+    dict(),
+    dict(surface_distance=0.5, sensor_angle=40, num_points=5, step_length=24),
+    dict(surface_distance=2.0, sensor_angle=60, profile=2, frame_rate=20.0, hwaas=8),
+    dict(surface_distance=0.3, sensor_angle=10, num_points=2, step_length=3, continuous_sweep_mode=False,
+         double_buffering=False, inter_frame_idle_state=a121.IdleState.DEEP_SLEEP, sweeps_per_frame=64),
+]
+
+# Surface velocity scenarios: app config, and per frame the Doppler frequencies in hertz
+# with their amplitudes (an empty list without a surface).
+SURFACE_SCENARIOS = [
+    {
+        "name": "continuous",
+        "config": dict(surface_distance=0.5, sensor_angle=40, num_points=3, step_length=12,
+                       sweeps_per_frame=32, sweep_rate=1000, time_series_length=96, cfar_guard=2,
+                       cfar_win=3, slow_zone=2, velocity_lp_coeff=0.9, max_peak_interval_s=0.1),
+        "frames": [[(120.0, 900)]] * 8 + [[(125.0, 900), (300.0, 300)]] * 4 + [[]] * 6
+        + [[(40.0, 900)]] * 5 + [[(10.0, 700)]] * 3 + [[(-130.0, 900)]] * 6,
+    },
+    {
+        "name": "frames",
+        "config": dict(surface_distance=0.4, sensor_angle=50, num_points=3, step_length=12,
+                       sweeps_per_frame=64, sweep_rate=800, frame_rate=10.0, continuous_sweep_mode=False,
+                       double_buffering=False, cfar_guard=1, cfar_win=2, slow_zone=1, max_peak_interval_s=0.3),
+        "frames": [[(90.0, 800)]] * 6 + [[]] * 6 + [[(-60.0, 800), (150.0, 400)]] * 5,
+    },
+]
+
+
+def surface_golden(rng):
+    """Returns surface velocity sensor configs and processor runs on a surface with known
+    Doppler frequencies."""
+    configs = []
+    for fields in SURFACE_CONFIGS:
+        config = surface_velocity.ExampleAppConfig(**fields)
+        configs.append({
+            "config": {k: (v.name if isinstance(v, a121.IdleState) else v) for k, v in fields.items()},
+            "sensor": sensor_json(surface_velocity.ExampleApp._get_sensor_config(config)),
+        })
+
+    scenarios = []
+    for s in SURFACE_SCENARIOS:
+        app_config = surface_velocity.ExampleAppConfig(**s["config"])
+        sensor = surface_velocity.ExampleApp._get_sensor_config(app_config)
+        metadata = metadata_for(sensor)
+        processor = surface_velocity._processor.Processor(
+            sensor_config=sensor, metadata=metadata,
+            processor_config=surface_velocity.ExampleApp._get_processor_config(app_config),
+        )
+        spf, points, rate = sensor.sweeps_per_frame, sensor.num_points, sensor.sweep_rate
+        frames = []
+        for f, components in enumerate(s["frames"]):
+            t = (f * spf + np.arange(spf))[:, None] / rate
+            z = 200 * np.exp(1j * (0.3 + 0.4 * np.arange(points)))[None, :] + noise(rng, (spf, points), 5.0)
+            for frequency, amplitude in components:
+                profile = np.array([0.4, 1.0, 0.6])[None, :points]
+                z = z + amplitude * profile * np.exp(2j * np.pi * frequency * t + 1j * rng.uniform(0, 0.2))
+            z = np.round(z)
+            r = processor.process(make_result(z, metadata, 25))
+            e = r.extra_result
+            frames.append({
+                "iq": iq_json(z), "estimated_v": float(r.estimated_v), "distance_m": float(r.distance_m),
+                "peak_width": float(e.peak_width), "peak_idx": None if e.peak_idx is None else int(e.peak_idx),
+                "psd": clean(e.psd), "psd_threshold": clean(e.psd_threshold),
+                "vertical_velocities": clean(e.vertical_velocities),
+            })
+        scenarios.append({
+            "name": s["name"], "config": s["config"], "frames": frames,
+            "max_bin_vertical_vs": clean(processor.max_bin_vertical_vs),
+        })
+    return {"configs": configs, "scenarios": scenarios}
+
+
 def generate():
     """Returns all golden data of this module."""
     rng = np.random.default_rng(24680)
     return {
         "parking": parking_golden(rng),
         "hand_motion": hand_motion_golden(rng),
+        "surface_velocity": surface_golden(rng),
     }

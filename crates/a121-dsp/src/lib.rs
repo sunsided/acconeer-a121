@@ -21,6 +21,8 @@
 //! - [`parking`]: a car in front of the sensor from the signature of the range, with an
 //!   obstruction check.
 //! - [`hand_motion`]: hands under a faucet, with a low power presence wake up.
+//! - [`surface_velocity`]: speed of a water surface from the Welch spectrum of a time
+//!   series.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
 //!   search and interpolation, the distance filter, the double-buffering frame filter,
 //!   phase unwrapping, real and Welch spectra, strength and temperature models.
@@ -55,6 +57,7 @@ pub mod presence;
 pub mod smart_presence;
 pub mod sparse_iq;
 pub mod speed;
+pub mod surface_velocity;
 pub mod tank_level;
 pub mod touchless_button;
 pub mod vibration;

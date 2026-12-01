@@ -5,7 +5,7 @@
 
 use a121::{Frame, IdleState, Iq, Profile, SensorConfig, SubsweepConfig};
 use a121_dsp::hand_motion::{self, AppMode, DetectionState};
-use a121_dsp::parking;
+use a121_dsp::{parking, surface_velocity};
 use serde_json::Value;
 
 /// Base step length of the golden metadata, in meters.
@@ -491,6 +491,129 @@ fn hand_motion_app_matches_python() {
                 PRESENCE_TOLERANCE,
                 &format!("{what} score"),
             );
+        }
+    }
+}
+
+/// Returns the idle state of a Python name.
+fn idle_state(name: &str) -> IdleState {
+    match name {
+        "DEEP_SLEEP" => IdleState::DeepSleep,
+        "SLEEP" => IdleState::Sleep,
+        "READY" => IdleState::Ready,
+        other => panic!("unknown idle state {other}"),
+    }
+}
+
+/// Builds a surface velocity config from the JSON fields of the generator.
+fn surface_config(fields: &Value) -> surface_velocity::AppConfig {
+    let mut config = surface_velocity::AppConfig::default();
+
+    for (key, value) in fields.as_object().unwrap() {
+        match key.as_str() {
+            "surface_distance" => config.surface_distance_m = num(value),
+            "sensor_angle" => config.sensor_angle_deg = num(value),
+            "num_points" => config.num_points = int(value),
+            "step_length" => config.step_length = int(value),
+            "profile" => config.profile = Some(profile(value)),
+            "frame_rate" => config.frame_rate = Some(as_f32(num(value))),
+            "sweep_rate" => config.sweep_rate = as_f32(num(value)),
+            "sweeps_per_frame" => config.sweeps_per_frame = int(value),
+            "hwaas" => config.hwaas = int(value),
+            "continuous_sweep_mode" => config.continuous_sweep_mode = boolean(value),
+            "double_buffering" => config.double_buffering = boolean(value),
+            "inter_frame_idle_state" => {
+                config.inter_frame_idle_state = idle_state(value.as_str().unwrap());
+            }
+            "time_series_length" => config.time_series_length = int(value),
+            "cfar_guard" => config.cfar_guard = int(value),
+            "cfar_win" => config.cfar_win = int(value),
+            "slow_zone" => config.slow_zone = int(value),
+            "velocity_lp_coeff" => config.velocity_lp_coeff = num(value),
+            "max_peak_interval_s" => config.max_peak_interval_s = num(value),
+            other => panic!("unknown surface velocity field {other}"),
+        }
+    }
+
+    config
+}
+
+#[test]
+fn surface_velocity_config_matches_python() {
+    let golden = golden();
+
+    for case in golden["surface_velocity"]["configs"].as_array().unwrap() {
+        let config = surface_config(&case["config"]);
+        let what = format!("surface velocity {}", case["config"]);
+
+        assert_sensor(&config.sensor_config().unwrap(), &case["sensor"], &what);
+    }
+}
+
+/// Asserts a surface velocity result against a golden frame.
+fn assert_surface(r: &surface_velocity::ProcessorResult, e: &Value, what: &str) {
+    assert_close(
+        r.estimated_v,
+        num(&e["estimated_v"]),
+        TOLERANCE,
+        &format!("{what} velocity"),
+    );
+    assert_close(
+        r.distance_m,
+        num(&e["distance_m"]),
+        TOLERANCE,
+        &format!("{what} distance"),
+    );
+    assert_close(
+        r.peak_width,
+        num(&e["peak_width"]),
+        TOLERANCE,
+        &format!("{what} width"),
+    );
+    assert_eq!(
+        r.peak_index,
+        e["peak_idx"].as_u64().map(|i| usize::try_from(i).unwrap()),
+        "{what} peak"
+    );
+    assert_all_close(&r.psd, &nums(&e["psd"]), &format!("{what} psd"));
+    assert_all_close(
+        &r.psd_threshold,
+        &nums(&e["psd_threshold"]),
+        &format!("{what} threshold"),
+    );
+    assert_all_close(
+        &r.vertical_velocities,
+        &nums(&e["vertical_velocities"]),
+        &format!("{what} velocities"),
+    );
+}
+
+#[test]
+fn surface_velocity_processor_matches_python() {
+    let golden = golden();
+
+    for scenario in golden["surface_velocity"]["scenarios"].as_array().unwrap() {
+        let name = scenario["name"].as_str().unwrap();
+        let config = surface_config(&scenario["config"]);
+        let sensor = config.sensor_config().unwrap();
+        let mut processor =
+            surface_velocity::Processor::new(&sensor, BASE_STEP_M, config.processor_config())
+                .unwrap();
+        let points = usize::try_from(sensor.sweep_points()).unwrap();
+
+        assert_all_close(
+            &processor.max_bin_vertical_vs(),
+            &nums(&scenario["max_bin_vertical_vs"]),
+            &format!("surface {name} max bin velocities"),
+        );
+
+        for (index, e) in scenario["frames"].as_array().unwrap().iter().enumerate() {
+            let iq = samples(&e["iq"]);
+            let r = processor
+                .process(&Frame::new(&iq, points).unwrap())
+                .unwrap();
+
+            assert_surface(&r, e, &format!("surface {name} frame {index}"));
         }
     }
 }
