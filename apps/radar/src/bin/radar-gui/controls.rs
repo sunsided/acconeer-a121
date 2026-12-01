@@ -1,6 +1,6 @@
 //! Pipeline and display controls.
 
-use eframe::egui::{ComboBox, DragValue, Slider, Ui};
+use eframe::egui::{ComboBox, Slider, Ui};
 use radar::{AmplitudeMethod, PipelineConfig};
 
 /// Draws the pipeline controls. Returns `true` if a value changed.
@@ -25,9 +25,8 @@ pub fn pipeline(ui: &mut Ui, config: &mut PipelineConfig) -> bool {
     let cfar = &mut config.cfar;
     changed |= ui
         .add(Slider::new(&mut cfar.threshold_db, 0.0..=40.0).text("threshold [dB]"))
+        .on_hover_text("Power above the median power of the map.")
         .changed();
-    changed |= cell_counts(ui, "guard", &mut cfar.guard_rows, &mut cfar.guard_cols);
-    changed |= cell_counts(ui, "training", &mut cfar.train_rows, &mut cfar.train_cols);
     changed |= ui
         .checkbox(&mut cfar.peaks_only, "local peaks only")
         .changed();
@@ -61,20 +60,4 @@ fn method_name(method: AmplitudeMethod) -> &'static str {
         AmplitudeMethod::Noncoherent => "non-coherent",
         AmplitudeMethod::FftMax => "FFT max",
     }
-}
-
-/// Draws a pair of cell counts (velocity rows, distance columns). Returns `true` on change.
-fn cell_counts(ui: &mut Ui, label: &str, rows: &mut usize, cols: &mut usize) -> bool {
-    ui.horizontal(|ui| {
-        let rows_changed = ui
-            .add(DragValue::new(rows).range(0..=8).prefix("v "))
-            .changed();
-        let cols_changed = ui
-            .add(DragValue::new(cols).range(0..=16).prefix("d "))
-            .changed();
-        ui.label(format!("{label} cells"));
-
-        rows_changed || cols_changed
-    })
-    .inner
 }

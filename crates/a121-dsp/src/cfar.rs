@@ -1,33 +1,23 @@
-//! Two-dimensional cell-averaging CFAR (constant false alarm rate) detection.
+//! Two-dimensional order-statistic CFAR (constant false alarm rate) detection.
 //!
-//! For each cell under test, the noise level is the mean power of the training cells
-//! around it. A guard band keeps the target's own spread out of the noise estimate:
+//! The noise estimate is the median power of all cells of the map. A cell is a detection
+//! if its power is a fixed factor above this estimate.
 //!
-//! ```text
-//!  T T T T T T T
-//!  T G G G G G T      T: training cell (noise estimate)
-//!  T G G X G G T      G: guard cell (ignored)
-//!  T G G G G G T      X: cell under test
-//!  T T T T T T T
-//! ```
+//! A local cell-averaging window does not work on a range-Doppler map of the A121. A person
+//! fills 10 to 20 distance points and 10 or more velocity bins. The training cells of a small
+//! window then lie inside the person and raise the noise estimate by 6 to 10 dB. The person
+//! masks itself. The median of the full map ignores targets and clutter while they cover
+//! less than half of the cells. The noise of the sensor is thermal and has the same level in
+//! all cells, so one estimate for the map is sufficient.
 //!
-//! Rows (velocity) wrap around, because the FFT axis is circular. Columns (distance)
-//! stop at the edge, so edge cells have fewer training cells.
+//! Rows (velocity) wrap around in the peak test, because the FFT axis is circular.
 
 use crate::Grid;
 
-/// Parameters of [`ca_cfar_2d`].
+/// Parameters of [`os_cfar_2d`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CfarConfig {
-    /// Guard cells on each side along the velocity axis (rows).
-    pub guard_rows: usize,
-    /// Guard cells on each side along the distance axis (columns).
-    pub guard_cols: usize,
-    /// Training cells on each side along the velocity axis, outside the guard cells.
-    pub train_rows: usize,
-    /// Training cells on each side along the distance axis, outside the guard cells.
-    pub train_cols: usize,
-    /// A cell is a detection if its power is this many dB above the noise estimate.
+    /// A cell is a detection if its power is this many dB above the median power of the map.
     pub threshold_db: f32,
     /// Keep only cells that are the largest in their 3×3 neighborhood.
     pub peaks_only: bool,
@@ -36,10 +26,6 @@ pub struct CfarConfig {
 impl Default for CfarConfig {
     fn default() -> Self {
         Self {
-            guard_rows: 1,
-            guard_cols: 2,
-            train_rows: 2,
-            train_cols: 6,
             threshold_db: 12.0,
             peaks_only: true,
         }
@@ -59,19 +45,31 @@ pub struct Detection {
     pub snr_db: f32,
 }
 
-/// Runs a two-dimensional CA-CFAR on a magnitude map.
+/// Runs a two-dimensional order-statistic CFAR on a magnitude map.
 ///
-/// The map holds magnitudes. The detector works on power (magnitude squared).
-/// Cells without training cells, and cells with a noise estimate of zero, are never
+/// The map holds magnitudes. The detector works on power (magnitude squared). The noise
+/// estimate is the median power of all finite cells. An empty map, a map without finite
+/// cells, or a map with a noise estimate of zero has no detections. NaN cells are never
 /// detections. Detections are sorted by descending SNR.
+///
+/// Every cell, also the cell under test, is part of the median. If more than half of the
+/// cells are above the threshold, the median is above the noise and the detector misses
+/// targets. On the A121 range-Doppler map, static clutter stays in the 3 rows around zero
+/// velocity and a person covers about 10 % of the cells, so this does not occur.
 #[must_use]
-pub fn ca_cfar_2d(map: &Grid, config: &CfarConfig) -> Vec<Detection> {
+pub fn os_cfar_2d(map: &Grid, config: &CfarConfig) -> Vec<Detection> {
+    let Some(noise) = median_power(map).filter(|&n| n > 0.0) else {
+        return Vec::new();
+    };
+
     let scale = 10.0_f32.powf(config.threshold_db / 10.0);
     let mut detections = Vec::new();
 
     for row in 0..map.rows() {
         for col in 0..map.cols() {
-            if let Some(detection) = test_cell(map, config, scale, row, col) {
+            if let Some(detection) =
+                test_cell(map, config.peaks_only, noise * scale, noise, row, col)
+            {
                 detections.push(detection);
             }
         }
@@ -81,23 +79,25 @@ pub fn ca_cfar_2d(map: &Grid, config: &CfarConfig) -> Vec<Detection> {
     detections
 }
 
-/// Tests one cell. Returns a detection if the cell passes the threshold (and the peak test).
+/// Tests one cell against the power `threshold`. Returns a detection if the cell passes
+/// the threshold (and the peak test, if `peaks_only` is set). `noise` is the noise power
+/// for the SNR.
 fn test_cell(
     map: &Grid,
-    config: &CfarConfig,
-    scale: f32,
+    peaks_only: bool,
+    threshold: f32,
+    noise: f32,
     row: usize,
     col: usize,
 ) -> Option<Detection> {
     let magnitude = map.get(row, col)?;
     let power = magnitude * magnitude;
-    let noise = noise_estimate(map, config, row, col)?;
 
-    if noise <= 0.0 || power <= noise * scale {
+    if power.is_nan() || power <= threshold {
         return None;
     }
 
-    if config.peaks_only && !is_local_max(map, row, col, magnitude) {
+    if peaks_only && !is_local_max(map, row, col, magnitude) {
         return None;
     }
 
@@ -109,34 +109,27 @@ fn test_cell(
     })
 }
 
-/// Returns the mean power of the training cells around a cell, or `None` if it has none.
-fn noise_estimate(map: &Grid, config: &CfarConfig, row: usize, col: usize) -> Option<f32> {
-    let reach_rows = config.guard_rows + config.train_rows;
-    let reach_cols = config.guard_cols + config.train_cols;
-    let mut sum = 0.0_f32;
-    let mut count = 0_u32;
+/// Returns the median power (magnitude squared) of the finite cells, or `None` if the map
+/// has no finite cell.
+///
+/// Cells with NaN or infinite power do not count. For an even cell count, this is the
+/// upper of the two middle values.
+fn median_power(map: &Grid) -> Option<f32> {
+    let mut powers: Vec<f32> = map
+        .data()
+        .iter()
+        .map(|m| m * m)
+        .filter(|p| p.is_finite())
+        .collect();
+    let middle = powers.len() / 2;
 
-    for dr in 0..=2 * reach_rows {
-        let in_guard_rows = dr.abs_diff(reach_rows) <= config.guard_rows;
-        let r = wrap_row(row, dr, reach_rows, map.rows());
-
-        for c in col.saturating_sub(reach_cols)..=col.saturating_add(reach_cols) {
-            if in_guard_rows && c.abs_diff(col) <= config.guard_cols {
-                continue;
-            }
-
-            if let Some(m) = map.get(r, c) {
-                sum += m * m;
-                count += 1;
-            }
-        }
+    if powers.is_empty() {
+        return None;
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "training cell count is far below 2^24, so f32 is exact"
-    )]
-    (count > 0).then(|| sum / count as f32)
+    let (_, median, _) = powers.select_nth_unstable_by(middle, f32::total_cmp);
+
+    Some(*median)
 }
 
 /// Returns the row `offset - reach` steps away from `row`, wrapped into `0..rows`.
@@ -163,27 +156,35 @@ fn is_local_max(map: &Grid, row: usize, col: usize, magnitude: f32) -> bool {
 mod tests {
     use super::*;
 
-    /// Returns a map of constant noise with one strong cell.
-    fn map_with_target(row: usize, col: usize) -> Grid {
+    /// Returns a 16 × 40 map of constant noise with magnitude 1.
+    fn noise_map() -> Grid {
         let mut map = Grid::zeros(16, 40);
         for v in map.data_mut() {
             *v = 1.0;
         }
+        map
+    }
+
+    /// Returns a map of constant noise with one strong cell.
+    fn map_with_target(row: usize, col: usize) -> Grid {
+        let mut map = noise_map();
         map.set(row, col, 20.0);
         map
     }
 
     #[test]
     fn finds_single_target() {
-        let detections = ca_cfar_2d(&map_with_target(3, 20), &CfarConfig::default());
+        let detections = os_cfar_2d(&map_with_target(3, 20), &CfarConfig::default());
         assert_eq!(detections.len(), 1);
         assert_eq!((detections[0].row, detections[0].col), (3, 20));
-        assert!(detections[0].snr_db > 20.0);
+        assert!((detections[0].snr_db - 26.02).abs() < 0.01);
     }
 
     #[test]
     fn wraps_velocity_axis() {
-        let detections = ca_cfar_2d(&map_with_target(0, 0), &CfarConfig::default());
+        let mut map = map_with_target(0, 0);
+        map.set(15, 0, 19.0);
+        let detections = os_cfar_2d(&map, &CfarConfig::default());
         assert_eq!(detections.len(), 1);
         assert_eq!((detections[0].row, detections[0].col), (0, 0));
     }
@@ -194,7 +195,91 @@ mod tests {
         for v in map.data_mut() {
             *v = 5.0;
         }
-        assert_eq!(ca_cfar_2d(&map, &CfarConfig::default()), Vec::new());
+        assert_eq!(os_cfar_2d(&map, &CfarConfig::default()), Vec::new());
+    }
+
+    #[test]
+    fn empty_and_zero_maps_have_no_detections() {
+        assert_eq!(
+            os_cfar_2d(&Grid::zeros(0, 0), &CfarConfig::default()),
+            Vec::new()
+        );
+        assert_eq!(
+            os_cfar_2d(&Grid::zeros(4, 4), &CfarConfig::default()),
+            Vec::new()
+        );
+    }
+
+    /// A person on the range-Doppler map: 11 velocity rows × 21 distance columns, 18 to
+    /// 22 dB above the noise, with the peak in the middle. A local window of 7 × 17 cells
+    /// lies inside the target, so cell averaging finds nothing here.
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "cell offsets are below 20, exact in f32"
+    )]
+    fn finds_extended_target() {
+        let mut map = noise_map();
+        for row in 3..14_usize {
+            for col in 10..31_usize {
+                let offset = row.abs_diff(8) + col.abs_diff(20);
+                map.set(row, col, 12.6 - 0.1 * offset as f32);
+            }
+        }
+
+        let detections = os_cfar_2d(&map, &CfarConfig::default());
+
+        assert_eq!(detections.len(), 1);
+        assert_eq!((detections[0].row, detections[0].col), (8, 20));
+        assert!((detections[0].snr_db - 22.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn median_ignores_non_finite_cells() {
+        let mut map = noise_map();
+        for col in 0..40 {
+            map.set(8, col, f32::NAN);
+            map.set(9, col, f32::INFINITY);
+        }
+        assert_eq!(median_power(&map), Some(1.0));
+
+        for v in map.data_mut() {
+            *v = f32::NAN;
+        }
+        assert_eq!(median_power(&map), None);
+        assert_eq!(os_cfar_2d(&map, &CfarConfig::default()), Vec::new());
+    }
+
+    /// Strong static clutter close to the sensor: the zero-velocity row and its two
+    /// neighbors, 40 dB above the noise in every column. A moving target 20 dB above the
+    /// noise is still found, and the clutter rows do not raise the noise estimate.
+    #[test]
+    fn finds_target_next_to_static_clutter() {
+        let mut map = noise_map();
+        for col in 0..40 {
+            map.set(7, col, 50.0);
+            map.set(8, col, 100.0);
+            map.set(9, col, 50.0);
+        }
+        map.set(3, 20, 10.0);
+
+        let detections: Vec<_> = os_cfar_2d(&map, &CfarConfig::default())
+            .into_iter()
+            .filter(|d| d.row != 8)
+            .collect();
+
+        assert_eq!(median_power(&map), Some(1.0));
+        assert_eq!(detections.len(), 1);
+        assert_eq!((detections[0].row, detections[0].col), (3, 20));
+    }
+
+    #[test]
+    fn median_ignores_strong_minority() {
+        let mut map = noise_map();
+        for col in 0..40 {
+            map.set(8, col, 1000.0);
+        }
+        assert_eq!(median_power(&map), Some(1.0));
     }
 
     #[test]
