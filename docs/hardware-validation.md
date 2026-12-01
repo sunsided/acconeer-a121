@@ -7,6 +7,23 @@ Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
 ## Pending
 
+### Exploration Server client gaps (M4)
+
+Firmware: stock Exploration Server. Run the automated part with
+`A121_PORT=/dev/ttyUSB0 cargo test -p a121 --features exploration --test hardware -- --ignored --test-threads=1`.
+
+- [ ] Sensor check: connect to a server whose sensor is not detected (needs a board without a
+  working sensor). Expect `Error::NoSensor`, not a hang or a setup error.
+- [ ] Server error context: set up a config that passes local validation but that the server
+  rejects. The `Error::Server` text carries the RSS error log in parentheses, and
+  `take_logs()` returns the log lines. No such config found yet; local validation catches
+  the obvious ones.
+- [ ] Not practical here: a run past the u32 tick wrap. At 1000 ticks per second the wrap
+  comes after about 49.7 days. Coverage relies on the unit tests of `a121::TickUnwrapper`
+  and the scripted-server test in `crates/a121/tests/session.rs`.
+- [ ] Not testable here: the older-server fallbacks. They need a server with RSS before
+  1.9.1; coverage relies on the version-gate tests.
+
 ### Multi-sensor sessions (#7)
 
 Firmware: stock Exploration Server.
@@ -30,6 +47,13 @@ stock firmware, so schedule it for when someone is at the bench.
 
 ## Done
 
+- 2026-12-01, M4, stock Exploration Server (RSS a121-v1.14.0), `tests/hardware.rs`:
+  - Connect with the strict checks (`sensor` is `a121`, RSS version parses, sensor 1 connected).
+  - Baud rates 9600 and max + 1 are rejected with `Error::BaudRate`; streaming works after.
+  - Calibration reuse: one stored calibration for sensor 1; a second setup with it streams
+    without `calibration_needed`.
+  - Streaming at a 0.2 Hz update rate does not time out.
+  - The `dump` example still streams.
 - 2026-12-01, #7, stock Exploration Server (RSS a121-v1.14.0):
   - The `dump` example streams single-sensor frames (16 sweeps × 120 points, 26 °C).
   - `radar-tui` ran live with `--record`.

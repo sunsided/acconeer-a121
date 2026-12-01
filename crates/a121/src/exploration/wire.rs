@@ -3,6 +3,9 @@
 use crate::{IdleState, Prf, SensorConfig, SensorEntry, SessionConfig, SubsweepConfig};
 use serde_json::{Value, json};
 
+use super::protocol::CalibrationInfo;
+use super::version::Features;
+
 /// Returns the `get_system_info` command line.
 pub fn get_system_info() -> &'static [u8] {
     b"{\"cmd\":\"get_system_info\"}\n"
@@ -30,22 +33,35 @@ pub fn set_uart_baudrate(baud_rate: u32) -> Vec<u8> {
 
 /// Returns the `setup` command line for all groups of `session`.
 ///
-/// shortcut: always sends all subsweep keys of the newest server; very old servers that
-/// reject `iq_imbalance_compensation` need key filtering based on the system info.
+/// Keys that the server does not know (see [`Features`]) are left out. Each entry of
+/// `calibrations` goes into `calibration_info` with its sensor ID and data. The caller
+/// checks first with [`Features::check`] that the server supports the session.
 ///
 /// # Errors
 ///
 /// Returns an error if JSON encoding fails.
-pub fn setup(session: &SessionConfig) -> Result<Vec<u8>, serde_json::Error> {
+pub fn setup(
+    session: &SessionConfig,
+    features: Features,
+    calibrations: &[CalibrationInfo],
+) -> Result<Vec<u8>, serde_json::Error> {
     let groups: Vec<Vec<Value>> = session
         .groups
         .iter()
-        .map(|group| group.iter().map(sensor_entry).collect())
+        .map(|group| group.iter().map(|e| sensor_entry(e, features)).collect())
         .collect();
     let mut command = json!({ "cmd": "setup", "groups": groups });
 
     if let (Some(rate), Some(object)) = (session.update_rate, command.as_object_mut()) {
         object.insert("update_rate".into(), json!(rate));
+    }
+
+    if let (false, Some(object)) = (calibrations.is_empty(), command.as_object_mut()) {
+        let entries: Vec<Value> = calibrations
+            .iter()
+            .map(|c| json!({ "sensor_id": c.sensor_id, "data": c.data }))
+            .collect();
+        object.insert("calibration_info".into(), Value::Array(entries));
     }
 
     let mut line = serde_json::to_vec(&command)?;
@@ -55,12 +71,17 @@ pub fn setup(session: &SessionConfig) -> Result<Vec<u8>, serde_json::Error> {
 }
 
 /// Encodes one sensor of a group.
-fn sensor_entry(entry: &SensorEntry) -> Value {
-    json!({ "sensor_id": entry.sensor_id, "config": sensor_config(&entry.config) })
+fn sensor_entry(entry: &SensorEntry, features: Features) -> Value {
+    json!({ "sensor_id": entry.sensor_id, "config": sensor_config(&entry.config, features) })
 }
 
 /// Encodes a sensor config. An unset rate is the RSS sentinel `0.0`.
-fn sensor_config(config: &SensorConfig) -> Value {
+fn sensor_config(config: &SensorConfig, features: Features) -> Value {
+    let subsweeps: Vec<Value> = config
+        .subsweeps
+        .iter()
+        .map(|subsweep| subsweep_config(subsweep, features))
+        .collect();
     json!({
         "sweep_rate": config.sweep_rate.unwrap_or(0.0),
         "frame_rate": config.frame_rate.unwrap_or(0.0),
@@ -69,13 +90,13 @@ fn sensor_config(config: &SensorConfig) -> Value {
         "inter_frame_idle_state": idle_state(config.inter_frame_idle_state),
         "inter_sweep_idle_state": idle_state(config.inter_sweep_idle_state),
         "sweeps_per_frame": config.sweeps_per_frame,
-        "subsweeps": config.subsweeps.iter().map(subsweep_config).collect::<Vec<_>>(),
+        "subsweeps": subsweeps,
     })
 }
 
-/// Encodes a subsweep config.
-fn subsweep_config(subsweep: &SubsweepConfig) -> Value {
-    json!({
+/// Encodes a subsweep config. Servers before RSS 1.9.1 do not get the IQ imbalance key.
+fn subsweep_config(subsweep: &SubsweepConfig, features: Features) -> Value {
+    let mut value = json!({
         "start_point": subsweep.start_point,
         "num_points": subsweep.num_points,
         "step_length": subsweep.step_length,
@@ -87,7 +108,13 @@ fn subsweep_config(subsweep: &SubsweepConfig) -> Value {
         "phase_enhancement": subsweep.phase_enhancement,
         "iq_imbalance_compensation": subsweep.iq_imbalance_compensation,
         "prf": prf(subsweep.prf),
-    })
+    });
+
+    if let (false, Some(object)) = (features.iq_imbalance_compensation, value.as_object_mut()) {
+        object.remove("iq_imbalance_compensation");
+    }
+
+    value
 }
 
 /// Returns the server name of an idle state.
@@ -115,9 +142,46 @@ fn prf(prf: Prf) -> &'static str {
 mod tests {
     use super::*;
 
+    /// Returns a session with the default config on sensor 1.
+    fn single() -> SessionConfig {
+        SessionConfig::single(1, SensorConfig::default())
+    }
+
+    #[test]
+    fn setup_sends_calibrations_without_temperature() {
+        let calibration = CalibrationInfo {
+            sensor_id: 1,
+            temperature: 25,
+            data: "AbC=".into(),
+        };
+        let line = setup(&single(), Features::LATEST, &[calibration]).unwrap();
+        let value: Value = serde_json::from_slice(&line).unwrap();
+        assert_eq!(
+            value["calibration_info"],
+            json!([{ "sensor_id": 1, "data": "AbC=" }])
+        );
+        assert!(
+            value["groups"][0][0]["config"]["subsweeps"][0]
+                .get("iq_imbalance_compensation")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn setup_omits_keys_an_old_server_does_not_know() {
+        let old = Features {
+            iq_imbalance_compensation: false,
+            ..Features::LATEST
+        };
+        let value: Value = serde_json::from_slice(&setup(&single(), old, &[]).unwrap()).unwrap();
+        let subsweep = &value["groups"][0][0]["config"]["subsweeps"][0];
+        assert!(subsweep.get("iq_imbalance_compensation").is_none());
+        assert!(value.get("calibration_info").is_none());
+    }
+
     #[test]
     fn setup_matches_python_layout() {
-        let line = setup(&SessionConfig::single(1, SensorConfig::default())).unwrap();
+        let line = setup(&single(), Features::LATEST, &[]).unwrap();
         assert_eq!(line.last(), Some(&b'\n'));
 
         let value: Value = serde_json::from_slice(&line).unwrap();
@@ -153,7 +217,8 @@ mod tests {
         session.groups.push(second.groups[0].clone()).unwrap();
         session.update_rate = Some(5.0);
 
-        let value: Value = serde_json::from_slice(&setup(&session).unwrap()).unwrap();
+        let value: Value =
+            serde_json::from_slice(&setup(&session, Features::LATEST, &[]).unwrap()).unwrap();
         let groups = value["groups"].as_array().unwrap();
         let ids: Vec<Vec<u64>> = groups
             .iter()
