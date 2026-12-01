@@ -160,6 +160,27 @@ tasks:
     cmds:
       - python3 -m acconeer.exptool.flash flash XE125 --image "{{.SDK_OUT}}/{{.IMAGE}}" --port "{{.PORT}}"
 
+  fw:build:
+    desc: Build the MKR WiFi 1010 firmware that drives the XM125 over I²C
+    dir: firmware/mkr-xm125
+    preconditions:
+      - sh: rustup target list --installed | grep -q thumbv6m-none-eabi
+        msg: "thumbv6m-none-eabi missing — rustup target add thumbv6m-none-eabi"
+    cmds:
+      - cargo build --release
+
+  fw:run:
+    desc: Flash the MKR firmware through the CMSIS-DAP probe and stream its defmt log
+    dir: firmware/mkr-xm125
+    preconditions:
+      - sh: command -v probe-rs
+        msg: "probe-rs not found — cargo install probe-rs-tools"
+      - sh: probe-rs list 2>/dev/null | grep -q '\['
+        msg: "no debug probe found — connect the DAP-Link to the MKR's SWD pads and check udev rules"
+    interactive: true
+    cmds:
+      - cargo run --release
+
   clean:
     desc: Remove build output
     status:

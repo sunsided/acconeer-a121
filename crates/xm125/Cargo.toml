@@ -3,7 +3,8 @@ name = "xm125"
 description = "Platform-agnostic embedded-hal driver for the Acconeer XM125 radar module (I²C distance detector)"
 categories = ["embedded", "hardware-support", "no-std"]
 keywords = ["acconeer", "xm125", "radar", "embedded-hal", "distance"]
-version.workspace = true
+# Own version: 0.2.0 changes the config field types; the other crates stay at 0.1.x.
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

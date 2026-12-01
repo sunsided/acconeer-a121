@@ -174,3 +174,88 @@ fn wrong_address_is_a_bus_error() {
     let mut device = Xm125::with_address(FakeI2c::new(&model), xm125::GND_DEVICE_ADDRESS);
     assert!(matches!(device.application_id(), Err(Error::I2c(_))));
 }
+
+#[test]
+fn builder_converts_units() {
+    let config = DistanceConfig::new(150, 1800)
+        .with_threshold_sensitivity(0.8)
+        .with_signal_quality(30.0)
+        .with_fixed_strength_threshold_db(-12.3456);
+
+    assert_eq!((config.start_mm, config.end_mm), (150, 1800));
+    assert_eq!(config.threshold_sensitivity.permille(), 800);
+    assert_eq!(config.signal_quality.millidb(), 30_000);
+    assert_eq!(config.fixed_strength_threshold_mdb, -12_346);
+    assert_eq!(
+        config.threshold_method,
+        xm125::registers::distance::ThresholdMethod::FixedStrength
+    );
+}
+
+#[test]
+fn reconfigure_replaces_a_locked_configuration() {
+    let model = model();
+    let mut detector = Xm125::new(FakeI2c::new(&model))
+        .into_distance_detector()
+        .unwrap();
+    detector
+        .configure(&DistanceConfig::new(300, 1000), &mut NoDelay)
+        .unwrap();
+    detector.measure(&mut NoDelay).unwrap();
+
+    // The 1200 mm reflector is outside the first interval and inside the second.
+    detector
+        .reconfigure(&DistanceConfig::new(1000, 2500), &mut NoDelay)
+        .unwrap();
+    let measurement = detector.measure(&mut NoDelay).unwrap();
+    let distances: Vec<u32> = measurement.peaks.iter().map(|p| p.distance_mm).collect();
+    assert_eq!(distances, vec![1200]);
+    assert_eq!(
+        detector.measure_counter().unwrap(),
+        1,
+        "the restart reset the counter"
+    );
+}
+
+#[test]
+fn reconfigure_on_a_fresh_module_just_configures() {
+    let model = model();
+    let mut detector = Xm125::new(FakeI2c::new(&model))
+        .into_distance_detector()
+        .unwrap();
+    detector
+        .reconfigure(&DistanceConfig::default(), &mut NoDelay)
+        .unwrap();
+    assert_eq!(detector.measure(&mut NoDelay).unwrap().peaks.len(), 2);
+}
+
+#[test]
+fn reconfigure_recovers_from_an_interrupted_measurement() {
+    let model = model();
+    let mut detector = Xm125::new(FakeI2c::new(&model))
+        .into_distance_detector()
+        .unwrap();
+    detector
+        .configure(&DistanceConfig::new(300, 1000), &mut NoDelay)
+        .unwrap();
+
+    // A host reset in the middle of a measurement: the command still runs, and the module
+    // rejects every command (reset included) until it ends.
+    model.borrow_mut().set_busy_polls(15);
+    detector
+        .device()
+        .write_register(xm125::registers::distance::CommandRegister(
+            xm125::registers::distance::Command::MeasureDistance,
+        ))
+        .unwrap();
+    assert!(detector.status().unwrap().busy());
+
+    detector.set_poll_limits(PollLimits {
+        interval_us: 1,
+        max_polls: 20,
+    });
+    detector
+        .reconfigure(&DistanceConfig::new(1000, 2500), &mut NoDelay)
+        .unwrap();
+    assert!(!detector.status().unwrap().busy());
+}
