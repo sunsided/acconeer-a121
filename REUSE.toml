@@ -20,6 +20,7 @@ path = [
     "crates/a121-dsp/src/sparse_iq.rs",
     "crates/a121-dsp/src/speed.rs",
     "crates/a121-dsp/src/presence.rs",
+    "crates/a121-dsp/src/presence/**",
     "crates/a121-dsp/src/phase_tracking.rs",
     "crates/a121-dsp/src/vibration.rs",
     "crates/a121-dsp/tests/fixtures/**",

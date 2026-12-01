@@ -2,6 +2,10 @@
 //!
 //! Port of `acconeer.exptool.a121.algo.presence` (Clear BSD, Copyright Acconeer AB).
 //!
+//! [`Presence`] is the processor. [`DetectorConfig`] is the detector config: it gives the
+//! sensor config (range, profile, step length, automatic subsweeps) and the processor
+//! parameters.
+//!
 //! ```mermaid
 //! flowchart LR
 //!     Frame --> Noise[noise: 3rd order sweep difference]
@@ -13,11 +17,16 @@
 //!     Norm --> Scores[smoothed scores, thresholds, distance]
 //! ```
 
+pub mod detector;
+mod subsweeps;
+
 use std::f32::consts::PI;
 use std::fmt;
 
 use a121::Frame;
 use num_complex::Complex32;
+
+pub use detector::{DetectorConfig, DetectorMetadata, PresenceDetectorError};
 
 /// Order of the sweep difference for the noise estimate.
 const NOISE_DIFF_ORDER: usize = 3;

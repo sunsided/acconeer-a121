@@ -7,7 +7,7 @@
 use a121::Profile;
 
 use super::{
-    APPROX_BASE_STEP_LENGTH_M, ReflectorShape, count_to_f64, envelope_fwhm_m, rlg_per_hwaas_db,
+    APPROX_BASE_STEP_LENGTH_M, ReflectorShape, envelope_fwhm_m, linspace, rlg_per_hwaas_db,
     signal_temperature_model_parameter, trunc_to_i64,
 };
 
@@ -28,19 +28,6 @@ pub fn processing_gain(profile: Profile, step_length: u16) -> f64 {
         .chain(linspace(1.0, 0.0, points - middle))
         .map(|v| v * v)
         .sum()
-}
-
-/// Returns `count` evenly spaced values from `start` to `stop`, as `numpy.linspace`.
-fn linspace(start: f64, stop: f64, count: usize) -> impl Iterator<Item = f64> {
-    let increment = (stop - start) / count_to_f64(count.saturating_sub(1).max(1));
-
-    (0..count).map(move |i| {
-        if count > 1 && i == count - 1 {
-            stop
-        } else {
-            count_to_f64(i) * increment + start
-        }
-    })
 }
 
 /// Parameters of one subsweep that the strength depends on.
