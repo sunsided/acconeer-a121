@@ -11,6 +11,7 @@ pub type SubsweepValues = Vec<u32, MAX_SUBSWEEPS>;
 ///
 /// All lengths and offsets count IQ points, not bytes.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Metadata {
     /// Number of points in one frame.
     pub frame_data_length: u32,

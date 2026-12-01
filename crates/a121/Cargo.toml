@@ -13,6 +13,11 @@ categories = ["embedded", "no-std", "hardware-support"]
 [dependencies]
 heapless.workspace = true
 num-complex.workspace = true
+serde = { workspace = true, optional = true }
+
+[features]
+## Serialize and deserialize configs, metadata and result info.
+serde = ["dep:serde", "heapless/serde"]
 
 [lints]
 workspace = true

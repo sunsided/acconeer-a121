@@ -24,6 +24,7 @@ pub const MAX_SUBSWEEPS: usize = 4;
 /// assert_eq!(config.validate(), Ok(()));
 /// ```
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SensorConfig {
     /// The subsweeps of one sweep. Must hold 1 to [`MAX_SUBSWEEPS`] entries.
     ///

@@ -5,6 +5,7 @@
 /// Longer pulses give more energy (better SNR, longer range) but worse distance
 /// resolution. Profile 1 has the shortest pulse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Profile {
     /// Shortest pulse. Best resolution, highest direct leakage close to the sensor.
     Profile1 = 1,
@@ -55,6 +56,7 @@ impl Profile {
 /// not be farther away. It also sets the maximum unambiguous range (MUR): objects farther
 /// away can fold back into the measured range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Prf {
     /// 19.5 MHz. Only valid with [`Profile::Profile1`].
     Prf19_5MHz,
@@ -127,6 +129,7 @@ impl Prf {
 /// A deeper state uses less power but needs more time to wake up. The declaration order
 /// is from deepest to lightest, so `a < b` means "`a` is deeper than `b`".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum IdleState {
     /// Deepest state. Lowest power, longest wake-up time.
     DeepSleep,

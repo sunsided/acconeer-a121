@@ -20,6 +20,7 @@ pub const MIN_START_POINT: i32 = -275;
 ///
 /// The defaults are the defaults of the Acconeer SDK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "the fields mirror independent RSS config switches one to one"

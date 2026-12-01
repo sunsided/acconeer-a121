@@ -1,0 +1,23 @@
+[package]
+name = "radar-core"
+description = "Shared core of the A121 radar apps: sources, recording, processing pipeline and session thread"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+a121 = { workspace = true, features = ["serde"] }
+a121-dsp.workspace = true
+a121-exploration.workspace = true
+clap.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+serialport.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

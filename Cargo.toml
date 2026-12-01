@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/a121", "crates/a121-dsp", "crates/a121-exploration"]
+members = ["crates/a121", "crates/a121-dsp", "crates/a121-exploration", "crates/radar-core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,11 +12,14 @@ repository = "https://github.com/sunsided/acconeer"
 
 [workspace.dependencies]
 a121 = { path = "crates/a121" }
+a121-exploration = { path = "crates/a121-exploration" }
+radar-core = { path = "crates/radar-core" }
+clap = { version = "4", features = ["derive"] }
 a121-dsp = { path = "crates/a121-dsp" }
 heapless = "0.8"
 num-complex = { version = "0.4", default-features = false }
 rustfft = "6.4"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", default-features = false, features = ["derive"] }
 serde_json = "1"
 serialport = { version = "4.8", default-features = false }
 thiserror = "2"

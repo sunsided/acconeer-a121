@@ -1,0 +1,256 @@
+//! Background thread that runs a source and the pipeline.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TryRecvError, TrySendError};
+use std::thread::{self, JoinHandle};
+
+use a121::SensorConfig;
+
+use crate::record::Recorder;
+use crate::{Error, Pipeline, PipelineConfig, Setup, Source, View};
+
+/// Number of views that can wait for the UI. Newer views are dropped while it is full.
+const VIEW_QUEUE: usize = 4;
+
+/// A request from the UI to the session thread.
+#[derive(Debug, Clone)]
+pub enum Command {
+    /// Applies a new sensor configuration (live sources only).
+    Reconfigure(SensorConfig),
+    /// Replaces the pipeline parameters and resets the filters.
+    SetPipeline(PipelineConfig),
+    /// Starts recording into a file.
+    StartRecording(PathBuf),
+    /// Stops recording.
+    StopRecording,
+    /// Ends the session thread.
+    Stop,
+}
+
+/// A message from the session thread to the UI.
+#[derive(Debug, Clone)]
+pub enum Event {
+    /// The session (re)started with this setup.
+    Started(Box<Setup>),
+    /// One processed frame.
+    View(Box<View>),
+    /// Information for the status line.
+    Status(String),
+    /// A failure. The session thread ends after a source error.
+    Error(String),
+}
+
+/// Handle of a running session thread. Dropping it stops the thread.
+pub struct Session {
+    /// Requests to the thread.
+    commands: Sender<Command>,
+    /// Events from the thread.
+    events: Receiver<Event>,
+    /// The thread. `None` after a join.
+    thread: Option<JoinHandle<()>>,
+    /// Description of the source.
+    description: String,
+}
+
+impl Session {
+    /// Starts a session thread for `source`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the OS cannot create a thread.
+    #[must_use]
+    pub fn spawn(source: Box<dyn Source>, pipeline: PipelineConfig) -> Self {
+        let (command_tx, command_rx) = mpsc::channel();
+        let (event_tx, event_rx) = mpsc::sync_channel(VIEW_QUEUE);
+        let description = source.describe();
+
+        let thread = thread::Builder::new()
+            .name("radar-session".into())
+            .spawn(move || Worker::new(source, pipeline, command_rx, event_tx).run())
+            .expect("the OS can spawn a thread");
+
+        Self {
+            commands: command_tx,
+            events: event_rx,
+            thread: Some(thread),
+            description,
+        }
+    }
+
+    /// Returns a description of the source.
+    #[must_use]
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// Sends a command. Commands to a finished session are dropped.
+    pub fn send(&self, command: Command) {
+        // A send error only means the thread ended; it already reported why.
+        self.commands.send(command).ok();
+    }
+
+    /// Returns all waiting events without blocking.
+    #[must_use]
+    pub fn poll(&self) -> Vec<Event> {
+        self.events.try_iter().collect()
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.commands.send(Command::Stop).ok();
+
+        // Drain so a blocked sender in the thread can finish.
+        while self.events.try_recv().is_ok() {}
+
+        if let Some(thread) = self.thread.take() {
+            thread.join().ok();
+        }
+    }
+}
+
+/// State of the session thread.
+struct Worker {
+    /// The frame source.
+    source: Box<dyn Source>,
+    /// Pipeline parameters.
+    pipeline_config: PipelineConfig,
+    /// The pipeline for the current setup.
+    pipeline: Option<Pipeline>,
+    /// The active recording.
+    recorder: Option<Recorder>,
+    /// Requests from the UI.
+    commands: Receiver<Command>,
+    /// Events to the UI.
+    events: SyncSender<Event>,
+}
+
+impl Worker {
+    /// Creates the worker state.
+    fn new(
+        source: Box<dyn Source>,
+        pipeline_config: PipelineConfig,
+        commands: Receiver<Command>,
+        events: SyncSender<Event>,
+    ) -> Self {
+        Self {
+            source,
+            pipeline_config,
+            pipeline: None,
+            recorder: None,
+            commands,
+            events,
+        }
+    }
+
+    /// Runs until a stop command, a closed UI, or a source error.
+    fn run(mut self) {
+        if let Err(error) = self.restart_pipeline() {
+            self.report(Event::Error(error.to_string()));
+            return;
+        }
+
+        loop {
+            match self.handle_commands() {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(error) => self.report(Event::Error(error.to_string())),
+            }
+
+            if let Err(error) = self.step() {
+                self.report(Event::Error(error.to_string()));
+                return;
+            }
+        }
+    }
+
+    /// Reads, records and processes one frame, then sends the view.
+    fn step(&mut self) -> Result<(), Error> {
+        let (info, data) = self.source.next_frame()?;
+
+        if let Some(recorder) = &mut self.recorder {
+            recorder.write(&info, &data)?;
+        }
+
+        let Some(pipeline) = &mut self.pipeline else {
+            return Ok(());
+        };
+
+        let view = pipeline.process(info, &data)?;
+        // A full queue drops the view: the UI is slower than the sensor. A closed queue
+        // ends the thread on the next command poll.
+        match self.events.try_send(Event::View(Box::new(view))) {
+            Ok(()) | Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => Ok(()),
+        }
+    }
+
+    /// Handles all waiting commands. Returns `false` if the thread must end.
+    fn handle_commands(&mut self) -> Result<bool, Error> {
+        loop {
+            let command = match self.commands.try_recv() {
+                Ok(command) => command,
+                Err(TryRecvError::Empty) => return Ok(true),
+                Err(TryRecvError::Disconnected) => return Ok(false),
+            };
+
+            match command {
+                Command::Stop => return Ok(false),
+                Command::Reconfigure(config) => {
+                    config.validate()?;
+                    self.stop_recording()?;
+                    self.source.reconfigure(&config)?;
+                    self.restart_pipeline()?;
+                }
+                Command::SetPipeline(config) => {
+                    self.pipeline_config = config;
+                    self.restart_pipeline()?;
+                }
+                Command::StartRecording(path) => self.start_recording(&path)?,
+                Command::StopRecording => self.stop_recording()?,
+            }
+        }
+    }
+
+    /// Builds a new pipeline for the current setup and announces the setup.
+    fn restart_pipeline(&mut self) -> Result<(), Error> {
+        let setup = self.source.setup().clone();
+        self.pipeline = Some(Pipeline::new(&setup, self.pipeline_config.clone())?);
+        self.report(Event::Started(Box::new(setup)));
+
+        Ok(())
+    }
+
+    /// Starts a recording with the current setup.
+    fn start_recording(&mut self, path: &Path) -> Result<(), Error> {
+        self.stop_recording()?;
+        self.recorder = Some(Recorder::create(path, self.source.setup())?);
+        self.report(Event::Status(format!("recording to {}", path.display())));
+
+        Ok(())
+    }
+
+    /// Flushes and closes the active recording, if any.
+    fn stop_recording(&mut self) -> Result<(), Error> {
+        if let Some(mut recorder) = self.recorder.take() {
+            recorder.flush()?;
+            self.report(Event::Status("recording stopped".into()));
+        }
+
+        Ok(())
+    }
+
+    /// Sends an event. Blocks while the queue is full, so status and errors are not lost.
+    fn report(&self, event: Event) {
+        // A send error only means the UI is gone; the thread ends on the next command poll.
+        self.events.send(event).ok();
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        if let Some(mut recorder) = self.recorder.take() {
+            // Best effort on shutdown; there is no UI left to report to.
+            recorder.flush().ok();
+        }
+    }
+}

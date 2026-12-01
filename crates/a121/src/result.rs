@@ -6,6 +6,7 @@ use crate::{Iq, Metadata};
 
 /// Status of one measured frame, equal to the non-frame fields of `acc_processing_result_t`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ResultInfo {
     /// Sensor time stamp in ticks. Wraps around. The XM125 server counts 1000 ticks per second.
     pub tick: u32,

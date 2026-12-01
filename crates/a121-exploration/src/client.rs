@@ -70,6 +70,12 @@ impl Measurement {
         Frame::new(&self.data, self.sweep_len)
             .expect("data length is a multiple of sweep_len: checked in decode_measurement")
     }
+
+    /// Returns the status and the IQ points (sweep-major) without a copy.
+    #[must_use]
+    pub fn into_parts(self) -> (ResultInfo, Vec<Iq>) {
+        (self.info, self.data)
+    }
 }
 
 /// State of a set-up session.
