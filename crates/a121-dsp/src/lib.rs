@@ -6,7 +6,7 @@
 //! - [`sparse_iq`]: amplitude and phase per distance, and the distance-velocity
 //!   (range-Doppler) map from an FFT over the sweeps of a frame.
 //! - [`presence`]: the presence detector with its intra-frame (fast motion) and
-//!   inter-frame (slow motion) scores.
+//!   inter-frame (slow motion) scores, and the detector config with automatic subsweeps.
 //! - [`distance`]: the distance detector: config translation, processors, aggregation and
 //!   calibration.
 //! - [`speed`]: the speed detector: Welch power spectrum over the sweeps of each point.
@@ -14,6 +14,10 @@
 //! - [`breathing`]: breathing rate from the phase of the chest motion, with the presence
 //!   detector to find the person.
 //! - [`vibration`]: displacement spectrum of one point and the peaks above a CFAR threshold.
+//! - [`touchless_button`]: hand detection close to the sensor against a background.
+//! - [`tank_level`]: liquid level from the distance detector, with level tracking.
+//! - [`waste_level`]: fill level of a bin from the phase stability over the sweeps.
+//! - [`smart_presence`]: presence per distance zone, with a low power wake up config.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
 //!   search and interpolation, the distance filter, the double-buffering frame filter,
 //!   phase unwrapping, real spectra, strength and temperature models.
@@ -43,8 +47,12 @@ pub mod grid;
 pub mod integrate;
 pub mod phase_tracking;
 pub mod presence;
+pub mod smart_presence;
 pub mod sparse_iq;
 pub mod speed;
+pub mod tank_level;
+pub mod touchless_button;
 pub mod vibration;
+pub mod waste_level;
 
 pub use grid::Grid;

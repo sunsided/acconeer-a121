@@ -16,7 +16,7 @@ pub mod strength;
 
 use std::f64::consts::{PI, TAU};
 
-use a121::{Prf, Profile};
+use a121::{Prf, Profile, SPARSE_IQ_PPC, SensorConfig, SubsweepConfig};
 
 pub use double_buffering::double_buffering_frame_filter;
 pub use filter::{DistanceFilter, distance_filter_edge_margin};
@@ -148,6 +148,87 @@ pub fn max_profile_without_direct_leakage(start_m: f64) -> Profile {
         .unwrap_or(Profile::Profile1)
 }
 
+/// Returns the longest step length, in base points, that keeps the envelope width of
+/// `profile` sampled: 12, 24, 48, 72 or 120 for profiles 1 to 5.
+///
+/// The step length is a divisor or a multiple of [`SPARSE_IQ_PPC`]. This is
+/// `get_max_step_length` of the Python tool.
+///
+/// # Panics
+///
+/// Does not panic: the step lengths of all profiles fit into `u16`.
+#[must_use]
+pub fn max_step_length(profile: Profile) -> u16 {
+    let ppc = f64::from(SPARSE_IQ_PPC);
+    let fwhm_points = envelope_fwhm_m(profile) / APPROX_BASE_STEP_LENGTH_M;
+    // The envelope widths are 16 to 128 points, so both quotients are small and positive.
+    let quotient = if fwhm_points < ppc {
+        let divisor = trunc_to_i64((ppc / fwhm_points).ceil());
+        i64::from(SPARSE_IQ_PPC) / divisor
+    } else {
+        trunc_to_i64((fwhm_points / ppc).floor()) * i64::from(SPARSE_IQ_PPC)
+    };
+
+    u16::try_from(quotient).expect("step lengths of the profiles are 12 to 120")
+}
+
+/// Returns the distance of each point of a sweep (all subsweeps in order), in meters.
+///
+/// `base_step_length_m` is the distance between base points, as the session metadata
+/// gives it. This is `get_distances_m` of the Python tool.
+#[must_use]
+pub fn distances_m(config: &SensorConfig, base_step_length_m: f64) -> Vec<f64> {
+    config
+        .subsweeps
+        .iter()
+        .flat_map(|subsweep| {
+            (0..i64::from(subsweep.num_points)).map(move |index| {
+                let point =
+                    i64::from(subsweep.start_point) + index * i64::from(subsweep.step_length);
+                point_to_f64(point) * base_step_length_m
+            })
+        })
+        .collect()
+}
+
+/// Replaces the subsweeps of a preset sensor config.
+///
+/// The presets hold at most 4 subsweeps, which a sensor config always has room for.
+pub(crate) fn set_subsweeps(config: &mut SensorConfig, subsweeps: &[SubsweepConfig]) {
+    config.subsweeps.clear();
+
+    for subsweep in subsweeps {
+        config
+            .subsweeps
+            .push(*subsweep)
+            .expect("a sensor config holds 4 subsweeps, a preset at most 4");
+    }
+}
+
+/// Converts a point number to `f64`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "point numbers of a sensor config stay far below 2^53, which is exact in f64"
+)]
+const fn point_to_f64(point: i64) -> f64 {
+    point as f64
+}
+
+/// Returns `count` evenly spaced values from `start` to `stop`, as `numpy.linspace`.
+///
+/// The last value is exactly `stop`. A count of 1 gives `start`.
+pub(crate) fn linspace(start: f64, stop: f64, count: usize) -> impl Iterator<Item = f64> {
+    let increment = (stop - start) / count_to_f64(count.saturating_sub(1).max(1));
+
+    (0..count).map(move |i| {
+        if count > 1 && i == count - 1 {
+            stop
+        } else {
+            count_to_f64(i) * increment + start
+        }
+    })
+}
+
 /// Returns the coefficient `c` of the exponential smoothing `y = c y + (1 - c) x`.
 ///
 /// `fs` is the sample rate in hertz, `time_constant` the time constant in seconds.
@@ -244,6 +325,12 @@ mod tests {
         for (a, e) in phases.iter().zip(expected) {
             assert!((a - e).abs() < 1e-8, "{a} != {e}");
         }
+    }
+
+    #[test]
+    fn max_step_lengths_match_python() {
+        let steps = Profile::ALL.map(max_step_length);
+        assert_eq!(steps, [12, 24, 48, 72, 120]);
     }
 
     #[test]

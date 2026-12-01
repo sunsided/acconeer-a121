@@ -128,12 +128,12 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 | Intra / inter detection and thresholds | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
 | Inter-frame timeout, fast/slow cutoff, deviation and output time constants | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
 | Intra-frame and output time constants | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
-| Frame rate, app-driven frame rate | `..._frame_rate_*` | ❌ | ❌ | 🟡 | app-driven missing |
-| Range, step length, auto step length, profile, auto profile | `..._start_*` etc. | ❌ | ❌ | ❌ | native needs a hand-built `SensorConfig` today |
-| HWAAS, sweeps per frame, signal quality, automatic subsweeps | `acc_detector_presence_config_*` | ❌ | ❌ | ❌ | |
+| Frame rate, app-driven frame rate | `..._frame_rate_*` | ❌ | ❌ | 🟡 | app-driven missing; native uses the configured rate, not a measured one |
+| Range, step length, auto step length, profile, auto profile | `..._start_*` etc. | ❌ | ❌ | ✅ | `presence::DetectorConfig::sensor_config`; golden-tested on presets and a grid of ranges |
+| HWAAS, sweeps per frame, signal quality, automatic subsweeps | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | exptool `_subsweep_utils` split (profiles 1–4, then profile 5 by HWAAS); presets short, medium, long range and low power |
 | Reset filters (on prepare, on demand) | `acc_detector_presence_reset_filters` etc. | ❌ | ❌ | ❌ | |
 | Result: detected, intra/inter score, distance, depthwise scores | result struct | ❌ | ❌ | ✅ | |
-| Metadata: range in metres, points, profile, config | `acc_detector_presence_metadata_t` | ❌ | ❌ | ❌ | |
+| Metadata: range in metres, points, profile, config | `acc_detector_presence_metadata_t` | ❌ | ❌ | ✅ | `presence::DetectorMetadata` |
 
 ## 7. Speed detector
 
@@ -215,16 +215,16 @@ them; `a121-dsp::algo` has all of them.
 |---|---|---|---|---|
 | Sparse IQ processing | — | — | ✅ | single subframe per call |
 | Presence processor | — | — | ✅ | all points, no subsweep selection |
-| Presence detector (config → sensor config, subsweep split) | presence processor | — | ❌ | M6 |
+| Presence detector (config → sensor config, subsweep split) | presence processor | — | ✅ | `presence::DetectorConfig`; presets, automatic subsweeps, metadata, golden-tested; no frame rate measurement |
 | Distance detector | `_utils` | several groups and sensor IDs | ✅ | `distance`; golden-tested end to end; I²C variant in `xm125` |
 | Speed detector | — | — | ✅ | `speed`, see section 7 |
 | Phase tracking | — | — | ✅ | `phase_tracking`; processor and sensor config, golden-tested |
 | Breathing | presence processor | — | ✅ | `breathing`; app config → sensor config, presets, state machine, golden-tested with and without presence distance |
 | Vibration | double-buffer filter | continuous sweep mode, 1–2 subsweeps | ✅ | `vibration`; app config → sensor config, presets, both modes, low frequency enhancement, golden-tested |
-| Touchless button | `_utils` | 1–2 subsweeps | ❌ | M7 |
-| Tank level | distance detector | several groups | ❌ | M7 |
-| Waste level | — | — | ❌ | M7 |
-| Smart presence | presence detector | config swap | ❌ | M7 |
+| Touchless button | `_utils` | 1–2 subsweeps | ✅ | `touchless_button`; presets per range, close/far/both, background reset, golden-tested |
+| Tank level | distance detector | several groups | ✅ | `tank_level`; app config → detector config, presets, processor golden-tested; level tracking returns the next detector config (unit-tested), no time history plot |
+| Waste level | — | — | ✅ | `waste_level`; preset sensor config, processor golden-tested |
+| Smart presence | presence detector | config swap | ✅ | `smart_presence`; presets, zones, wake up swap as a returned mode; golden-tested end to end over 3 swaps |
 | Parking | `_utils` | 1–2 subsweeps | ❌ | M7 |
 | Hand motion | presence processor | config swap | ❌ | M7 |
 | Surface velocity | `_utils` | continuous sweeps | ❌ | M7 |
