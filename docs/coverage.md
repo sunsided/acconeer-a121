@@ -220,7 +220,7 @@ them; only distance and FFT-velocity axes exist today.
 | Cargo | distance + presence detectors | alternating configs | ❌ | M7 |
 | Bilateration | distance detector | exactly 2 sensors | ❌ | M7; needs M1 and two sensors |
 
-Rust-only extras not in exptool: non-coherent integration over frames, 2D CA-CFAR on the
+Rust-only extras not in exptool: non-coherent integration over frames, 2D OS-CFAR on the
 range-Doppler map, multi-target Kalman tracker.
 
 ## 11. Recording

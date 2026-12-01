@@ -16,6 +16,8 @@ struct Golden {
     points: usize,
     /// Frame rate in hertz.
     frame_rate: f32,
+    /// Inter-frame presence timeout of the second presence run, in seconds.
+    timeout_s: u32,
     /// Frames with their expected outputs.
     frames: Vec<GoldenFrame>,
 }
@@ -43,6 +45,10 @@ struct GoldenFrame {
     detected: bool,
     /// Expected presence distance in meters.
     distance: f32,
+    /// Expected inter presence score of the run with a timeout.
+    timeout_inter_score: f32,
+    /// Expected presence decision of the run with a timeout.
+    timeout_detected: bool,
 }
 
 /// Loads the golden data.
@@ -100,18 +106,26 @@ fn sparse_iq_matches_python() {
     }
 }
 
-#[test]
+/// Returns the distance of each golden point: start point 100, step length 2.
 #[expect(
     clippy::cast_precision_loss,
     reason = "point index below 100, exact in f32"
 )]
+fn distances(golden: &Golden) -> Vec<f32> {
+    (0..golden.points)
+        .map(|i| (100.0 + 2.0 * i as f32) * 0.0025)
+        .collect()
+}
+
+#[test]
 fn presence_matches_python() {
     let golden = golden();
-    let distances = (0..golden.points)
-        .map(|i| (100.0 + 2.0 * i as f32) * 0.0025)
-        .collect();
-    let mut presence =
-        Presence::new(PresenceConfig::default(), golden.frame_rate, distances).unwrap();
+    let mut presence = Presence::new(
+        PresenceConfig::default(),
+        golden.frame_rate,
+        distances(&golden),
+    )
+    .unwrap();
 
     for (index, expected) in golden.frames.iter().enumerate() {
         let data = samples(expected);
@@ -146,6 +160,32 @@ fn presence_matches_python() {
             result.presence_distance_m,
             expected.distance,
             &format!("frame {index} distance"),
+        );
+    }
+}
+
+#[test]
+fn presence_timeout_matches_python() {
+    let golden = golden();
+    let config = PresenceConfig {
+        inter_frame_presence_timeout_s: Some(golden.timeout_s),
+        ..PresenceConfig::default()
+    };
+    let mut presence = Presence::new(config, golden.frame_rate, distances(&golden)).unwrap();
+
+    for (index, expected) in golden.frames.iter().enumerate() {
+        let data = samples(expected);
+        let frame = Frame::new(&data, golden.points).unwrap();
+        let result = presence.process(&frame).unwrap();
+
+        assert_close(
+            result.inter_presence_score,
+            expected.timeout_inter_score,
+            &format!("frame {index} inter score"),
+        );
+        assert_eq!(
+            result.presence_detected, expected.timeout_detected,
+            "frame {index} detected"
         );
     }
 }

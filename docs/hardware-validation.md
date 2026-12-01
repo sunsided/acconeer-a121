@@ -68,3 +68,29 @@ stock firmware, so schedule it for when someone is at the bench.
       0 m/s are expected to be dropped (min. speed 0.05 m/s), but the moving person is not.
       To investigate: the CFAR threshold of 12 dB with 2/6 training cells over a blob smeared
       by 3-frame integration, and the min-speed mask.
+    - **Outcome (fix/presence-cfar):** replayed two recordings of this preset: a static
+      scene (object close to the sensor, nobody present, 180 frames) and one person moving
+      toward and away from the sensor (245 frames).
+      - CFAR root cause: self-masking. The person fills 10 to 20 distance points and 10 or
+        more velocity bins at 15 to 25 dB above the noise floor. The cell-averaging window
+        (±3 rows, ±8 columns) lay inside the person, so the noise estimate rose by 6 to
+        10 dB. The strongest moving cell was a median of 8 dB above the local estimate, but
+        14 dB above the median power of the map. The min-speed mask and the peak test were
+        not the cause. Fix: the noise estimate is now the median power of the whole map
+        (order-statistic CFAR). Before: targets in 35 of 245 frames. After: targets in 139
+        of 245 frames, which are all frames with motion in range, and in none of the 76
+        frames (60 to 135) where the person was out of range. Static scene: 0 targets
+        before and after.
+      - Follow-up: one person gives up to 14 local peaks per frame (body parts at different
+        speeds), so the tracker opens several tracks per person. Clustering of detections
+        is not done yet.
+      - Presence: the Rust port matches exptool's presence processor on both recordings
+        (scores within 5e-5, the same decision in every frame). The static scene never
+        reports presence (intra at most 1.18 of 1.3, inter at most 0.91 of 1.0). The false
+        PRESENT at about 0.9 m came after the person left the range: with no inter-frame
+        timeout, the inter score decays with a 5 s time constant and stays above 1.0 for
+        about 8 s (76 of 76 empty frames reported presence). The app now uses the 3 s
+        timeout of exptool's presence detector: 17 of 76 empty frames, all in the first
+        1.7 s. The port also scaled the score of the previous frame instead of the new
+        one (up to 0.31 off from exptool with a timeout). That is fixed, and a golden test
+        with a timeout covers it.
