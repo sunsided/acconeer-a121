@@ -1,10 +1,10 @@
 [package]
 name = "xm125-registers"
-description = "A typed map of the Acconeer XM125 I²C application registers (distance and presence detectors, common registers)"
+description = "A typed map of the Acconeer XM125 I²C application registers (distance, presence, breathing and cargo applications, common registers)"
 categories = ["embedded", "hardware-support", "no-std"]
 keywords = ["acconeer", "xm125", "radar", "i2c", "registers"]
-# Own version: 0.1.1 adds the presence registers; the other crates follow their own.
-version = "0.1.1"
+# Own version: 0.1.2 adds the breathing and cargo registers, 0.1.1 the presence registers; the other crates follow their own.
+version = "0.1.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

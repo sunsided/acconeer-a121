@@ -3,9 +3,10 @@ name = "xm125"
 description = "Platform-agnostic embedded-hal driver for the Acconeer XM125 (A121) radar module (I²C distance detector)"
 categories = ["embedded", "hardware-support", "no-std"]
 keywords = ["acconeer", "xm125", "radar", "embedded-hal", "distance"]
-# Own version: 0.3.0 adds Error::PresenceDetector (a new variant of an exhaustive enum);
+# Own version: 0.3.1 adds the breathing and cargo applications (new Error variants are
+# additive: the enum is non_exhaustive); 0.3.0 adds Error::PresenceDetector (a new variant of an exhaustive enum);
 # 0.2.0 changed the config field types. The other crates follow their own versions.
-version = "0.3.0"
+version = "0.3.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

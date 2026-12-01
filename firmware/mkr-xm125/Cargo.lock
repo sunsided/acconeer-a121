@@ -757,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "xm125"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "defmt 1.2.0",
  "embedded-hal 1.0.0",
@@ -767,7 +767,7 @@ dependencies = [
 
 [[package]]
 name = "xm125-registers"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bitfield-struct",
  "defmt 1.2.0",

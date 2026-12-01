@@ -16,6 +16,12 @@
 //!     Xm125 --> PresenceDetector: into_presence_detector()
 //!     PresenceDetector --> PresenceDetector: configure() / start() / read_result() / stop()
 //!     PresenceDetector --> Xm125: reset_module()
+//!     Xm125 --> BreathingApp: into_breathing_app()
+//!     BreathingApp --> BreathingApp: configure() / start() / read_result() / stop()
+//!     BreathingApp --> Xm125: reset_module()
+//!     Xm125 --> CargoApp: into_cargo_app()
+//!     CargoApp --> CargoApp: configure() / measure_utilization() / measure_presence()
+//!     CargoApp --> Xm125: reset_module()
 //! ```
 //!
 //! ## Example
@@ -53,6 +59,23 @@
 //! # Ok(()) }
 //! ```
 //!
+//! The breathing application also runs on its own after [`BreathingApp::start`]. The cargo
+//! application measures on command: [`CargoApp::measure_utilization`] for the fill level
+//! of a container, and [`CargoApp::measure_presence`] for a presence burst of about 5 s.
+//!
+//! ```no_run
+//! # fn demo<I: embedded_hal::i2c::I2c, D: embedded_hal::delay::DelayNs>(i2c: I, mut delay: D) -> Result<(), xm125::Error<I::Error>> {
+//! use xm125::registers::cargo::ContainerSize;
+//! use xm125::{CargoConfig, Xm125};
+//!
+//! let mut cargo = Xm125::new(i2c).into_cargo_app()?;
+//! cargo.reconfigure(&CargoConfig::new(ContainerSize::Feet20), &mut delay)?;
+//!
+//! let fill = cargo.measure_utilization(&mut delay)?;
+//! // fill.level_percent, fill.distance_mm
+//! # Ok(()) }
+//! ```
+//!
 //! ## Pins
 //!
 //! The driver uses the bus only. The application needs `WAKE_UP` high and waits for
@@ -65,11 +88,15 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod app;
+mod breathing;
+mod cargo;
 mod distance;
 mod error;
 mod presence;
 mod units;
 
+pub use breathing::{BreathingApp, BreathingConfig, BreathingResult};
+pub use cargo::{CargoApp, CargoConfig, CargoPresence, Utilization};
 pub use distance::{DistanceConfig, DistanceDetector, Measurement, Peak};
 pub use error::Error;
 pub use presence::{PresenceConfig, PresenceDetector, PresenceResult};
@@ -175,6 +202,29 @@ impl<I2C: I2c> Xm125<I2C> {
     pub fn into_presence_detector(mut self) -> Result<PresenceDetector<I2C>, Error<I2C::Error>> {
         self.expect_application(ApplicationId::PresenceDetector)?;
         Ok(PresenceDetector::new(self))
+    }
+
+    /// Checks that the module runs the breathing reference application and returns its
+    /// handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::WrongApplication`] if another application runs, and the errors
+    /// of [`Xm125::application_id`].
+    pub fn into_breathing_app(mut self) -> Result<BreathingApp<I2C>, Error<I2C::Error>> {
+        self.expect_application(ApplicationId::RefAppBreathing)?;
+        Ok(BreathingApp::new(self))
+    }
+
+    /// Checks that the module runs the cargo example application and returns its handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::WrongApplication`] if another application runs, and the errors
+    /// of [`Xm125::application_id`].
+    pub fn into_cargo_app(mut self) -> Result<CargoApp<I2C>, Error<I2C::Error>> {
+        self.expect_application(ApplicationId::ExampleCargo)?;
+        Ok(CargoApp::new(self))
     }
 
     /// Fails with [`Error::WrongApplication`] unless the module runs `expected`.

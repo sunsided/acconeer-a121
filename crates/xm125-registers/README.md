@@ -6,11 +6,12 @@ A typed map of the registers of the Acconeer XM125 I²C applications, built on
 
 - `common`: version, protocol status, measure counter, application ID;
 - `distance`: the I²C Distance Detector application;
-- `presence`: the I²C Presence Detector application.
+- `presence`: the I²C Presence Detector application;
+- `breathing`: the I²C Breathing Reference Application;
+- `cargo`: the I²C Cargo Example Application.
 
-`no_std`; enable `defmt` for `defmt::Format` on all types. The maps follow the "XM125 I2C
-Distance Detector User Guide" and the "XM125 I2C Presence Detector User Guide", and were
-checked against the SDK headers.
+`no_std`; enable `defmt` for `defmt::Format` on all types. The maps follow the XM125 I²C
+user guides of the four applications, and were checked against the SDK headers.
 
 ## License
 

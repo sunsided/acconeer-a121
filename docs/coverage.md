@@ -160,8 +160,13 @@ median × threshold, interpolated).
 | Presence: apply, start, stop, reset commands | 2 | `presence_reg_protocol` | ✅ | |
 | Presence: detection on GPIO (`MISC_GPIO0`) | 2 | `presence_reg_protocol` | ✅ | config field; the pin itself is not read by the driver |
 | Presence: UART log commands | 2 | `presence_reg_protocol` | 🟡 | enum only |
-| Breathing reference app | 3 | `ref_app_breathing_reg_protocol` | ❌ | M5 |
-| Cargo example | 4 | `example_cargo_reg_protocol` | ❌ | M5 |
+| Breathing reference app: status, result (ready, sticky, temperature), breathing rate, app state, 13 config registers | 3 | `ref_app_breathing_reg_protocol` | ✅ | `BreathingApp`; sim model; not yet run on hardware |
+| Breathing: apply, start, stop, reset commands | 3 | `ref_app_breathing_reg_protocol` | ✅ | |
+| Breathing: UART log commands | 3 | `ref_app_breathing_reg_protocol` | 🟡 | enum only |
+| Cargo example: status, actual presence rate, result header, fill level (distance, mm, %), presence burst (detected, max scores), 10 config registers | 4 | `example_cargo_reg_protocol` | ✅ | `CargoApp`; sim model; not yet run on hardware. Status at `0x0004`, command at `0x0030` |
+| Cargo: apply, measure utilization level, measure presence, reset commands | 4 | `example_cargo_reg_protocol` | ✅ | the presence burst blocks for about 5 s |
+| Cargo: power-up values of the tuning registers | 4 | `example_cargo_reg_protocol` | 🟡 | not documented; `CargoConfig` writes tuning only when set |
+| Cargo: UART log commands | 4 | `example_cargo_reg_protocol` | 🟡 | enum only |
 | Door open detection | 5 | no header in SDK 1.14 | ❌ | blocked on documentation |
 
 ## 9. Exploration Server protocol

@@ -74,9 +74,9 @@ enum_register!(
     DistanceDetector = 1,
     /// I²C Presence Detector, see [`crate::presence`].
     PresenceDetector = 2,
-    /// I²C Breathing Reference Application.
+    /// I²C Breathing Reference Application, see [`crate::breathing`].
     RefAppBreathing = 3,
-    /// I²C Cargo Example Application.
+    /// I²C Cargo Example Application, see [`crate::cargo`].
     ExampleCargo = 4,
     /// I²C Door Open Detection Example Application.
     ExampleDoorOpenDetection = 5,

@@ -161,7 +161,7 @@ tasks:
       - python3 -m acconeer.exptool.flash flash XE125 --image "{{.SDK_OUT}}/{{.IMAGE}}" --port "{{.PORT}}"
 
   fw:build:
-    desc: Build the MKR WiFi 1010 firmware that drives the XM125 over I²C (-- --features presence for the presence app)
+    desc: Build the MKR WiFi 1010 firmware that drives the XM125 over I²C (-- --features presence|breathing|cargo for the other apps)
     dir: firmware/mkr-xm125
     preconditions:
       - sh: rustup target list --installed | grep -q thumbv6m-none-eabi
@@ -170,7 +170,7 @@ tasks:
       - cargo build --release {{.CLI_ARGS}}
 
   fw:run:
-    desc: Flash the MKR firmware through the CMSIS-DAP probe and stream its defmt log (-- --features presence for the presence app)
+    desc: Flash the MKR firmware through the CMSIS-DAP probe and stream its defmt log (-- --features presence|breathing|cargo for the other apps)
     dir: firmware/mkr-xm125
     preconditions:
       - sh: command -v probe-rs
