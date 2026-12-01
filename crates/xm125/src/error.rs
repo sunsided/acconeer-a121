@@ -5,11 +5,12 @@ use core::fmt;
 
 use xm125_registers::UnknownValue;
 use xm125_registers::common::ApplicationId;
-use xm125_registers::distance::DetectorStatus;
+use xm125_registers::{distance, presence};
 
 /// An error of the XM125 driver. `E` is the error type of the I²C bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[non_exhaustive]
 pub enum Error<E> {
     /// The bus transfer failed.
     I2c(E),
@@ -17,12 +18,16 @@ pub enum Error<E> {
     UnknownValue(u32),
     /// The module runs another application than the handle needs.
     WrongApplication(ApplicationId),
-    /// The detector reported an error. Reset the module with
+    /// The distance detector reported an error. Reset the module with
     /// [`DistanceDetector::reset_module`](crate::DistanceDetector::reset_module).
-    Detector(DetectorStatus),
+    Detector(distance::DetectorStatus),
+    /// The presence detector reported an error. Reset the module with
+    /// [`PresenceDetector::reset_module`](crate::PresenceDetector::reset_module).
+    PresenceDetector(presence::DetectorStatus),
     /// The detector stayed busy longer than the [`PollLimits`](crate::PollLimits).
     Timeout,
-    /// The measurement failed (`MEASURE_DISTANCE_ERROR`).
+    /// The result register reports a failed measurement: `MEASURE_DISTANCE_ERROR` of the
+    /// distance detector, or `DETECTOR_ERROR` of the presence detector.
     MeasureFailed,
     /// The configuration cannot change after it was applied. Reset the module first.
     AlreadyConfigured,
@@ -51,8 +56,15 @@ impl<E: fmt::Debug> fmt::Display for Error<E> {
             Self::Detector(status) => {
                 write!(f, "detector error, status {:#010x}", status.into_bits())
             }
+            Self::PresenceDetector(status) => {
+                write!(
+                    f,
+                    "presence detector error, status {:#010x}",
+                    status.into_bits()
+                )
+            }
             Self::Timeout => f.write_str("detector stayed busy too long"),
-            Self::MeasureFailed => f.write_str("distance measurement failed"),
+            Self::MeasureFailed => f.write_str("measurement failed"),
             Self::AlreadyConfigured => {
                 f.write_str("configuration already applied; reset the module")
             }
