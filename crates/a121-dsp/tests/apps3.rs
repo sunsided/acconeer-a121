@@ -780,6 +780,52 @@ fn assert_cargo(r: &cargo::AppResult, e: &Value, what: &str) {
     );
 }
 
+/// Returns the presence frames of a golden cargo scenario as `s` (no result after the
+/// burst), `p` (a result) or `D` (distance).
+fn cargo_pattern(golden: &Value, name: &str) -> String {
+    let scenario = golden["cargo"]["scenarios"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == name)
+        .unwrap();
+
+    scenario["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(
+            |f| match (f["mode"].as_str(), f["presence_detected"].is_null()) {
+                (Some("DISTANCE"), _) => 'D',
+                (_, true) => 's',
+                (_, false) => 'p',
+            },
+        )
+        .collect()
+}
+
+#[test]
+fn cargo_golden_covers_the_window_after_the_burst() {
+    let golden = golden();
+
+    // Burst of 10 frames in a cycle of 20: 9 frames without a result, then the frame that
+    // ends the cycle. With both detectors, exptool reports that frame; with presence
+    // only, it does not.
+    let steering = cargo_pattern(&golden, "presence_steering");
+    assert!(steering.starts_with("Dppppppppppsssssssssp"));
+    let presence_only = cargo_pattern(&golden, "presence_only");
+    assert!(presence_only.starts_with(&format!("{}{}p", "p".repeat(10), "s".repeat(10))));
+}
+
+/// Returns the cargo mode of a Python mode name.
+fn cargo_mode(name: &str) -> Mode {
+    match name {
+        "PRESENCE" => Mode::Presence,
+        "DISTANCE" => Mode::Distance,
+        other => panic!("unknown mode {other}"),
+    }
+}
+
 #[test]
 fn cargo_app_matches_python() {
     let golden = golden();
@@ -790,7 +836,9 @@ fn cargo_app_matches_python() {
         let config = cargo_config(presence, scenario);
         let mut app = cargo::App::new(&config, BASE_STEP_M).unwrap();
 
-        for (index, e) in scenario["frames"].as_array().unwrap().iter().enumerate() {
+        let frames = scenario["frames"].as_array().unwrap();
+
+        for (index, e) in frames.iter().enumerate() {
             let what = format!("cargo {name} frame {index}");
             let r = match e["mode"].as_str().unwrap() {
                 "PRESENCE" => {
@@ -808,7 +856,15 @@ fn cargo_app_matches_python() {
                 other => panic!("unknown mode {other}"),
             };
 
-            assert_eq!(r.switch_to.is_some(), r.mode != app.mode(), "{what} switch");
+            // The next golden frame gives the mode that exptool switched to.
+            if let Some(next) = frames.get(index + 1) {
+                let next_mode = cargo_mode(next["mode"].as_str().unwrap());
+                let expected =
+                    (next_mode != cargo_mode(e["mode"].as_str().unwrap())).then_some(next_mode);
+
+                assert_eq!(r.switch_to, expected, "{what} switch");
+            }
+
             assert_cargo(&r, e, &what);
         }
     }

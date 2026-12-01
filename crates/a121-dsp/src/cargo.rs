@@ -364,7 +364,9 @@ pub struct AppResult {
     /// The mode of the measurement.
     pub mode: Mode,
     /// Presence was detected. `None` in the distance mode, and for presence frames after
-    /// the burst.
+    /// the burst until the end of the cycle. With both detectors, the frame that ends the
+    /// cycle and restarts the burst reports its result, as in the Python tool. With
+    /// presence only, that frame is `None` unless the burst fills the cycle.
     pub presence_detected: Option<bool>,
     /// Slow motion score. `None` like [`AppResult::presence_detected`].
     pub inter_presence_score: Option<f32>,
