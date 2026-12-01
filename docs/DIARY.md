@@ -1,0 +1,110 @@
+# Development diary
+
+This diary records how the firmware and the RSS bindings in this repository were built:
+which sources were used for what, under which license, and what was not done. It exists so
+that the origin of every part of `crates/a121-rss` and `firmware/xm125-fw` can be traced
+later, in particular with respect to Acconeer's software license.
+
+Entries are added in the same pull request as the change they describe. Dates are
+calendar dates (Europe/Berlin).
+
+## Ground rules
+
+These rules applied to all work below. Where a rule was given to an automated coding agent,
+it was part of that agent's written task.
+
+1. **Acconeer license.** The Acconeer A121 SDK is used under Acconeer's limited license
+   agreement, accepted on 2026-12-01 when the stock XM125 firmware was first flashed with
+   Acconeer's flash tool (`acconeer.exptool.flash --fetch`). Under that agreement the
+   licensed materials (the RSS libraries, headers, documentation and firmware images) are
+   not redistributed, not reverse engineered, and not used to derive algorithms.
+2. **Nothing from the SDK is committed.** The SDK lives in `vendor/acconeer-sdk/`, which is
+   listed in `.gitignore`. No header, library, generated binding, firmware image or
+   documentation text from it is in the repository. `git ls-files` lists no `.h`, `.a`,
+   `.bin`, `.elf` or `.hex` file.
+3. **No disassembly, no decompilation.** No disassembler, decompiler or similar tool was run
+   on the RSS libraries or on Acconeer firmware images. The libraries are linked unchanged.
+4. **The RSS library is used only through its published API.** The functions, types and
+   constants declared in the SDK headers are the interface Acconeer ships for integrating
+   the library. The bindings are generated from these headers at build time on the user's
+   machine and are not stored.
+5. **Algorithms come only from open-source code.** Native Rust signal processing and
+   detectors are ports of acconeer-python-exploration ("exptool"), which is published
+   under the BSD-3-Clause-Clear license. They carry that attribution (see `REUSE.toml`).
+   Golden tests compare them against exptool, never against the RSS detector libraries.
+6. **Board facts are written in our own words.** Pin assignments, clock settings and the
+   memory layout were read from the SDK's board configuration and are described in our own
+   words. Pin numbers and addresses are facts about the hardware; no code, comment or prose
+   from the SDK was copied.
+7. **Black-box observation only.** Behaviour of the stock firmware was only observed from
+   the outside: through its documented serial protocol, with our own client and exptool.
+   A planned option, logging the SPI transfers of the A121 through our own HAL callbacks,
+   has not been used so far.
+
+## Sources
+
+| Source | License | Used for | How |
+|---|---|---|---|
+| Acconeer A121 SDK 1.14.0, XM125 package (`vendor/acconeer-sdk/xm125`) | Acconeer limited license | RSS API headers, static libraries | bindgen at build time; libraries linked unchanged |
+| Same SDK: `xm125.ioc`, board and integration sources (`Src/`, delivered as C source), linker script, makefile | Acconeer limited license | pin assignments, clock tree, flash/RAM layout, how the stock server treats a UART break | read for facts; written in own words in `firmware/xm125-fw/README.md`, `memory.x`, `src/board.rs` |
+| Same SDK: register protocol headers (`*_reg_protocol.h`) and I²C user guides | Acconeer limited license | register addresses, fields and commands of the XM125 I²C applications | read for facts; registers described in own words in `crates/xm125-registers` |
+| acconeer-python-exploration (exptool) 7.18.2 | BSD-3-Clause-Clear | Exploration Server protocol semantics; signal processing and detector algorithms | protocol re-implemented; algorithms ported with attribution; golden test data |
+| Stock Exploration Server firmware on the XE125 | Acconeer limited license | reference behaviour of the protocol and frame data | observed over USB serial only |
+| STM32L431 reference manual, embassy-stm32, probe-rs | public / open source | MCU peripherals, HAL, flashing | normal use |
+
+## Log
+
+### 2026-12-01: license and project rules
+
+- Flashed the stock XM125 Exploration Server with Acconeer's flash tool and accepted the
+  Acconeer license in the process.
+- Decided: never commit SDK files; no disassembly; RSS bindings generated at build time
+  against a local SDK (`ACCONEER_SDK_DIR`); native algorithms only from exptool.
+- `vendor/acconeer-sdk/` added to `.gitignore`.
+
+### 2026-12-01: coverage matrix (#6)
+
+- `docs/coverage.md` lists A121 capabilities. Capabilities are described in our own words;
+  SDK headers were read for their API surface (function names), not copied.
+
+### 2026-12-01: `a121-rss` crate (#8)
+
+- `crates/a121-rss/build.rs` runs bindgen on the SDK headers that declare the RSS API
+  (`acc_rss_a121.h`, `acc_sensor.h`, `acc_processing.h`, `acc_config.h`,
+  `acc_config_subsweep.h`, `acc_version.h`; the HAL definitions come in through these) and
+  writes the result
+  to cargo's `OUT_DIR`, which is not tracked. Header comments are not generated.
+- To compile the headers for a freestanding target, the build script writes two minimal
+  stand-in headers (`inttypes.h`, `stdlib.h`) of its own, with only fixed-width integers
+  and `size_t`.
+- The HAL callbacks (SPI transfer, memory, log) are implemented in Rust from the function
+  types declared in the HAL header. Calibration is done as the SDK's public example
+  integration describes it (reset, step loop with interrupt waits).
+- Without the SDK the crate builds without the bindings, so docs and CI work without any
+  Acconeer material.
+- `publish = false`; the README asks users to obtain the SDK themselves and to read the
+  license's open-source clause before distributing anything built with it.
+
+### 2026-12-01: `xm125-fw` firmware (#11)
+
+- Built blind first, without hardware. Board facts taken from the SDK's `xm125.ioc` and
+  board sources, written down in our own words: 80 MHz from HSI16 via the PLL; A121 on SPI1
+  (PA5/PA6/PA7, chip select PB0); ENABLE on PB12; INTERRUPT on PB3; host UART on USART2
+  (PA2/PA3, RTS PA1, CTS PA0); application at `0x0800_0000` with the full 128 KiB flash and
+  64 KiB RAM; no bootloader in flash (DFU uses the ST ROM bootloader).
+- The firmware serves the Exploration Server protocol as our own `a121` client and exptool
+  speak it; the message format follows those two clients.
+- The SDK ships the stock server's STM32 integration as C source
+  (`Src/integration/acc_exploration_server_stm32.c` and the other integration files). These
+  sources were read, as delivered source code, for how the stock server handles the UART.
+  Two behaviours were re-implemented in our own Rust code: a UART break resets the MCU, and
+  the server waits for RX to go high at boot. No code was translated or copied from them.
+- First link of `libacconeer_a121.a`: the library linked without changes to `a121-rss`.
+  Rust's float parsing and formatting were replaced by a small own `decimal` module to fit
+  in flash.
+- Hardware run: SWD did not attach (STLINK-V3SET, 10-pin header, 0.66 V target voltage
+  read), so the firmware was flashed over the ST ROM bootloader with Acconeer's flash tool
+  (`flash XE125 --image xm125-fw.bin`). Testing was done only through the serial protocol:
+  connect, our own error messages, reconnect by UART break, frame timing, range profile
+  level. One timing fix followed (start the next measurement before sending a frame). No
+  SPI tracing, no memory dumps, no debugger session took place.

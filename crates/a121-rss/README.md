@@ -14,6 +14,11 @@ The crate uses the [`a121`](../a121) types for configs, metadata and frames, and
 > you distribute anything that you build with it. This crate is not published to
 > crates.io.
 
+## Provenance
+
+[`docs/DIARY.md`](../../docs/DIARY.md) records which sources this was built from and what was not
+done (no disassembly, no SDK files in the repository).
+
 ## Build
 
 ```sh
