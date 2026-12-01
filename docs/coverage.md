@@ -68,9 +68,9 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 |---|---|---|---|---|
 | Create / destroy sensor | `acc_sensor_create`, `_destroy` | 🟡 | ❌ | the server owns the sensor |
 | Calibrate | `acc_sensor_calibrate` | 🟡 | ❌ | implicit in server setup |
-| Calibration info (temperature) | `acc_sensor_get_cal_info` | 🟡 | ❌ | `Metadata::calibration_temperature` |
+| Calibration info (temperature) | `acc_sensor_get_cal_info` | ✅ | ❌ | `Metadata::calibration_temperature`, `CalibrationInfo::temperature` |
 | Validate calibration | `acc_sensor_validate_calibration` | ❌ | ❌ | |
-| Store / restore calibration result | `acc_cal_result_t` | ❌ | ❌ | needed for low-power use |
+| Store / restore calibration result | `acc_cal_result_t` | ✅ | ❌ | expl: `Client::calibrations` / `setup_with_calibrations`; needed for low-power use |
 | Prepare | `acc_sensor_prepare` | 🟡 | ❌ | server `setup` |
 | Measure, wait for interrupt, read | `acc_sensor_measure`, `_read` | 🟡 | ❌ | server streaming |
 | Sensor connected | `acc_sensor_connected` | 🟡 | ❌ | from server sensor info |
@@ -167,24 +167,24 @@ Baseline: acconeer-exptool 7.18.2.
 |---|---|---|
 | Framing: JSON header line, optional binary payload | ✅ | adds size limits (header 64 KiB, payload 1 MiB) |
 | Message parse order | ✅ | same order as exptool |
-| `get_system_info` | 🟡 | accessors for RSS version, ticks per second, max baud rate only; no `sensor == "a121"` check |
-| `get_sensor_info` | 🟡 | not called on connect; empty list not rejected |
+| `get_system_info` | ✅ | typed accessors for all keys; connect fails unless `sensor == "a121"` |
+| `get_sensor_info` | ✅ | called on connect; fails with `Error::NoSensor` if no sensor is connected |
 | `start_streaming` / `stop_streaming` | ✅ | stop drains by message count, not by timeout |
-| `set_uart_baudrate` | 🟡 | automatic max works; public setter does not check 115200..max |
+| `set_uart_baudrate` | ✅ | setter checks `115200..=max_baudrate` |
 | `setup`, one group, one sensor | ✅ | |
 | `setup` with several groups and sensors, extended results | ✅ | `Client::setup(&SessionConfig)` |
-| Send stored calibration in `setup` | ❌ | M4 |
-| Parse calibration info in setup response | ❌ | M4 |
+| Send stored calibration in `setup` | ✅ | `Client::setup_with_calibrations` |
+| Parse calibration info in setup response | ✅ | `Client::calibrations`, `CalibrationInfo` (serde) |
 | Setup response metadata | ✅ | |
 | Result info fields | ✅ | |
 | Result payload split per group and sensor | ✅ | wrong payload size is an error |
-| Empty result message | 🟡 | skipped silently; exptool treats it as an error |
-| Error message | 🟡 | no log context appended |
-| Log messages | 🟡 | parsed and dropped; the protocol has no set-log-level command |
-| Older-server fallbacks (calibration reuse, 5.2 / 15.6 MHz PRF, IQ imbalance key) | ❌ | always sends the latest keys; servers before RSS 1.9.1 reject setup |
-| Tick unwrapping (u32 wrap) | 🟡 | apps use wrapping deltas only |
-| Time drift monitor | ❌ | |
-| Link timeout scaled from update rate | ❌ | fixed 2 s |
+| Empty result message | ✅ | an error, like exptool: the server streams without a session the client knows |
+| Error message | ✅ | last `ERROR` log of a module other than the Exploration Server appended, like exptool |
+| Log messages | ✅ | last 256 kept, `Client::take_logs`; the protocol has no set-log-level command |
+| Older-server fallbacks (calibration reuse, 5.2 / 15.6 MHz PRF, IQ imbalance key) | ✅ | gate on the parsed RSS version: rejects what the server cannot do, omits the IQ imbalance key before 1.9.1.dev84 |
+| Tick unwrapping (u32 wrap) | ✅ | `a121::TickUnwrapper` (no_std); `SensorResult::unwrapped_tick` |
+| Time drift monitor | ❌ | no warning channel in the crate; callers can compare `unwrapped_tick` / `ticks_per_second` with wall time |
+| Link timeout scaled from update rate | ✅ | `max(1.5 · period + 1 s, 2 s)` on start; frame duration counts `sweeps_per_frame / sweep_rate` only |
 | Session state checks | ✅ | |
 | Serial transport (RTS/CTS, break on connect) | ✅ | |
 | TCP transport | ✅ | no default port 6110 |
@@ -228,7 +228,7 @@ range-Doppler map, multi-target Kalman tracker.
 | Capability | radar | Notes |
 |---|---|---|
 | Own `.a121rec` format (JSON header + binary frames) | ✅ | |
-| Per-frame result info and IQ | ✅ | tick stored raw, not unwrapped |
+| Per-frame result info and IQ | ✅ | tick stored raw (u32); unwrap on read with `a121::TickUnwrapper` |
 | Session config with groups and sensor IDs | 🟡 | header stores the session (format v2, v1 still loads); frames for the first sensor only |
 | Server / client info, UUID, timestamp in header | ❌ | |
 | Several sessions per file | ❌ | |
