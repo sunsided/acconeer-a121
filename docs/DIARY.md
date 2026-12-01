@@ -36,7 +36,11 @@ it was part of that agent's written task.
    memory layout were read from the SDK's board configuration and are described in our own
    words. Pin numbers and addresses are facts about the hardware; no code, comment or prose
    from the SDK was copied.
-7. **Black-box observation only.** Behaviour of the stock firmware was only observed from
+7. **Reference measurements are not benchmarks.** Values measured with the stock firmware
+   (frame interval, noise floor, peak level) serve only as a reference that our own
+   implementation behaves the same. They are not published as performance comparisons of
+   Acconeer's software (see the note in `docs/hardware-validation.md`).
+8. **Black-box observation only.** Behaviour of the stock firmware was only observed from
    the outside: through its documented serial protocol, with our own client and exptool.
    A planned option, logging the SPI transfers of the A121 through our own HAL callbacks,
    has not been used so far.
