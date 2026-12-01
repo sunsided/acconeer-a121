@@ -11,6 +11,7 @@ use a121_dsp::integrate::NoncoherentIntegrator;
 use a121_dsp::presence::{Presence, PresenceConfig, PresenceResult};
 use a121_dsp::sparse_iq::{AmplitudeMethod, SparseIq};
 
+use crate::cluster::{ClusterConfig, cluster_targets};
 use crate::tracking::{Track, Tracker, TrackerConfig};
 use crate::{Error, Setup};
 
@@ -26,6 +27,8 @@ pub struct PipelineConfig {
     pub cfar: CfarConfig,
     /// Drop detections slower than this, in meters per second. Removes static clutter.
     pub min_speed_mps: f32,
+    /// Grouping of the targets of one object before the tracker.
+    pub cluster: ClusterConfig,
     /// Number of range profiles in the waterfall.
     pub waterfall_rows: usize,
     /// Presence detector parameters.
@@ -41,6 +44,7 @@ impl Default for PipelineConfig {
             integration_frames: 3.0,
             cfar: CfarConfig::default(),
             min_speed_mps: 0.05,
+            cluster: ClusterConfig::default(),
             waterfall_rows: 200,
             presence: PresenceConfig {
                 // The default of the exptool presence detector. Without it, the inter score
@@ -91,7 +95,7 @@ pub struct View {
     pub targets: Vec<Target>,
     /// Presence detector output. `None` without a configured frame rate.
     pub presence: Option<PresenceResult>,
-    /// Kalman-filtered target tracks, confirmed ones first.
+    /// Kalman-filtered tracks of the target clusters, confirmed ones first.
     pub tracks: Vec<Track>,
 }
 
@@ -119,7 +123,7 @@ pub struct Pipeline {
     frame_index: u64,
     /// Tick of the previous frame.
     previous_tick: Option<u32>,
-    /// Tracks the CFAR targets over frames.
+    /// Tracks the clustered CFAR targets over frames.
     tracker: Tracker,
     /// Ticks per second of the setup.
     ticks_per_second: u32,
@@ -189,7 +193,8 @@ impl Pipeline {
             .map_err(|e| Error::Format(e.to_string()))?;
         let range_doppler = self.integrator.update(&processed.distance_velocity_map);
         let targets = self.targets(&range_doppler);
-        let tracks = self.tracker.update(dt_s, &targets);
+        let clusters = cluster_targets(&targets, &self.config.cluster);
+        let tracks = self.tracker.update(dt_s, &clusters);
         let presence = self.presence.as_mut().and_then(|p| p.process(&frame).ok());
         self.push_waterfall(processed.amplitudes.clone());
 
@@ -417,6 +422,23 @@ mod tests {
             assert!(target.velocity_mps > 0.3, "{target:?}");
         }
         assert!(view.tracks.iter().any(|t| t.confirmed));
+    }
+
+    /// The synthetic person has Doppler but a fixed distance, which the constant-velocity
+    /// tracker cannot follow for long. So the test checks the confirmed tracks only.
+    #[test]
+    fn extended_target_gives_one_cluster_and_one_track() {
+        let view = run_scene(10, |_| true);
+        let clusters = cluster_targets(&view.targets, &ClusterConfig::default());
+
+        assert!(view.targets.len() > 1, "{:?}", view.targets);
+        assert_eq!(clusters.len(), 1, "{clusters:?}");
+        assert_eq!(
+            view.tracks.iter().filter(|t| t.confirmed).count(),
+            1,
+            "{:?}",
+            view.tracks
+        );
     }
 
     #[test]
