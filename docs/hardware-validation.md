@@ -173,6 +173,38 @@ Presence detector (`a121_rss::presence`): no firmware uses it yet. Add a feature
 - [ ] The depthwise scores have `num_points` values from the metadata.
 - [ ] `calibration_needed`: calibrate the sensor and prepare again; results continue.
 
+### Characterization (M9)
+
+Firmware: stock Exploration Server (`task flash APP=exploration-server`), or
+`firmware/xm125-fw`. Always pass `--firmware exploration-server` or `--firmware xm125-fw`:
+both servers send the same system info, so the tool cannot tell them apart and writes
+`null` without the flag. Each run writes a dated JSON report to
+`docs/characterization/` (see its README). The reports are references for our own
+implementation, not benchmarks (see the note at the top). Use a flat reflector (metal
+plate, or a book in foil) on a fixed mount, measure its distance from the sensor front
+with a tape, and keep people out of the beam. Add a `--note` with the reflector, mount and
+room. The default preset is `distance` (0.2 m to 3.2 m, 20 Hz); add
+`--preset distance-detector` to `distance-bias` to also run the native distance detector.
+
+- [ ] HIL tests first (reflector at 1 m, or set `A121_REFLECTOR_M`):
+  `A121_PORT=/dev/ttyUSB0 cargo test -p radar --test characterize_hardware -- --ignored --test-threads=1`.
+- [ ] Distance bias at 0.50 m, 1.00 m and 2.00 m, with the profile peak and the detector:
+  `task characterize -- distance-bias --reference-m 1.00 --frames 200` and
+  `task characterize -- --preset distance-detector distance-bias --reference-m 1.00`.
+- [ ] Phase noise at 1 m, short and long: `task characterize -- phase-noise --distance-m 1.0 --frames 200`,
+  then `--frames 2000` (the long run includes drift).
+- [ ] SNR at 0.5 m, 1 m and 2 m: `task characterize -- snr --distance-m 1.0`.
+- [ ] Calibration repeatability, cold start and warm: `task characterize -- calibration-repeatability --runs 10 --distance-m 1.0 --frames 20`.
+- [ ] Frame timing: `task characterize -- timing --frames 1000`. Repeat with
+  `--preset range-doppler` and over TCP (`--tcp <address>` with `cargo run`, see below).
+- [ ] Temperature drift: repeat `distance-bias` and `phase-noise` from a cold start and
+  after 30 min of streaming; the reports hold the temperature of each run.
+
+Over TCP or on a recording, call the binary directly:
+`cargo run --release -p radar --bin radar-characterize -- --tcp 192.168.1.10:6110 timing`,
+or `-- --replay file.a121rec snr --distance-m 1.0` (a replay plays once and cannot
+calibrate again).
+
 ### `xm125-fw` (#11)
 
 Firmware: `firmware/xm125-fw` (replaces the stock firmware). Flashed over the UART ROM
@@ -189,6 +221,23 @@ bootloader (DFU), because SWD did not attach (see below); there is no defmt log 
 
 ## Done
 
+- 2026-12-02, SWD on the XE125 (STLINK-V3SET, STDC14 to MIPI10 cable on the ST-LINK module):
+  pin 1 of the XE125 10-pin header carries 3.3 V. In one plug orientation the probe reads the
+  target voltage correctly but gets no SWD answer (`JtagNoDeviceConnected`), also under reset
+  and in DFU mode; in the other it reads 0.66 V. So the SWD lines do not reach the STM32
+  through this header and cable; the XE125 header pinout needs its schematic. Earlier
+  attempts had the cable on the MB1440 adapter board. Fallback: RSS log over the UART.
+- 2026-12-02, speed preset (#18): moving a hand toward the sensor and away gives the expected
+  speed signs.
+- 2026-12-02, distance detector and characterization, stock Exploration Server (RSS a121-v1.14.0),
+  flat target tape-measured at 84.5–85 cm, the close object removed:
+  - exptool's distance detector: 0.855–0.870 m in every frame, about −11 dB.
+  - Our native detector (`radar-characterize distance-bias --preset distance-detector`): mean
+    0.857 m, std 5.8 mm, 100 of 100 frames. The earlier "nothing beyond 40 cm" came from the
+    strong object close to the sensor, not from the port.
+  - First reference files in `docs/characterization/`: distance bias, SNR (about 21.8 dB),
+    phase noise (0.043 rad, about 17 µm) and timing (50.0 ms per frame, 1 ms jitter, no delayed
+    frames). References for our implementation, not benchmarks.
 - 2026-12-01, #11, restore of the stock firmware: DFU, `task flash APP=exploration-server`,
   RESET. The stock server answers again (`dump` streams; its own log lines from module
   `exploration_server_base` show it is Acconeer's firmware, not ours).

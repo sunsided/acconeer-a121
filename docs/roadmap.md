@@ -43,7 +43,7 @@ and a reference; native Rust algorithms are the core.
 | M6 | Native distance, presence and speed detectors | done (#15, #19) |
 | M7 | Native applications | batches 1–3 done (#17, #19, #21), obstacle detection done; bilateration open |
 | M8 | Tooling: exptool H5 import, version matrix, diagnostics | open |
-| M9 | Hardware-in-the-loop characterization | open |
+| M9 | Hardware-in-the-loop characterization | tooling done (`radar-characterize`); measurements pending |
 | M10 | Compensation techniques in native DSP | open |
 | M11 | Native A121 backend | research track, gated |
 | M12 | Where a Rust ecosystem can lead | open |
@@ -56,6 +56,13 @@ a tape-measured reflector, phase noise, SNR, calibration repeatability over many
 calibrations, temperature drift, acquisition latency and frame timing, power if a meter is
 available. Results go to `docs/characterization/` as dated data with setup notes, as
 references for our implementation only.
+
+Status: the tooling is done. `radar-characterize` (`task characterize`) measures distance
+bias, phase noise, SNR, calibration repeatability and frame timing, with the temperature
+of every run, and writes dated JSON reports to [`characterization/`](characterization/).
+Ignored-by-default HIL tests are in `apps/radar/tests/characterize_hardware.rs`. The bench
+measurements are pending (see [`hardware-validation.md`](hardware-validation.md)).
+Power is not measured yet.
 
 ## M10: compensation techniques
 
