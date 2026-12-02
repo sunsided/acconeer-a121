@@ -146,7 +146,7 @@ tasks:
       Runs radar-characterize on a live Exploration Server and writes a dated JSON report
       to docs/characterization/. Pass the measurement and its options after --, for example:
 
-        task characterize -- distance-bias --reference-m 1.00 --note "metal plate"
+        task characterize -- distance-bias --reference-m 1.00 --firmware exploration-server --note "metal plate"
         task characterize -- phase-noise --distance-m 1.0 --frames 500
         task characterize -- snr --distance-m 1.0
         task characterize -- calibration-repeatability --runs 10 --distance-m 1.0

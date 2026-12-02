@@ -17,6 +17,7 @@
 //! ```
 
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -49,6 +50,9 @@ pub const DEFAULT_DIR: &str = "docs/characterization";
 
 /// Largest number of frames per run. It limits the memory of the collected frames.
 const MAX_FRAMES: u32 = 10_000;
+
+/// Largest name suffix that [`Report::save`] tries for a dated report.
+const MAX_NAME_SUFFIX: u32 = 100;
 
 /// Largest number of calibration runs.
 const MAX_RUNS: u32 = 1_000;
@@ -114,9 +118,10 @@ pub struct Options {
     /// the guard around the peak for the noise floor.
     #[arg(long, global = true, default_value_t = 0.15, value_parser = positive_m)]
     pub window_m: f64,
-    /// Firmware on the module.
-    #[arg(long, global = true, value_enum, default_value_t = Firmware::ExplorationServer)]
-    pub firmware: Firmware,
+    /// Firmware on the module. The server does not report it, so it is declared here;
+    /// without it the report holds `null`.
+    #[arg(long, global = true, value_enum)]
+    pub firmware: Option<Firmware>,
     /// Free-text setup note: reflector, mount, room, anything that helps to repeat it.
     #[arg(long, global = true)]
     pub note: Option<String>,
@@ -171,8 +176,11 @@ pub struct Tool {
 pub struct SetupNotes {
     /// The source, for example `live /dev/ttyUSB0`.
     pub source: String,
-    /// Firmware on the module, as given on the command line.
-    pub firmware: Firmware,
+    /// Firmware on the module, as declared with `--firmware`. `None` if not declared.
+    ///
+    /// The stock Exploration Server and `xm125-fw` send the same system info keys and
+    /// values, so the tool cannot detect the firmware.
+    pub firmware: Option<Firmware>,
     /// RSS version that the server reports. `None` for a replay.
     pub rss_version: Option<String>,
     /// The preset of a live source. `None` for a replay, which uses the recorded setup.
@@ -373,32 +381,64 @@ impl Report {
     /// Writes the report as pretty JSON to `out`, or to a dated file in [`DEFAULT_DIR`].
     /// Creates the parent directory. Returns the path.
     ///
+    /// Never overwrites a file. If the dated file exists (two runs in one second), the
+    /// name gets a suffix `-2`, `-3` and so on, up to `-100`.
+    ///
     /// # Errors
     ///
-    /// Returns [`Error::Io`] if the directory or file cannot be written.
+    /// Returns [`Error::Io`] if the directory or file cannot be written, if `out` exists,
+    /// or if all suffixed names exist.
     pub fn save(&self, out: Option<&Path>) -> Result<PathBuf, Error> {
-        let path = out.map_or_else(|| self.default_path(), Path::to_path_buf);
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            fs::create_dir_all(parent)?;
-        }
-
         let mut json = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
         json.push('\n');
-        fs::write(&path, json)?;
 
-        Ok(path)
+        if let Some(path) = out {
+            create_dirs_and_write_new(path, &json)?;
+            return Ok(path.to_path_buf());
+        }
+
+        for suffix in 1..=MAX_NAME_SUFFIX {
+            let path = self.default_path(suffix);
+            match create_dirs_and_write_new(&path, &json) {
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                other => return other.map(|()| path).map_err(Error::from),
+            }
+        }
+
+        Err(io::Error::new(io::ErrorKind::AlreadyExists, "all report names are in use").into())
     }
 
-    /// Returns `docs/characterization/<date>T<time>Z-<mode>.json`.
-    fn default_path(&self) -> PathBuf {
+    /// Returns `docs/characterization/<date>T<time>Z-<mode>.json`, with `-<suffix>` before
+    /// the extension if `suffix` is greater than 1.
+    fn default_path(&self, suffix: u32) -> PathBuf {
         let stamp = self.created_utc.replace(':', "");
         let mode = serde_json::to_value(&self.measurement)
             .ok()
             .and_then(|v| v.get("mode")?.as_str().map(String::from))
             .unwrap_or_default();
+        let suffix = if suffix > 1 {
+            format!("-{suffix}")
+        } else {
+            String::new()
+        };
 
-        Path::new(DEFAULT_DIR).join(format!("{stamp}-{mode}.json"))
+        Path::new(DEFAULT_DIR).join(format!("{stamp}-{mode}{suffix}.json"))
     }
+}
+
+/// Creates the parent directory of `path` and writes `text` into a new file.
+///
+/// Fails with [`io::ErrorKind::AlreadyExists`] if the file exists.
+fn create_dirs_and_write_new(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?
+        .write_all(text.as_bytes())
 }
 
 /// Builds the setup notes from the source and the command line.
@@ -595,7 +635,7 @@ fn phase_noise(
     window_m: f64,
 ) -> Result<Measurement, Error> {
     let profiles = Profiles::of(setup, samples)?;
-    let summed = summed_amplitudes(&profiles.profiles);
+    let summed = summed_amplitudes(&profiles.profiles)?;
     let index = analysis::peak_index(&summed, &profiles.distances_m, Some(distance_m), window_m)
         .ok_or_else(|| Error::Format("no profile point in the window".into()))?;
 
@@ -620,17 +660,23 @@ fn phase_noise(
 
 /// Returns the sum of the amplitudes per point over all profiles. Its largest point is
 /// also the largest point of the mean.
-fn summed_amplitudes(profiles: &[analysis::Profile]) -> Vec<f64> {
+///
+/// Returns [`Error::Format`] if the profiles have different lengths.
+fn summed_amplitudes(profiles: &[analysis::Profile]) -> Result<Vec<f64>, Error> {
     let len = profiles.first().map_or(0, |p| p.amplitudes.len());
     let mut sums = vec![0.0; len];
 
     for profile in profiles {
+        if profile.amplitudes.len() != len {
+            return Err(Error::Format("profiles of different lengths".into()));
+        }
+
         for (sum, a) in sums.iter_mut().zip(&profile.amplitudes) {
             *sum += a;
         }
     }
 
-    sums
+    Ok(sums)
 }
 
 /// Measures the SNR of the reflector near `distance_m`.
@@ -946,6 +992,44 @@ mod tests {
 
         let phase = run_on(&path, &["phase-noise", "--distance-m", &reference]);
         assert_eq!(phase["measurement"]["phase_std_rad"], 0.0);
+    }
+
+    #[test]
+    fn save_never_overwrites() {
+        let (_, path) = synthetic_recording("save.a121rec", 100);
+        let cli = Cli::try_parse_from(["x", "--replay", path.to_str().unwrap(), "timing"]).unwrap();
+        let mut source = open(&cli.source).unwrap();
+        let report = run(&mut *source, &cli.source, &cli.measure, &cli.options).unwrap();
+        assert_eq!(report.setup.firmware, None);
+
+        let out = path.with_extension("json");
+        fs::remove_file(&out).ok();
+        assert_eq!(report.save(Some(&out)).unwrap(), out);
+        let error = report.save(Some(&out)).unwrap_err();
+        assert!(matches!(error, Error::Io(e) if e.kind() == io::ErrorKind::AlreadyExists));
+
+        let first = report.default_path(1);
+        assert!(first.to_str().unwrap().ends_with("Z-timing.json"));
+        assert!(
+            report
+                .default_path(2)
+                .to_str()
+                .unwrap()
+                .ends_with("Z-timing-2.json")
+        );
+    }
+
+    #[test]
+    fn summed_amplitudes_reject_different_lengths() {
+        let profile = |len| analysis::Profile {
+            amplitudes: vec![1.0; len],
+            phases: vec![0.0; len],
+        };
+        assert_eq!(
+            summed_amplitudes(&[profile(2), profile(2)]).unwrap(),
+            vec![2.0, 2.0]
+        );
+        assert!(summed_amplitudes(&[profile(2), profile(3)]).is_err());
     }
 
     #[test]

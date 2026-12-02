@@ -30,10 +30,24 @@ struct Args {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The fine-step distance preset suits a reflector better than the range-Doppler default.
+    // A replay here plays once, unlike in the radar views.
     let matches = Args::command()
         .mut_arg("preset", |arg| arg.default_value("distance"))
+        .mut_arg("replay", |arg| {
+            arg.help(
+                "Replays a recording once instead of a live sensor. Reads `.a121rec` files, \
+                 and exptool `.h5` files with the `h5` feature",
+            )
+        })
         .get_matches();
     let args = Args::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+
+    if args.options.firmware.is_none() && args.source.replay.is_none() {
+        eprintln!(
+            "warning: the server does not report its firmware; declare it with \
+             --firmware exploration-server|xm125-fw (the report holds null)"
+        );
+    }
 
     let mut source = characterize::open(&args.source)?;
     eprintln!("{}: measuring {} …", source.describe(), args.measure.name());

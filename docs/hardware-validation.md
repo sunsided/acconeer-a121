@@ -176,7 +176,9 @@ Presence detector (`a121_rss::presence`): no firmware uses it yet. Add a feature
 ### Characterization (M9)
 
 Firmware: stock Exploration Server (`task flash APP=exploration-server`), or
-`firmware/xm125-fw` with `--firmware xm125-fw`. Each run writes a dated JSON report to
+`firmware/xm125-fw`. Always pass `--firmware exploration-server` or `--firmware xm125-fw`:
+both servers send the same system info, so the tool cannot tell them apart and writes
+`null` without the flag. Each run writes a dated JSON report to
 `docs/characterization/` (see its README). The reports are references for our own
 implementation, not benchmarks (see the note at the top). Use a flat reflector (metal
 plate, or a book in foil) on a fixed mount, measure its distance from the sensor front

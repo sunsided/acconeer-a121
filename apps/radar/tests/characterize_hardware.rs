@@ -34,6 +34,7 @@ fn characterize(name: &str, measure: &[&str]) -> Value {
     ));
     let status = Command::new(env!("CARGO_BIN_EXE_radar-characterize"))
         .args(["--port", &port(), "--frames", "20", "--note", "HIL test"])
+        .args(["--firmware", "exploration-server"])
         .arg("--out")
         .arg(&out)
         .args(measure)

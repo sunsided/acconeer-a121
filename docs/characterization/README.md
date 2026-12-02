@@ -14,7 +14,8 @@ to run each mode).
 ## Files
 
 One JSON file per run, named `<UTC date>T<hhmmss>Z-<mode>.json`, for example
-`2026-12-02T101112Z-distance-bias.json`. Commit the files that matter with the change that
+`2026-12-02T101112Z-distance-bias.json`. A second run of the same mode in the same second
+gets a suffix (`-2`, `-3`, …); the tool never overwrites a report, also not with `--out`. Commit the files that matter with the change that
 uses them; a note in the commit body says what the setup was.
 
 Each file has these top-level keys:
@@ -25,7 +26,7 @@ Each file has these top-level keys:
 | `notice` | The "references, not benchmarks" rule |
 | `created_utc` | Time of the run, `YYYY-MM-DDThh:mm:ssZ` |
 | `tool` | `name`, crate `version`, `commit` (`git describe --always --dirty`, `null` outside a checkout) |
-| `setup` | `source` (port, address or recording), `firmware` (`exploration-server` or `xm125-fw`, from `--firmware`), `rss_version` (from the server system info, `null` for a replay), `preset` (`null` for a replay), `detector`, `session` (sensor config), `metadata` (with `calibration_temperature` and `base_step_length_m`), `ticks_per_second`, `note` (from `--note`) |
+| `setup` | `source` (port, address or recording), `firmware` (`exploration-server` or `xm125-fw`, declared with `--firmware`, `null` if not declared: both servers send the same system info, so the tool cannot detect it), `rss_version` (from the server system info, `null` for a replay), `preset` (`null` for a replay), `detector`, `session` (sensor config), `metadata` (with `calibration_temperature` and `base_step_length_m`), `ticks_per_second`, `note` (from `--note`) |
 | `measurement` | The values; `mode` selects the shape, see below |
 
 A summary is `{count, mean, std, min, max}`, with the sample standard deviation. A
