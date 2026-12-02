@@ -226,8 +226,11 @@ pub struct BreathingResult {
     /// A frame produced a new breathing rate since the last read. The read clears it in the
     /// module.
     pub result_ready_sticky: bool,
-    /// Breathing rate, in milli-breaths per minute. 0 while no rate is known.
-    pub rate_millibpm: u32,
+    /// Breathing rate in whole breaths per minute. 0 while no rate is known.
+    ///
+    /// The user guide calls this register "a factor 1000 larger", but the module reports plain
+    /// breaths per minute (checked on hardware on 2026-12-02 against a counted rate).
+    pub rate_bpm: u32,
     /// The step that the application is in.
     pub state: AppState,
     /// Sensor temperature in degrees Celsius. Relative accuracy only.
@@ -235,7 +238,8 @@ pub struct BreathingResult {
 }
 
 impl BreathingResult {
-    /// Returns the breathing rate in breaths per minute, or `None` while no rate is known.
+    /// Returns the breathing rate in whole breaths per minute, or `None` while no rate is
+    /// known.
     ///
     /// ```
     /// use xm125::BreathingResult;
@@ -244,19 +248,15 @@ impl BreathingResult {
     /// let result = BreathingResult {
     ///     result_ready: true,
     ///     result_ready_sticky: true,
-    ///     rate_millibpm: 14_500,
+    ///     rate_bpm: 14,
     ///     state: AppState::EstimateBreathingRate,
     ///     temperature: 25,
     /// };
-    /// assert_eq!(result.rate_bpm(), Some(14.5));
+    /// assert_eq!(result.rate(), Some(14));
     /// ```
     #[must_use]
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "breathing rates are far below 2^24 milli-bpm, which is exact in f32"
-    )]
-    pub fn rate_bpm(&self) -> Option<f32> {
-        (self.rate_millibpm > 0).then(|| self.rate_millibpm as f32 / 1000.0)
+    pub fn rate(&self) -> Option<u32> {
+        (self.rate_bpm > 0).then_some(self.rate_bpm)
     }
 }
 
@@ -381,13 +381,13 @@ impl<I2C: I2c> BreathingApp<I2C> {
         self.app
             .device
             .read_block(ResultRegister::ADDRESS, &mut raw)?;
-        let [flags, rate_millibpm, state] = raw;
+        let [flags, rate_bpm, state] = raw;
 
         let flags = ResultRegister::from_bits(flags);
         Ok(BreathingResult {
             result_ready: flags.result_ready(),
             result_ready_sticky: flags.result_ready_sticky(),
-            rate_millibpm,
+            rate_bpm,
             state: AppStateRegister::try_from_bits(state)?.0,
             temperature: flags.temperature(),
         })

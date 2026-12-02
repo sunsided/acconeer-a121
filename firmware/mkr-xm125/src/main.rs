@@ -107,7 +107,7 @@ fn main() -> ! {
     }
 
     #[cfg(feature = "presence")]
-    run_presence(device, &mut delay);
+    run_presence(device, &mut pins.pb10.into_pull_down_input(), &mut delay);
     #[cfg(feature = "breathing")]
     run_breathing(device, &mut delay);
     #[cfg(feature = "cargo")]
@@ -149,9 +149,14 @@ fn run_distance<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: 
 
 /// Configures and starts the presence detector and logs its result forever.
 ///
-/// The detection also drives `MISC_GPIO0` on the XM125, for a check with a meter or LED.
+/// The detection also drives `MISC_GPIO0` on the XM125. Wire it to MKR pin D4 (PB10): the log
+/// shows its level next to each result.
 #[cfg(feature = "presence")]
-fn run_presence<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: &mut D) -> ! {
+fn run_presence<I: embedded_hal::i2c::I2c, D: DelayNs>(
+    device: Xm125<I>,
+    gpio: &mut impl InputPin,
+    delay: &mut D,
+) -> ! {
     let config = xm125::PresenceConfig::default().with_detection_on_gpio(true);
 
     let mut detector = match device.into_presence_detector() {
@@ -176,9 +181,10 @@ fn run_presence<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay: 
     loop {
         match detector.read_result() {
             Ok(r) => defmt::info!(
-                "presence {} (sticky {}), {} mm, intra {}, inter {} ({} °C)",
+                "presence {} (sticky {}), GPIO0 {}, {} mm, intra {}, inter {} ({} °C)",
                 r.detected,
                 r.detected_sticky,
+                gpio.is_high().unwrap_or(false),
                 r.distance_mm,
                 r.intra_score,
                 r.inter_score,
@@ -218,11 +224,11 @@ fn run_breathing<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay:
     loop {
         match app.read_result() {
             Ok(r) => defmt::info!(
-                "state {}, ready {} (sticky {}), {} mbpm ({} °C)",
+                "state {}, ready {} (sticky {}), {} bpm ({} °C)",
                 r.state,
                 r.result_ready,
                 r.result_ready_sticky,
-                r.rate_millibpm,
+                r.rate_bpm,
                 r.temperature
             ),
             Err(e) => defmt::error!("read failed: {}", defmt::Debug2Format(&e)),

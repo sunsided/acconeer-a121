@@ -67,8 +67,12 @@ const UTILIZATION_VALID: u32 = 1 << 17;
 /// Result header: the presence registers are valid.
 const PRESENCE_VALID: u32 = 1 << 18;
 
-/// Millimeters in one foot, times ten.
-const MM_PER_10_FT: u32 = 3048;
+/// Container length per 10 ft, in millimeters.
+///
+/// Not the nominal 3048 mm: on hardware (2026-12-02, 10 ft container) the fill level plus the
+/// distance always added up to 2999 mm, so the module uses about 3.0 m per 10 ft. The model
+/// rounds that to 3000 mm. The 20 ft and 40 ft lengths are scaled from it, unchecked.
+const MM_PER_10_FT: u32 = 3000;
 
 /// Configuration registers of the cargo application and the model's power-up values.
 pub(crate) const CONFIG_DEFAULTS: [(u16, u32); 10] = [
@@ -221,7 +225,7 @@ mod tests {
         let mut model = Xm125Model::cargo();
         model.set_scene(&[
             Reflector {
-                distance_mm: 4572,
+                distance_mm: 4500,
                 strength_mdb: 0,
             },
             Reflector {
@@ -234,7 +238,7 @@ mod tests {
 
         let result = read(&mut model, 0x0020, 4);
         assert_eq!(result[0], 1 << 17 | 0x19, "valid, 25 °C");
-        assert_eq!(result[1..], [4572, 1524, 25]);
+        assert_eq!(result[1..], [4500, 1500, 25]);
     }
 
     #[test]

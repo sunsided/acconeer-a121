@@ -52,8 +52,6 @@ Firmware: stock `i2c_presence_detector.bin` on the XM125, `firmware/mkr-xm125` w
 `--features presence` on the MKR (`task flash APP=presence`, then
 `task fw:run -- --features presence`).
 
-- [ ] Detection on GPIO: `MISC_GPIO0` (XE125 header) is high while presence is detected,
-  low otherwise. Check with a meter or LED.
 - [ ] Reset the MKR while the detector runs: `reconfigure()` restarts the module and the log
   continues without a power cycle.
 - [ ] The status after `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits. Record
@@ -231,6 +229,29 @@ example prints them as `log` lines.
 
 ## Done
 
+- 2026-12-02, presence app detection on GPIO: `MISC_GPIO0` wired to MKR D4 (PB10, input with
+  pull-down), MKR `--features presence` logs its level with each result. It followed the
+  presence flag in every read: `false` with nobody in the beam, `true` for the whole time a
+  person moved in front (0.42–2.7 m, inter up to 11894), `false` again after they left. The
+  scores and distance registers read 0 before the first detection and keep their last values
+  while nobody is detected (documented on `PresenceResult`).
+- 2026-12-02, I²C cargo app (`i2c_example_cargo.bin`, MKR `--features cargo`, 10 ft container,
+  presence on), flat target at about 88 cm: the driver configures and alternates utilization
+  and presence measurements. Distance 862–869 mm in every utilization result, fill level
+  2130–2137 mm (71 %); fill level plus distance is always 2999 mm, so the module uses about
+  3.0 m per 10 ft, not 3048 mm (the simulator now uses 3000 mm). Presence was `false` in 18
+  of 22 bursts and `true` four times (one inter score of 7460, the others just above the
+  threshold), although nobody moved in front of the sensor: false positives or small motion
+  nearby (the person at the bench, breathing). Follow-up run: nobody in the beam for about
+  40 s gave 12 of 12 bursts `false` (inter 1100–1880, intra 1390–1580); a person moving at
+  about 1 m then gave 6 of 10 bursts `true` (inter up to 10536, intra up to 10776).
+- 2026-12-02, I²C breathing app (`task flash APP=breathing` equivalent, MKR `--features breathing`):
+  the driver configures 300..1500 mm and starts the app; the state machine runs through `Init`,
+  `DetermineDistance` and `EstimateBreathingRate`. With nobody or two people in front it stays
+  in or returns to `DetermineDistance`. One person standing still for about 3 minutes, who
+  counted about 31 breaths (about 10 per minute): the app reported 7–8, with the sticky flag
+  every few seconds. That shows the register holds whole breaths per minute, not milli-bpm as
+  the guide says; the driver was fixed accordingly (`xm125` 0.4.0).
 - 2026-12-02, SWD over the ribbon alone: with `xm125-fw` running, the STM32 still answers after
   removing the SWDIO and then the SWCLK jumpers. The STDC14-to-MIPI10 ribbon on the ST-LINK
   module's socket carries SWD, and after removing the GND and NRST jumpers too, SWD and

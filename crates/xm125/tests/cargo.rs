@@ -22,7 +22,7 @@ const CARGO: [Reflector; 2] = [
         strength_mdb: 6000,
     },
     Reflector {
-        distance_mm: 1524,
+        distance_mm: 1500,
         strength_mdb: 3000,
     },
 ];
@@ -55,8 +55,8 @@ fn measures_the_fill_level() {
         .unwrap();
 
     let fill = app.measure_utilization(&mut NoDelay).unwrap();
-    assert_eq!(fill.distance_mm, 1524);
-    assert_eq!(fill.level_mm, 3048 - 1524);
+    assert_eq!(fill.distance_mm, 1500);
+    assert_eq!(fill.level_mm, 3000 - 1500);
     assert_eq!(fill.level_percent, 50);
     assert_eq!(fill.temperature, 25);
     assert_eq!(app.measure_counter().unwrap(), 1);

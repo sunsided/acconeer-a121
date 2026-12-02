@@ -34,7 +34,7 @@ use xm125::registers::cargo::ContainerSize;
 let mut breathing = Xm125::new(i2c).into_breathing_app()?;
 breathing.reconfigure(&BreathingConfig::new(300, 1500), &mut delay)?;
 breathing.start(&mut delay)?;
-let result = breathing.read_result()?;           // state, rate_bpm(), result_ready, ...
+let result = breathing.read_result()?;           // state, rate(), result_ready, ...
 
 let mut cargo = Xm125::new(i2c).into_cargo_app()?;
 cargo.reconfigure(&CargoConfig::new(ContainerSize::Feet20).with_presence(true), &mut delay)?;

@@ -92,8 +92,8 @@ pub(crate) const CONFIG_DEFAULTS: [(u16, u32); 13] = [
 pub struct Breather {
     /// Distance in millimeters.
     pub distance_mm: u32,
-    /// Breathing rate, in milli-breaths per minute.
-    pub rate_millibpm: u32,
+    /// Breathing rate in whole breaths per minute.
+    pub rate_bpm: u32,
     /// Fast motion score, in milli-units. Above the intra detection threshold, the person
     /// moves too much for a breathing estimate.
     pub intra_score: u32,
@@ -167,7 +167,7 @@ impl Xm125Model {
     }
 
     /// Advances the state machine by one frame. Returns the state and the new breathing
-    /// rate in milli-breaths per minute, or 0 without a new rate.
+    /// rate in whole breaths per minute, or 0 without a new rate.
     fn next_breathing_state(&mut self) -> (AppState, u32) {
         let interval = self.config_value(START)..=self.config_value(END);
         let target = self
@@ -195,10 +195,10 @@ impl Xm125Model {
 
     /// Returns the rate of `target`, or 0 if it is outside the configured limits.
     fn rate_in_limits(&self, target: Breather) -> u32 {
-        let lowest = self.config_value(LOWEST_RATE).saturating_mul(1000);
-        let highest = self.config_value(HIGHEST_RATE).saturating_mul(1000);
-        if (lowest..=highest).contains(&target.rate_millibpm) {
-            target.rate_millibpm
+        let lowest = self.config_value(LOWEST_RATE);
+        let highest = self.config_value(HIGHEST_RATE);
+        if (lowest..=highest).contains(&target.rate_bpm) {
+            target.rate_bpm
         } else {
             0
         }
@@ -245,7 +245,7 @@ mod tests {
     /// A still person at 0.8 m who breathes 15 times per minute.
     const PERSON: Breather = Breather {
         distance_mm: 800,
-        rate_millibpm: 15_000,
+        rate_bpm: 15,
         intra_score: 1000,
     };
 
@@ -278,7 +278,7 @@ mod tests {
         model.run_frame();
         let result = read(&mut model, 0x0010, 3);
         assert_eq!(result[0] & 0x3, 0x3);
-        assert_eq!(result[1..], [15_000, 4], "rate");
+        assert_eq!(result[1..], [15, 4], "rate");
         assert_eq!(read(&mut model, 0x0010, 1)[0] & 0x3, 0x1, "sticky cleared");
     }
 
