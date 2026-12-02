@@ -1,0 +1,18 @@
+# https://github.com/crate-ci/typos/blob/master/docs/reference.md
+[files]
+extend-exclude = [
+  "*.lock",
+  "LICENSES/**",
+  "LICENSE-*",
+]
+
+[default]
+extend-ignore-re = [
+  # scipy.signal.butter output format: numerator `b` and denominator `a`.
+  'output="ba"',
+]
+
+[default.extend-words]
+# Project-specific words typos flags wrongly. Keep each entry justified.
+# STM32 high-speed internal oscillator (embassy-stm32 `rcc.hsi`, `PllSource::HSI`).
+hsi = "hsi"

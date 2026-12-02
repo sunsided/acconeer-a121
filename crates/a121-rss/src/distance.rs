@@ -13,8 +13,8 @@
 //!     new[Detector::new] --> sensor_cal[Sensor::calibrate]
 //!     sensor_cal --> cal[Detector::calibrate]
 //!     cal --> measure[Detector::measure]
-//!     measure -->|calibration_needed| recal[Sensor::calibrate]
-//!     recal --> update[Detector::update_calibration]
+//!     measure -->|calibration_needed| recalibrate[Sensor::calibrate]
+//!     recalibrate --> update[Detector::update_calibration]
 //!     update --> measure
 //!     measure --> measure
 //! ```
