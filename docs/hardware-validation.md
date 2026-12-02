@@ -134,7 +134,9 @@ stock firmware, so schedule it for when someone is at the bench.
 - [x] The firmware links against `libacconeer_a121.a` (first time the bindings are linked).
   The `xm125-fw` release build links without changes to `a121-rss` (no hardware needed).
 - [ ] The RSS log callback prints sensible messages. The crate types the variadic C log function
-  as a 3-argument function, which is sound on ARM AAPCS but not yet run.
+  as a 3-argument function, which is sound on ARM AAPCS but not yet run. Check it in the
+  UART log of `xm125-fw`: the `dump` example prints lines of module `rss` (format strings
+  without their arguments).
 - [ ] RSS frees memory through `mem_free` with the pointers `mem_alloc` handed out (allocator header).
 - [x] Calibration, prepare, measure and read give frames at the level of the Exploration
   Server (see the #11 run under Done).
@@ -143,9 +145,11 @@ stock firmware, so schedule it for when someone is at the bench.
 
 ### `a121-rss` detector wrappers (M2 follow-up)
 
-Needs the user at the bench, SWD for the defmt log (see the `xm125-fw` entry below), and a
-firmware swap: build `firmware/xm125-fw` with `--features rss-distance`, which replaces
-the Exploration Server with a loop that runs the distance detector and logs each result.
+Needs the user at the bench and a firmware swap: build `firmware/xm125-fw` with
+`--features rss-distance`, which replaces the Exploration Server with a loop that runs the
+distance detector and logs each result. SWD is not needed: the demo writes its log as JSON
+lines to the host UART (`picocom -b 115200 /dev/ttyUSB0`, see "Logs without SWD" in the
+firmware README). Distances show in millimeters, strengths in whole dB.
 Restore the stock firmware afterwards (`task flash APP=exploration-server`).
 
 Distance detector (`a121_rss::distance`, range 0.25 m to 3 m, library defaults otherwise):
@@ -177,15 +181,24 @@ Presence detector (`a121_rss::presence`): no firmware uses it yet. Add a feature
 
 Firmware: `firmware/xm125-fw` (replaces the stock firmware). Flashed over the UART ROM
 bootloader (DFU), because SWD did not attach (see below); there is no defmt log without SWD.
+The firmware also logs over the host UART as Exploration protocol log messages; the `dump`
+example prints them as `log` lines.
 
 - [ ] SWD: the XE125's 10-pin 1.27 mm header did not answer an STLINK-V3SET (STDC14 to MIPI10
   cable). The probe read 0.66 V target voltage with the board on, so the header's VTref pin
   seems unpowered or the cable sits wrong. Needed for `task xfw:run` and the defmt log.
 - [ ] A setup with 4 subsweeps and a large frame (near 4095 points) prepares; a too large one
-  gives a `buffer too small` error message, and the next setup works.
+  gives a `buffer too small` error message (and an `ERROR` log line of module
+  `exploration_server`), and the next setup works.
 - [ ] Warming the module (or a long run) sets `calibration_needed`; the firmware recalibrates
-  and keeps streaming.
-- [ ] The RSS log lines in defmt are readable (needs SWD; see the `a121-rss` entry above).
+  and keeps streaming. The UART log shows `calibration needed: recalibrate`, then
+  `calibrated at ... degC`.
+- [ ] UART log: after the connect, `dump` prints the startup lines (firmware and RSS
+  version; heap, radar buffer and log buffer sizes), then `set up: ... points per frame`
+  and `calibrated at ... degC`. All frames still decode (no log line inside a payload),
+  also at 2 Mbaud.
+- [ ] The RSS log lines (module `rss`) are readable; see the `a121-rss` entry above. With
+  SWD, the same lines show in defmt.
 
 ## Done
 

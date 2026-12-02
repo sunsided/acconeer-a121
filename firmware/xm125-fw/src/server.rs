@@ -14,6 +14,9 @@
 //!
 //! A sensor error sends an error message to the host. Then the server creates the sensor
 //! again and waits for the next setup.
+//!
+//! Setups, calibrations and errors also go to the host as log messages of module
+//! [`MODULE`] (see [`crate::uart_log`]).
 
 use core::convert::Infallible;
 use core::fmt;
@@ -23,10 +26,19 @@ use a121_rss::{Error, Idle, Prepared, Rss, Sensor};
 use embassy_stm32::gpio::{Input, Output};
 use embassy_time::{Delay, Duration, Instant};
 use xm125_fw::command::{Command, ParseError, SENSOR_ID, Setup};
+use xm125_fw::log::Level;
 use xm125_fw::response::{self, BYTES_PER_POINT, SystemInfo};
 
-use crate::board::Pins;
+use crate::board::{self, Pins};
+use crate::error_text::ErrorText;
 use crate::link::{Link, MAX_BAUDRATE};
+use crate::uart_log;
+
+/// Module name of the log messages of the server.
+///
+/// The name marks the server's own logs, as on the stock server. The client then does
+/// not add a server `ERROR` log to the error message that repeats it.
+const MODULE: &str = "exploration_server";
 
 /// Number of [`a121::ResultInfo::tick`] units per second: the tick is a millisecond clock.
 const TICKS_PER_SECOND: u32 = 1000;
@@ -65,38 +77,8 @@ pub fn run(rss: &Rss, pins: &mut Pins, link: &mut Link, buffer: &mut [u8]) -> ! 
     loop {
         let Err(error) = serve(rss, pins, link, buffer);
         let text = ErrorText(error);
-        defmt::error!("sensor error: {}", defmt::Display2Format(&text));
+        uart_log::event(Level::Error, MODULE, format_args!("sensor error: {text}"));
         reply(response::error(link, &text));
-    }
-}
-
-/// The text of a sensor error for the host and the log.
-///
-/// It does not use the `Display` of [`Error`]: the config error text formats floats, and
-/// the `core` float formatter does not fit into the flash (see `xm125_fw::decimal`). The
-/// client checks the same config rules before it sends a setup.
-struct ErrorText(Error);
-
-impl fmt::Display for ErrorText {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            Error::AlreadyInitialized => f.write_str("RSS is initialized already"),
-            Error::Config(_) => f.write_str("invalid sensor config"),
-            Error::InvalidParameter(name) => write!(f, "invalid detector parameter: {name}"),
-            Error::Rss(operation) => write!(f, "RSS call failed: {operation:?}"),
-            Error::Spi => f.write_str("SPI transfer failed"),
-            Error::Pin => f.write_str("sensor pin failed"),
-            Error::InterruptTimeout => f.write_str("sensor interrupt timeout"),
-            Error::BufferMisaligned => f.write_str("buffer is not aligned to 8 bytes"),
-            Error::BufferTooSmall {
-                required,
-                available,
-            } => write!(
-                f,
-                "config needs {required} bytes of buffer, the firmware has {available}"
-            ),
-            Error::InvalidFrame => f.write_str("RSS returned an invalid frame"),
-        }
     }
 }
 
@@ -112,11 +94,15 @@ fn serve(
 
     loop {
         let session = Session::prepare(sensor, setup, buffer)?;
-        reply(response::setup(link, session.sensor.metadata()));
-        defmt::info!(
-            "set up, {} points per frame",
-            session.sensor.metadata().frame_data_length
+        uart_log::event(
+            Level::Info,
+            MODULE,
+            format_args!(
+                "set up: {} points per frame",
+                session.sensor.metadata().frame_data_length
+            ),
         );
+        reply(response::setup(link, session.sensor.metadata()));
 
         (sensor, setup) = session.serve(rss, link, buffer)?;
     }
@@ -180,7 +166,11 @@ fn set_baudrate(link: &mut Link, baudrate: u32) {
 
     reply(response::baudrate_set(link));
     if let Err(error) = link.set_baudrate(baudrate) {
-        defmt::error!("baud rate change failed: {}", defmt::Display2Format(&error));
+        uart_log::event(
+            Level::Error,
+            MODULE,
+            format_args!("baud rate change failed: {error}"),
+        );
     }
 }
 
@@ -298,7 +288,7 @@ impl<'a> Session<'a> {
         }
         self.sensor.wait_for_interrupt(self.measure_timeout_ms)?;
         let (mut info, frame) = self.sensor.read(buffer)?;
-        info.tick = tick();
+        info.tick = board::millis();
         self.measuring = self.frame_period.is_none() && !info.calibration_needed;
         if self.measuring {
             self.sensor.measure()?;
@@ -316,7 +306,11 @@ impl<'a> Session<'a> {
             return Ok(self);
         }
 
-        defmt::info!("temperature changed: recalibrate");
+        uart_log::event(
+            Level::Info,
+            MODULE,
+            format_args!("calibration needed: recalibrate"),
+        );
         let sensor = calibrate_and_prepare(self.sensor.into_idle(), &self.config, buffer)?;
 
         Ok(Self { sensor, ..self })
@@ -330,7 +324,17 @@ fn calibrate_and_prepare<'a>(
     buffer: &mut [u8],
 ) -> Result<PreparedSensor<'a>, Error> {
     let calibration = sensor.calibrate(buffer, CALIBRATION_TIMEOUT_MS)?;
-    sensor.prepare(config, &calibration, buffer)
+    let sensor = sensor.prepare(config, &calibration, buffer)?;
+    uart_log::event(
+        Level::Info,
+        MODULE,
+        format_args!(
+            "calibrated at {} degC",
+            sensor.metadata().calibration_temperature
+        ),
+    );
+
+    Ok(sensor)
 }
 
 /// Returns the longest wait for one frame: a base time plus one frame period and the
@@ -381,15 +385,4 @@ fn seconds_to_ms(seconds: f32) -> u32 {
     let ms = ms as u32;
 
     ms
-}
-
-/// Returns the time since boot in milliseconds, wrapped to 32 bits.
-fn tick() -> u32 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the tick wraps at 2^32 ms by design; clients use wrapping deltas"
-    )]
-    let tick = Instant::now().as_millis() as u32;
-
-    tick
 }

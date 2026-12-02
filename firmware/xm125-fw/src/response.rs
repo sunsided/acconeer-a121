@@ -158,14 +158,14 @@ fn list(w: &mut impl Write, values: &[u32]) -> fmt::Result {
 }
 
 /// Writes `text` as an escaped JSON string with quotes.
-fn string(w: &mut impl Write, text: &str) -> fmt::Result {
+pub(crate) fn string(w: &mut impl Write, text: &str) -> fmt::Result {
     w.write_char('"')?;
     Escaped(&mut *w).write_str(text)?;
     w.write_char('"')
 }
 
 /// A writer that escapes the text for the inside of a JSON string.
-struct Escaped<'a, W>(&'a mut W);
+pub(crate) struct Escaped<'a, W>(pub(crate) &'a mut W);
 
 impl<W: Write> Write for Escaped<'_, W> {
     fn write_str(&mut self, text: &str) -> fmt::Result {

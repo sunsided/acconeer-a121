@@ -233,3 +233,23 @@ it was part of that agent's written task.
   inspection of the libraries took place.
 - Nothing from the SDK is committed. Nothing ran on hardware; the bench checks are in
   `docs/hardware-validation.md`.
+
+### 2026-12-02: UART log of `xm125-fw`
+
+- Reason: SWD does not attach on the XE125 at the bench (see the #11 entry), so the defmt
+  log is not visible. The firmware now also sends its log output to the host UART as
+  Exploration protocol log messages. defmt stays as it was.
+- No SDK file was read for this change. The log message shape (`status`, `level`,
+  `timestamp`, `module`, `log`) and the client behavior come from our own `a121` client
+  (`crates/a121/src/exploration`), which follows exptool. The level names are the ones our
+  client documents. The module name `exploration_server` for the server's own events
+  follows the client rule that leaves logs of that module out of the error context.
+- The RSS log callback still gets only the format string, not its arguments; this is the
+  limit of the existing `a121-rss` callback (#8), not a new one.
+- Separately, the main session (not the agent that wrote this change) read the debugging
+  section of the SDK's `doc/XM125 Software User Guide.pdf` ("4.1 Using a Debugger", the
+  J-Link and ST-LINK paragraphs), converted to text with `pdftotext` outside the
+  repository, to check whether the XM125 supports SWD. Facts taken: SWD debugging with
+  J-Link or ST-LINK is supported; an application that sleeps puts the SWD pins into
+  analog mode, so connecting the reset line is recommended. Nothing was copied.
+- Nothing ran on hardware; the bench checks are in `docs/hardware-validation.md`.

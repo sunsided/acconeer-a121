@@ -24,7 +24,7 @@ use embassy_stm32::rcc::{Pll, PllMul, PllPreDiv, PllRDiv, PllSource, Sysclk};
 use embassy_stm32::spi::{self, Spi};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::usart::{self, Uart};
-use embassy_time::{Delay, Duration, block_for};
+use embassy_time::{Delay, Duration, Instant, block_for};
 use embedded_hal_bus::spi::{ExclusiveDevice, NoDelay};
 
 use crate::link::DEFAULT_BAUDRATE;
@@ -113,4 +113,15 @@ fn uart_config() -> usart::Config {
     config.baudrate = DEFAULT_BAUDRATE;
 
     config
+}
+
+/// Returns the time since boot in milliseconds, wrapped to 32 bits.
+pub fn millis() -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the clock wraps at 2^32 ms by design; clients use wrapping deltas"
+    )]
+    let millis = Instant::now().as_millis() as u32;
+
+    millis
 }

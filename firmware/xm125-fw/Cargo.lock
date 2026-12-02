@@ -1264,6 +1264,7 @@ dependencies = [
  "a121-rss",
  "cortex-m",
  "cortex-m-rt",
+ "critical-section",
  "defmt 1.2.0",
  "defmt-rtt",
  "embassy-stm32",

@@ -1,12 +1,14 @@
 //! Round trip against the real `a121` client: the encoders feed the client, and the
 //! client's command lines feed the decoder.
 
+use core::fmt;
 use std::io::{self, Cursor, Read, Write};
 
 use a121::exploration::{Client, Link};
 use a121::{IdleState, Metadata, ResultInfo, SensorConfig};
 
 use crate::command::{self, Command, Setup};
+use crate::log::{Buffer, Framer, Level};
 use crate::response::{self, BYTES_PER_POINT, SystemInfo};
 
 /// A link that replays the scripted server bytes and records what the client sends.
@@ -67,9 +69,57 @@ fn test_metadata() -> Metadata {
     }
 }
 
+/// The server side of the link: header text through a [`Framer`], payloads raw, and
+/// log lines that wait for a message boundary, as in the firmware's `Link`.
+struct ServerOut {
+    /// Bytes sent so far.
+    bytes: Vec<u8>,
+    /// The message boundaries of the header text.
+    framer: Framer,
+    /// The log lines that wait.
+    logs: Buffer<1024>,
+}
+
+impl ServerOut {
+    /// Adds an `INFO` log line with module `test`.
+    fn log(&mut self, text: &str) {
+        self.logs
+            .push(Level::Info, 7, "test", format_args!("{text}"));
+    }
+}
+
+impl fmt::Write for ServerOut {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        let Self {
+            bytes,
+            framer,
+            logs,
+        } = self;
+        framer.write_header(&mut Raw(bytes), text, |w| logs.take().write_to(w, 7))
+    }
+}
+
+/// A byte vector as a text writer.
+struct Raw<'a>(&'a mut Vec<u8>);
+
+impl fmt::Write for Raw<'_> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.0.extend_from_slice(text.as_bytes());
+
+        Ok(())
+    }
+}
+
 /// Encodes the server side of a full session with one 2×3 frame.
+///
+/// Log lines are added at startup, between a result header and its payload, and before
+/// the end. Each payload point starts with a newline byte and a `{` byte.
 fn server_script() -> Vec<u8> {
-    let mut text = String::new();
+    let mut out = ServerOut {
+        bytes: Vec::new(),
+        framer: Framer::new(),
+        logs: Buffer::new(),
+    };
     let info = SystemInfo {
         rss_version: "a121-v1.14.0",
         hw: "xm125",
@@ -77,11 +127,13 @@ fn server_script() -> Vec<u8> {
         ticks_per_second: 1000,
         max_baudrate: 2_000_000,
     };
-    response::system_info(&mut text, &info).unwrap();
-    response::sensor_info(&mut text, true).unwrap();
-    response::baudrate_set(&mut text).unwrap();
-    response::setup(&mut text, &test_metadata()).unwrap();
-    response::started(&mut text).unwrap();
+    out.log("startup \"quoted\"");
+    response::system_info(&mut out, &info).unwrap();
+    response::sensor_info(&mut out, true).unwrap();
+    response::baudrate_set(&mut out).unwrap();
+    out.log("calibrated");
+    response::setup(&mut out, &test_metadata()).unwrap();
+    response::started(&mut out).unwrap();
 
     let result = ResultInfo {
         tick: 42,
@@ -89,20 +141,18 @@ fn server_script() -> Vec<u8> {
         calibration_needed: true,
         ..ResultInfo::default()
     };
-    response::result(&mut text, &result, 6 * BYTES_PER_POINT).unwrap();
-
-    let mut script = text.into_bytes();
+    response::result(&mut out, &result, 6 * BYTES_PER_POINT).unwrap();
+    out.log("during payload");
     for i in 0_i16..6 {
-        script.extend_from_slice(&i.to_le_bytes());
-        script.extend_from_slice(&(-i).to_le_bytes());
+        out.bytes.extend_from_slice(&(i + 0x7b0a).to_le_bytes());
+        out.bytes.extend_from_slice(&(-i).to_le_bytes());
     }
 
-    let mut text = String::new();
-    response::stopped(&mut text).unwrap();
-    response::error(&mut text, &"no session").unwrap();
-    script.extend_from_slice(text.as_bytes());
+    response::stopped(&mut out).unwrap();
+    out.log("before error");
+    response::error(&mut out, &"no session").unwrap();
 
-    script
+    out.bytes
 }
 
 #[test]
@@ -129,10 +179,26 @@ fn client_session_against_encoders() {
     assert!(measurement.info().calibration_needed);
     assert_eq!(measurement.frame().num_sweeps(), 2);
     assert_eq!(measurement.frame().sweep(1).unwrap()[2].im, -5);
+    assert_eq!(measurement.frame().sweep(0).unwrap()[0].re, 0x7b0a);
     client.stop().unwrap();
 
     let error = client.start().unwrap_err();
     assert!(error.to_string().contains("no session"), "{error}");
+
+    let logs = client.take_logs();
+    let texts: Vec<&str> = logs.iter().map(|log| log.log.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "startup \"quoted\"",
+            "calibrated",
+            "during payload",
+            "before error"
+        ]
+    );
+    assert!(logs.iter().all(
+        |log| (log.level.as_str(), log.module.as_str(), log.timestamp) == ("INFO", "test", 7)
+    ));
 
     let output = client.into_inner().output;
     let commands: Vec<Command> = output
