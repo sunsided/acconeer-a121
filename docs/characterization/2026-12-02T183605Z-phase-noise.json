@@ -1,0 +1,90 @@
+{
+  "format": "a121-characterization",
+  "version": 1,
+  "notice": "Reference data for our own implementation. Not a benchmark or comparison of Acconeer software; do not publish it as one.",
+  "created_utc": "2026-12-02T18:36:05Z",
+  "tool": {
+    "name": "radar-characterize",
+    "version": "0.1.0",
+    "commit": "4c2d2f4"
+  },
+  "setup": {
+    "source": "live /dev/ttyUSB0",
+    "firmware": "exploration-server",
+    "rss_version": "a121-v1.14.0",
+    "preset": "distance",
+    "detector": null,
+    "session": {
+      "groups": [
+        [
+          {
+            "sensor_id": 1,
+            "config": {
+              "subsweeps": [
+                {
+                  "start_point": 80,
+                  "num_points": 200,
+                  "step_length": 6,
+                  "profile": "Profile3",
+                  "hwaas": 16,
+                  "receiver_gain": 16,
+                  "enable_tx": true,
+                  "enable_loopback": false,
+                  "phase_enhancement": false,
+                  "iq_imbalance_compensation": false,
+                  "prf": "Prf15_6MHz"
+                }
+              ],
+              "sweeps_per_frame": 8,
+              "sweep_rate": null,
+              "frame_rate": 20.0,
+              "continuous_sweep_mode": false,
+              "double_buffering": false,
+              "inter_frame_idle_state": "DeepSleep",
+              "inter_sweep_idle_state": "Ready"
+            }
+          }
+        ]
+      ],
+      "update_rate": null
+    },
+    "metadata": {
+      "frame_data_length": 1600,
+      "sweep_data_length": 200,
+      "subsweep_data_offset": [
+        0
+      ],
+      "subsweep_data_length": [
+        200
+      ],
+      "calibration_temperature": 26,
+      "base_step_length_m": 0.002502274,
+      "max_sweep_rate": 279.4113,
+      "high_speed_mode": true,
+      "tick_period_us": 0
+    },
+    "ticks_per_second": 1000,
+    "note": "XE125, stock Exploration Server (RSS a121-v1.14.0); flat target tape-measured at 84.5-85 cm, close object removed"
+  },
+  "measurement": {
+    "mode": "phase-noise",
+    "distance_m": 0.8475,
+    "point_m": 0.845768612343818,
+    "temperature_c": {
+      "count": 100,
+      "mean": 26.61,
+      "std": 0.5103969538555758,
+      "min": 25.0,
+      "max": 27.0
+    },
+    "amplitude": {
+      "count": 100,
+      "mean": 806.9870700873337,
+      "std": 15.677420933694089,
+      "min": 774.9201269324471,
+      "max": 853.6770832697806
+    },
+    "phase_std_rad": 0.042635841395693146,
+    "displacement_std_um": 16.812422764738393
+  }
+}

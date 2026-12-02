@@ -83,6 +83,12 @@ pub trait Source: Send {
 
     /// Returns a short description, for example the port name.
     fn describe(&self) -> String;
+
+    /// Returns the RSS version that the server reports. `None` by default and for
+    /// recordings.
+    fn rss_version(&self) -> Option<String> {
+        None
+    }
 }
 
 /// A live Exploration Server.
@@ -194,6 +200,10 @@ impl<L: Link + Send> Source for LiveSource<L> {
 
     fn describe(&self) -> String {
         format!("live {}", self.name)
+    }
+
+    fn rss_version(&self) -> Option<String> {
+        self.client.system_info().rss_version().map(String::from)
     }
 }
 
