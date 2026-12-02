@@ -29,7 +29,7 @@ bench = false
 rss-distance = []
 
 [dependencies]
-a121 ={ path = "../../crates/a121", default-features = false }
+a121 = { path = "../../crates/a121", default-features = false }
 heapless = { version = "0.8", features = ["serde"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
 serde-json-core = "0.6"

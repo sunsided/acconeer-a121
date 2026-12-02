@@ -184,8 +184,8 @@ impl Config {
         )
     }
 
-    /// Validates the config and calls `set` once for each field that is `Some`.
     #[cfg(any(a121_rss_sdk, test))]
+    /// Validates the config and calls `set` once for each field that is `Some`.
     ///
     /// # Errors
     ///
