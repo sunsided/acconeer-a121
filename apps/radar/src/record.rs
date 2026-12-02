@@ -279,6 +279,15 @@ impl Recorder {
             ));
         }
 
+        // Check all frames first, so that a large frame does not leave a cut measurement.
+        if measurement
+            .iter()
+            .flatten()
+            .any(|(_, data)| frame_points(data).is_none())
+        {
+            return Err(Error::Format("frame is too large".into()));
+        }
+
         for (info, data) in measurement.iter().flatten() {
             self.write_frame(info, data)?;
         }
@@ -293,10 +302,8 @@ impl Recorder {
     /// Returns [`Error::Io`] if the write fails, and [`Error::Format`] for frames with
     /// more than 4096 points.
     fn write_frame(&mut self, info: &ResultInfo, data: &[Iq]) -> Result<(), Error> {
-        let points = u32::try_from(data.len())
-            .ok()
-            .filter(|&n| n <= MAX_FRAME_POINTS)
-            .ok_or_else(|| Error::Format("frame is too large".into()))?;
+        let points =
+            frame_points(data).ok_or_else(|| Error::Format("frame is too large".into()))?;
 
         self.out.write_all(&info.tick.to_le_bytes())?;
         self.out.write_all(&[flags(info)])?;
@@ -453,6 +460,13 @@ impl Recording for Reader {
     }
 }
 
+/// Returns the number of points of a frame, or `None` if it has more than 4096.
+fn frame_points(data: &[Iq]) -> Option<u32> {
+    u32::try_from(data.len())
+        .ok()
+        .filter(|&n| n <= MAX_FRAME_POINTS)
+}
+
 /// Packs the flags of a result info into one byte.
 fn flags(info: &ResultInfo) -> u8 {
     u8::from(info.data_saturated)
@@ -584,6 +598,46 @@ mod tests {
         assert_eq!(reader.setup(), &setup);
         assert_eq!(reader.next_measurement().unwrap(), measurement);
         assert!(matches!(reader.next_measurement(), Err(Error::Format(_))));
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn large_frame_writes_nothing() {
+        let dir = std::env::temp_dir().join(format!("radar-core-large-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("large.a121rec");
+
+        let setup = two_sensor_setup();
+        let small = (ResultInfo::default(), vec![Iq::new(1, 1)]);
+        let large = (ResultInfo::default(), vec![Iq::default(); 4097]);
+
+        let mut recorder = Recorder::create(&path, &setup).unwrap();
+        recorder
+            .write(&[vec![small.clone(), small.clone()]])
+            .unwrap();
+        // The second sensor is too large: the first sensor must not be written either.
+        assert!(matches!(
+            recorder.write(&[vec![small.clone(), large]]),
+            Err(Error::Format(_))
+        ));
+        recorder
+            .write(&[vec![small.clone(), small.clone()]])
+            .unwrap();
+        recorder.flush().unwrap();
+        drop(recorder);
+
+        let mut reader = Reader::open(&path).unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                reader.next_measurement().unwrap(),
+                [vec![small.clone(), small.clone()]]
+            );
+        }
+        assert!(matches!(
+            reader.next_measurement(),
+            Err(Error::EndOfRecording)
+        ));
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
