@@ -219,6 +219,14 @@ bootloader (DFU), because SWD did not attach (see below); there is no defmt log 
 
 ## Done
 
+- 2026-12-02, SWD on the XE125 (STLINK-V3SET, STDC14 to MIPI10 cable on the ST-LINK module):
+  pin 1 of the XE125 10-pin header carries 3.3 V. In one plug orientation the probe reads the
+  target voltage correctly but gets no SWD answer (`JtagNoDeviceConnected`), also under reset
+  and in DFU mode; in the other it reads 0.66 V. So the SWD lines do not reach the STM32
+  through this header and cable; the XE125 header pinout needs its schematic. Earlier
+  attempts had the cable on the MB1440 adapter board. Fallback: RSS log over the UART.
+- 2026-12-02, speed preset (#18): moving a hand toward the sensor and away gives the expected
+  speed signs.
 - 2026-12-02, distance detector and characterization, stock Exploration Server (RSS a121-v1.14.0),
   flat target tape-measured at 84.5–85 cm, the close object removed:
   - exptool's distance detector: 0.855–0.870 m in every frame, about −11 dB.
