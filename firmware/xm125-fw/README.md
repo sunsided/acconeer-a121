@@ -155,7 +155,8 @@ ST-LINK **module's own** STDC14 socket (not the MB1440 adapter board) to the XE1
 1.27 mm header, red stripe on pin 1 (the pin with 3.3 V). In the wrong orientation the probe
 reports about 0.66 V target voltage.
 
-The ribbon carries SWDIO, SWCLK, GND and VTref. Whether the STM32 answers depends on the
+The ribbon carries SWDIO, SWCLK, GND, NRST and VTref; `--connect-under-reset` works through
+it (it leaves the core halted; `probe-rs reset` starts it). Whether the STM32 answers depends on the
 firmware, not on the cable:
 
 - **Stock Acconeer firmware:** no SWD answer. Put the module into DFU mode (hold DFU, press and
@@ -173,7 +174,6 @@ be 5 V, which the probe does not tolerate. The MKR can stay connected to the XE1
   probe-rs run --chip STM32L431CBYx --probe 0483:374f:<serial> target/thumbv7em-none-eabihf/release/xm125-fw
   ```
 
-  `--connect-under-reset` timed out even with NRST connected.
 - **After a debug session, a UART break leaves the core halted.** The firmware resets itself
   on a UART break, and probe-rs leaves the reset and hard-fault vector catch set in `DEMCR`
   (`0x401` was read). The RESET button does not clear it; only a power-on reset does. Clear it
