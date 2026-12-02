@@ -1,4 +1,4 @@
-# Acconeer A121 / XM125 in Rust
+# Acconeer A121 / XM125 / XE125 in Rust
 
 Rust crates and tools for the [Acconeer](https://www.acconeer.com/) A121 pulsed coherent
 radar and the XM125 module: the SDK data model, a client for the Exploration Server,
