@@ -63,8 +63,8 @@ const MAX_NUM_OBJECTS: usize = 10;
 pub enum BilaterationError {
     /// The update rate is not positive and finite.
     UpdateRate,
-    /// A processor parameter is not finite, or the sensor spacing or the speed is not
-    /// positive.
+    /// A processor parameter is not finite or out of its range, see
+    /// [`ProcessorConfig::validate`].
     Config,
     /// The tolerance of a [`TimeMatcher`] is negative or not finite, or its queue length is
     /// 0.
@@ -75,7 +75,7 @@ impl fmt::Display for BilaterationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::UpdateRate => "update rate must be positive and finite",
-            Self::Config => "spacing and speed must be positive, all parameters finite",
+            Self::Config => "processor parameter is not finite or out of its range",
             Self::Tolerance => "tolerance must be finite and 0 or more, queue length 1 or more",
         })
     }
@@ -127,8 +127,9 @@ impl ProcessorConfig {
     ///
     /// # Errors
     ///
-    /// Returns [`BilaterationError::Config`] if a parameter is not finite, or the sensor
-    /// spacing or the speed is not positive.
+    /// Returns [`BilaterationError::Config`] if a parameter is not finite, the sensor
+    /// spacing or the speed is not positive, the dead reckoning time is negative, or the
+    /// sensitivity is not in 0 to 1.
     pub fn validate(&self) -> Result<(), BilaterationError> {
         let finite = [
             self.sensor_spacing_m,
@@ -139,7 +140,12 @@ impl ProcessorConfig {
         .iter()
         .all(|v| v.is_finite());
 
-        if !finite || self.sensor_spacing_m <= 0.0 || self.max_anticipated_velocity_mps <= 0.0 {
+        let in_range = self.sensor_spacing_m > 0.0
+            && self.max_anticipated_velocity_mps > 0.0
+            && self.dead_reckoning_duration_s >= 0.0
+            && (0.0..=1.0).contains(&self.sensitivity);
+
+        if !finite || !in_range {
             return Err(BilaterationError::Config);
         }
 
@@ -480,5 +486,36 @@ mod tests {
             Processor::new(&config, 20.0).unwrap_err(),
             BilaterationError::Config
         );
+    }
+
+    #[test]
+    fn rejects_out_of_range_dead_reckoning_and_sensitivity() {
+        for config in [
+            ProcessorConfig {
+                dead_reckoning_duration_s: -0.1,
+                ..ProcessorConfig::default()
+            },
+            ProcessorConfig {
+                sensitivity: 1.5,
+                ..ProcessorConfig::default()
+            },
+            ProcessorConfig {
+                sensitivity: -0.1,
+                ..ProcessorConfig::default()
+            },
+        ] {
+            assert_eq!(
+                config.validate(),
+                Err(BilaterationError::Config),
+                "{config:?}"
+            );
+        }
+
+        let edges = ProcessorConfig {
+            dead_reckoning_duration_s: 0.0,
+            sensitivity: 1.0,
+            ..ProcessorConfig::default()
+        };
+        assert_eq!(edges.validate(), Ok(()));
     }
 }
