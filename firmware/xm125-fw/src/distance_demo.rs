@@ -90,6 +90,8 @@ fn measure(
 
         if result.calibration_needed {
             info(format_args!("calibration needed: recalibrate"));
+            // Send it now; the recalibration below takes a while.
+            flush(uart);
             sensor_calibration = sensor.calibrate(buffer, TIMEOUT_MS)?;
             detector.update_calibration(
                 &mut sensor,

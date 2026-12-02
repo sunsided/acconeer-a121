@@ -161,7 +161,7 @@ impl Link {
         uart_log::push(
             Level::Warning,
             FIRMWARE_MODULE,
-            format_args!("UART receive error; line dropped"),
+            format_args!("UART receive error {error:?}; line dropped"),
         );
         self.line.clear();
         self.overflow = false;
