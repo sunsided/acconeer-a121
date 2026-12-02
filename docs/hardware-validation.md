@@ -247,14 +247,12 @@ example prints them as `log` lines.
     buffer and the 12 KiB heap suffice for this configuration.
   - For reference only: exptool's detector gave 0.855–0.870 m and the native port 0.857 m on
     the same setup.
-<<<<<<< HEAD
 - 2026-12-02, SWD works: STLINK-V3SET jumpered to the XE125 20-pin header (SWD-IO, SWD-CLK,
   GND, RESET), VTref from pin 1 of the 10-pin header, module in DFU mode. `probe-rs` sees a
   Cortex-M4 with an ST ROM table. `xm125-fw` from main flashed over SWD and logged
   `xm125-fw, RSS a121-v1.14.0` over defmt (first `a121-rss` run with a debug log); `dump` then
   streamed frames. Pitfalls (vector catch left in DEMCR after a debug session, defmt blocking
   after detach) are in the firmware README.
-=======
 - 2026-12-02, SWD on the XE125 (STLINK-V3SET, STDC14 to MIPI10 cable on the ST-LINK module):
   pin 1 of the XE125 10-pin header carries 3.3 V. In one plug orientation the probe reads the
   target voltage correctly but gets no SWD answer (`JtagNoDeviceConnected`), also under reset
@@ -272,7 +270,6 @@ example prints them as `log` lines.
   - First reference files in `docs/characterization/`: distance bias, SNR (about 21.8 dB),
     phase noise (0.043 rad, about 17 µm) and timing (50.0 ms per frame, 1 ms jitter, no delayed
     frames). References for our implementation, not benchmarks.
->>>>>>> origin/main
 - 2026-12-01, #11, restore of the stock firmware: DFU, `task flash APP=exploration-server`,
   RESET. The stock server answers again (`dump` streams; its own log lines from module
   `exploration_server_base` show it is Acconeer's firmware, not ours).
