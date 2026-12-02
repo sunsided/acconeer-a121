@@ -218,11 +218,11 @@ fn run_breathing<I: embedded_hal::i2c::I2c, D: DelayNs>(device: Xm125<I>, delay:
     loop {
         match app.read_result() {
             Ok(r) => defmt::info!(
-                "state {}, ready {} (sticky {}), {} mbpm ({} °C)",
+                "state {}, ready {} (sticky {}), {} bpm ({} °C)",
                 r.state,
                 r.result_ready,
                 r.result_ready_sticky,
-                r.rate_millibpm,
+                r.rate_bpm,
                 r.temperature
             ),
             Err(e) => defmt::error!("read failed: {}", defmt::Debug2Format(&e)),

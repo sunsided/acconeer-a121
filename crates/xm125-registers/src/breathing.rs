@@ -1,7 +1,7 @@
 //! Registers of the I²C Breathing Reference Application ([`ApplicationId::RefAppBreathing`]).
 //!
 //! Values that the RSS API takes as floats are scaled by 1000 here: distances are in
-//! millimeters, frequencies in millihertz, the breathing rate in milli-breaths per minute
+//! millimeters, frequencies in millihertz, the breathing rate in whole breaths per minute
 //! and the intra detection threshold in milli-units. The breathing rate limits are whole
 //! breaths per minute, and the durations are whole seconds.
 //!
@@ -136,7 +136,10 @@ pub struct BreathingResult {
 bitfield_register!(BreathingResult @ 0x0010, read_access);
 
 value_register!(
-    /// `0x0011`: Breathing rate, in milli-breaths per minute. 0 while no rate is known.
+    /// `0x0011`: Breathing rate in whole breaths per minute. 0 while no rate is known.
+    ///
+    /// The user guide says "a factor 1000 larger"; the module reports plain breaths per
+    /// minute (checked on hardware on 2026-12-02).
     BreathingRate: u32 @ 0x0011, read_access
 );
 

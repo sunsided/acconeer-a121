@@ -234,6 +234,13 @@ example prints them as `log` lines.
 
 ## Done
 
+- 2026-12-02, I²C breathing app (`task flash APP=breathing` equivalent, MKR `--features breathing`):
+  the driver configures 300..1500 mm and starts the app; the state machine runs through `Init`,
+  `DetermineDistance` and `EstimateBreathingRate`. With nobody or two people in front it stays
+  in or returns to `DetermineDistance`. One person standing still for about 3 minutes, who
+  counted about 31 breaths (about 10 per minute): the app reported 7–8, with the sticky flag
+  every few seconds. That shows the register holds whole breaths per minute, not milli-bpm as
+  the guide says; the driver was fixed accordingly (`xm125` 0.4.0).
 - 2026-12-02, PR #29 firmware (UART log, reset-catch fix) flashed over SWD: two `dump` runs in
   a row (two UART-break resets) both connected without clearing DEMCR by hand, and the log
   arrived over the UART between the frames (`xm125-fw` startup and sizes, then

@@ -253,3 +253,18 @@ it was part of that agent's written task.
   J-Link or ST-LINK is supported; an application that sleeps puts the SWD pins into
   analog mode, so connecting the reset line is recommended. Nothing was copied.
 - Nothing ran on hardware; the bench checks are in `docs/hardware-validation.md`.
+
+### 2026-12-02: breathing rate unit (bench finding)
+
+- On hardware, the I²C breathing app reported raw Breathing Rate values of 7–8 for one person
+  standing still, while the person counted about 10 breaths per minute. As milli-breaths per
+  minute, which the driver assumed, that would be 0.008 bpm.
+- To check the unit, the main session read, in addition to the files listed in the breathing
+  and cargo entry: the Breathing Rate register description (section 6.2.6) and the example's
+  `printf` of the rate in `doc/XM125 I2C Breathing Reference Application User Guide.pdf`
+  (converted with `pdftotext` outside the repository), and grepped
+  `Inc/ref_app_breathing_reg_protocol.h` for the rate defines. Facts taken: the description
+  says the value is "a factor 1000 larger than the RSS value", while the example prints the
+  raw value as bpm; the header states no unit. Nothing was copied.
+- Decision: the hardware wins. `xm125` 0.4.0 reads the register as whole breaths per minute
+  (`BreathingResult::rate_bpm`, `rate()`), and the register docs note the guide's statement.

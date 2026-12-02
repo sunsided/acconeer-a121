@@ -18,7 +18,7 @@ impl DelayNs for NoDelay {
 /// A still person at 0.9 m who breathes 14.5 times per minute.
 const PERSON: Breather = Breather {
     distance_mm: 900,
-    rate_millibpm: 14_500,
+    rate_bpm: 14,
     intra_score: 2000,
 };
 
@@ -49,14 +49,14 @@ fn configures_starts_and_estimates_the_rate() {
     model.borrow_mut().run_frame();
     let finding = app.read_result().unwrap();
     assert_eq!(finding.state, AppState::DetermineDistance);
-    assert_eq!(finding.rate_bpm(), None);
+    assert_eq!(finding.rate(), None);
 
     model.borrow_mut().run_frame();
     let result = app.read_result().unwrap();
     assert_eq!(result.state, AppState::EstimateBreathingRate);
     assert!(result.result_ready && result.result_ready_sticky);
-    assert_eq!(result.rate_millibpm, 14_500);
-    assert_eq!(result.rate_bpm(), Some(14.5));
+    assert_eq!(result.rate_bpm, 14);
+    assert_eq!(result.rate(), Some(14));
     assert_eq!(result.temperature, 25);
     assert!(!app.read_result().unwrap().result_ready_sticky);
     assert_eq!(app.measure_counter().unwrap(), 2);
@@ -120,7 +120,7 @@ fn rate_outside_the_limits_is_not_reported() {
 
     let result = app.read_result().unwrap();
     assert!(!result.result_ready);
-    assert_eq!(result.rate_millibpm, 0);
+    assert_eq!(result.rate_bpm, 0);
 }
 
 #[test]
