@@ -39,3 +39,11 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 Markus Mayer", "2018-2026 Acconeer AB"]
 SPDX-License-Identifier = "(EUPL-1.2 OR MIT OR Apache-2.0) AND BSD-3-Clause-Clear"
+
+# Crates that link Acconeer's licensed RSS library: permissive licenses only, no copyleft, so
+# the library never becomes subject to open-source terms (Acconeer license, section 6).
+[[annotations]]
+path = ["crates/a121-rss/**", "firmware/xm125-fw/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Markus Mayer"
+SPDX-License-Identifier = "MIT OR Apache-2.0"

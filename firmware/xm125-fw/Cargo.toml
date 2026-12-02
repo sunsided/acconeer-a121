@@ -4,7 +4,9 @@ description = "XM125 firmware that drives the A121 through the RSS library and s
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-license = "EUPL-1.2 OR MIT OR Apache-2.0"
+# MIT OR Apache-2.0 only, no copyleft: the firmware links Acconeer's RSS library, whose
+# license forbids combining it so that it becomes subject to open-source terms.
+license = "MIT OR Apache-2.0"
 authors = ["Markus Mayer <widemeadows@gmail.com>"]
 repository = "https://github.com/sunsided/acconeer-a121"
 # Links Acconeer's licensed RSS library. Never publish it or its images.

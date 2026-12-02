@@ -4,7 +4,9 @@ description = "no_std Rust bindings to Acconeer's A121 RSS library (the SDK is n
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+# MIT OR Apache-2.0 only, no copyleft: the crate links Acconeer's RSS library, whose license
+# forbids combining it so that it becomes subject to open-source terms.
+license = "MIT OR Apache-2.0"
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
