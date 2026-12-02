@@ -1,0 +1,30 @@
+# Changelog
+
+## 0.2.0 (2026-12-02)
+
+### Breaking
+
+- `no_std` + `alloc`, with `std` as the default feature (#23).
+- CFAR estimates noise as the median of the whole map: `ca_cfar_2d` became `os_cfar_2d`, and
+  `CfarConfig` keeps only `threshold_db` and `peaks_only` (#12).
+
+### Fixed
+
+- The presence inter-frame timeout scaled the previous frame's score instead of the new one
+  (#12).
+
+### Added
+
+Native ports of the Acconeer Exploration Tool (exptool) 7.18.2 algorithms, golden-tested
+against exptool:
+
+- Distance and speed detectors, with the shared `algo` helpers (#15).
+- Phase tracking, breathing and vibration (#17).
+- Presence detector config translation, touchless button, tank level, waste level and smart
+  presence (#19).
+- Parking, hand motion, surface velocity and cargo (#21).
+- Obstacle detection, with its Kalman tracking on `minikalman` (#25, #27).
+
+## 0.1.0
+
+First release.
