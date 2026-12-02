@@ -30,7 +30,7 @@ THRESHOLDS = {
     "fixed_strength": ThresholdMethod.FIXED_STRENGTH,
     "recorded": ThresholdMethod.RECORDED,
 }
-SORTINGS = {"closest": PeakSortingMethod.CLOSEST, "strongest": PeakSortingMethod.STRONGEST}
+SORT_METHODS = {"closest": PeakSortingMethod.CLOSEST, "strongest": PeakSortingMethod.STRONGEST}
 SHAPES = {"generic": ReflectorShape.GENERIC, "planar": ReflectorShape.PLANAR}
 
 # Detector scenarios: config fields and the reflectors (distance in m, amplitude).
@@ -75,7 +75,7 @@ def detector_config(fields):
     if "threshold_method" in fields:
         fields["threshold_method"] = THRESHOLDS[fields["threshold_method"]]
     if "peaksorting_method" in fields:
-        fields["peaksorting_method"] = SORTINGS[fields["peaksorting_method"]]
+        fields["peaksorting_method"] = SORT_METHODS[fields["peaksorting_method"]]
     if "reflector_shape" in fields:
         fields["reflector_shape"] = SHAPES[fields["reflector_shape"]]
     if "max_profile" in fields:
