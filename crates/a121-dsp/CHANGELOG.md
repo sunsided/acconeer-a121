@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `bilateration`: port of exptool's bilateration processor. Positions in the plane from the
+  distance detector results of two sensors, with a Kalman filter per track and objects
+  without a counterpart. Golden-tested against exptool 7.18.2.
+- `bilateration::TimeMatcher`: pairs the results of two independent sources (two
+  Exploration Servers, two XM125 I²C distance apps) by time within a tolerance.
+
 ## 0.2.0 (2026-12-02)
 
 ### Breaking
