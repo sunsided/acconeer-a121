@@ -178,7 +178,8 @@ The MKR stayed connected to the XE125 at the same time. Notes:
 - **After a debug session, a UART break leaves the core halted.** The firmware resets itself
   on a UART break, and probe-rs leaves the reset and hard-fault vector catch set in `DEMCR`
   (`0x401` was read). The RESET button does not clear it; only a power-on reset does. Clear it
-  over SWD:
+  over SWD (firmware from this version on clears the reset catch itself at startup, so
+  this is only needed once, for an older image):
 
   ```sh
   probe-rs write --chip STM32L431CBYx --probe <probe> b32 0xE000EDFC 0

@@ -56,6 +56,7 @@ static BUFFER: ConstStaticCell<AlignedBuffer<BUFFER_SIZE>> =
 #[cortex_m_rt::entry]
 fn main() -> ! {
     init_heap();
+    clear_reset_vector_catch();
     let board = board::init();
     log_startup();
 
@@ -75,6 +76,29 @@ fn main() -> ! {
 
     #[cfg(not(feature = "rss-distance"))]
     server::run(&rss, &mut pins, &mut link, BUFFER.take().as_mut_slice())
+}
+
+/// Clears the core-reset vector catch that a debug session leaves in `DEMCR`.
+///
+/// probe-rs sets it while flashing. It survives the reset button and is only cleared by a
+/// power-on reset, so after a debug session the next software reset (a UART break) would
+/// halt the core at the reset vector. The hard-fault catch stays, so probe-rs still reports
+/// faults.
+fn clear_reset_vector_catch() {
+    /// `DEMCR.VC_CORERESET`.
+    const VC_CORERESET: u32 = 1;
+
+    #[expect(
+        unsafe_code,
+        reason = "DEMCR is only writable through the raw register"
+    )]
+    // SAFETY: a read-modify-write of one debug control bit at startup, before interrupts
+    // are enabled; nothing else in the firmware touches DEMCR.
+    unsafe {
+        (*cortex_m::peripheral::DCB::PTR)
+            .demcr
+            .modify(|value| value & !VC_CORERESET);
+    }
 }
 
 /// Gives the heap its memory. Call it once, before the first allocation.
