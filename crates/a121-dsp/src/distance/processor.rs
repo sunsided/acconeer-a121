@@ -32,6 +32,7 @@ use crate::algo::{
     distance_filter_edge_margin, distance_offset_m, envelope_fwhm_m, find_peaks, interpolate_peaks,
     trunc_to_i64,
 };
+use crate::compensation::{loopback_phases, subtract_leakage};
 use crate::prelude::*;
 
 pub(crate) use self::threshold::cfar_margin;
@@ -375,16 +376,13 @@ impl Processor {
         } else {
             0.0
         };
+        let mut angles = loopback_phases(frame, point)?;
 
-        Some(
-            frame
-                .sweeps()
-                .map(|sweep| {
-                    let iq = sweep[point];
-                    f64::from(iq.im).atan2(f64::from(iq.re)) + jitter
-                })
-                .collect(),
-        )
+        for angle in &mut angles {
+            *angle += jitter;
+        }
+
+        Some(angles)
     }
 
     /// Subtracts the direct leakage, rotated by the phase drift of the loopback.
@@ -400,25 +398,8 @@ impl Processor {
             return Err(DistanceError::MissingContext);
         };
 
-        let points = range_frame.len() / lb_angle.len().max(1);
-
-        if leakage.len() != range_frame.len() || reference.len() != lb_angle.len() {
-            return Err(DistanceError::MissingContext);
-        }
-
-        for ((values, leak), (&r, &a)) in range_frame
-            .chunks_mut(points.max(1))
-            .zip(leakage.chunks(points.max(1)))
-            .zip(reference.iter().zip(lb_angle))
-        {
-            let rotation = Complex64::from_polar(1.0, -(r - a));
-
-            for (value, &l) in values.iter_mut().zip(leak) {
-                *value -= l * rotation;
-            }
-        }
-
-        Ok(())
+        subtract_leakage(range_frame, leakage, reference, lb_angle)
+            .map_err(|_| DistanceError::MissingContext)
     }
 
     /// Returns the envelope of the filtered mean sweep, without the filter margins.

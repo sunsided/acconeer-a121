@@ -47,7 +47,7 @@ and a reference; native Rust algorithms are the core.
 | M7 | Native applications | done: batches 1–3 (#17, #19, #21), obstacle detection, bilateration; two-sensor bench run open |
 | M8 | Tooling: exptool H5 import, version matrix, diagnostics | open |
 | M9 | Hardware-in-the-loop characterization | tooling done (`radar-characterize`); measurements pending |
-| M10 | Compensation techniques in native DSP | open |
+| M10 | Compensation techniques in native DSP | public techniques done; hardware validation and M9 tables open |
 | M11 | Native A121 backend | research track, gated |
 | M12 | Where a Rust ecosystem can lead | open |
 
@@ -75,6 +75,15 @@ reference, phase-jitter compensation, IQ-imbalance correction, direct leakage
 cancellation (coherent background subtraction), temperature compensation (exptool's
 published factors first, then tables from M9). Each one validated against M9 data and,
 internally, against RSS output on the same frames.
+
+Status: `a121-dsp::compensation` has what exptool and the public handbook describe:
+temperature factors, the loopback distance offset, the loopback phase reference,
+phase-jitter compensation and a coherent background (direct leakage) estimator and
+subtractor, golden-tested against exptool. The distance detector and the vibration app use
+the shared module. IQ imbalance correction and phase enhancement are described publicly
+only in words, so they stay with the sensor software (config flags) and are not
+implemented. Open: the bench checks in [`hardware-validation.md`](hardware-validation.md)
+and temperature tables from M9.
 
 ## M11: native A121 backend (research track)
 

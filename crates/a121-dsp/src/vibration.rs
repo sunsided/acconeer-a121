@@ -30,6 +30,7 @@ use crate::algo::{
     APPROX_BASE_STEP_LENGTH_M, PERCEIVED_WAVELENGTH_M, count_to_f64, double_buffering_frame_filter,
     select_prf, unwrap,
 };
+use crate::compensation::align_to_loopback;
 use crate::prelude::*;
 
 /// Length of the CFAR averaging window, in bins.
@@ -428,8 +429,7 @@ impl Processor {
             .sweeps()
             .map(|sweep| {
                 if self.config.low_frequency_enhancement {
-                    let loopback = to_complex(sweep[0]);
-                    to_complex(sweep[1]) * Complex64::from_polar(1.0, -loopback.arg())
+                    align_to_loopback(to_complex(sweep[1]), to_complex(sweep[0]))
                 } else {
                     to_complex(sweep[0])
                 }

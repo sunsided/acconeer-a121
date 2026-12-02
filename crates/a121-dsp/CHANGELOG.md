@@ -4,6 +4,10 @@
 
 ### Added
 
+- `compensation`: temperature factors, the loopback distance offset, the loopback phase
+  reference, phase-jitter compensation of the direct leakage, and `CoherentBackground`, a
+  coherent background estimator and subtractor for sweep-major frames. Ports of exptool
+  7.18.2, golden-tested against it. The distance processor and the vibration app use it.
 - `bilateration`: port of exptool's bilateration processor. Positions in the plane from the
   distance detector results of two sensors, with a Kalman filter per track and objects
   without a counterpart. Golden-tested against exptool 7.18.2.

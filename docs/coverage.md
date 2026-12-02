@@ -245,6 +245,23 @@ them; `a121-dsp::algo` has all of them.
 Rust-only extras not in exptool: non-coherent integration over frames, 2D OS-CFAR on the
 range-Doppler map, multi-target Kalman tracker.
 
+## 10a. Compensation techniques (M10)
+
+`a121-dsp::compensation`, from exptool 7.18.2 and Acconeer's public handbook page on
+loopback. The sensor-side compensations (phase enhancement, IQ imbalance compensation) are
+config flags in section 1.
+
+| Technique | Source | native | Notes |
+|---|---|---|---|
+| Temperature: amplitude and tx-off noise factors | exptool `get_temperature_adjustment_factors` | ✅ | `compensation::temperature_adjustment_factors` (shared with `algo`); used by distance, parking, obstacle; golden-tested |
+| Distance offset from the loopback peak, per temperature band | exptool `calculate_loopback_peak_location`, `get_distance_offset` | ✅ | `compensation::{offset_sensor_config, loopback_peak_location_m, distance_offset_m}`; golden-tested |
+| Loopback phase reference per sweep | exptool distance close range, vibration low frequency enhancement; handbook "Loopback" | ✅ | `compensation::loopback_phases`, `align_to_loopback`; vibration uses it |
+| Phase-jitter compensation of the direct leakage | exptool `distance._processors._apply_phase_jitter_compensation`; handbook "Loopback" | ✅ | `compensation::subtract_leakage`; the distance processor uses it; golden-tested |
+| Coherent background estimate and subtraction | exptool distance leakage calibration (one frame) | ✅ | `compensation::CoherentBackground`: mean of several frames, each rotated to the first frame's loopback phases (the averaging is ours); one frame equals exptool, golden-tested |
+| IQ imbalance correction | handbook "Loopback" describes it in words only | ❌ | not documented publicly (no model, no coefficients), not implemented; the sensor software does it when `iq_imbalance_compensation` is set |
+| Phase enhancement | handbook "Loopback" describes it in words only | ❌ | not documented publicly, not implemented; the sensor software does it when `phase_enhancement` is set |
+| Temperature tables from own measurements | M9 reports | ❌ | waits for the M9 bench runs |
+
 ## 11. Recording
 
 | Capability | radar | Notes |
