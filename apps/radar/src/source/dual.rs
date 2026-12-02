@@ -8,7 +8,13 @@
 //!
 //! The two sensors are not hardware-synchronized. The frames of a pair are up to the
 //! tolerance apart in host time, plus the jitter of the USB serial links. The ticks of the
-//! two boards come from two clocks and cannot be compared.
+//! two boards come from two clocks and cannot be compared. A replay of a dual recording
+//! follows the ticks of sensor 1 (the left board), see [`ReplaySource`].
+//!
+//! An error of one board ends the session: its reader thread sends the error, and
+//! [`DualSource::next_measurement`] returns it, while the other board still streams.
+//!
+//! [`ReplaySource`]: crate::ReplaySource
 //!
 //! ```mermaid
 //! flowchart LR
@@ -42,8 +48,10 @@ const DEFAULT_TOLERANCE_S: f64 = 0.02;
 /// match two frames of the other board.
 const TOLERANCE_PERIOD_FRACTION: f64 = 0.4;
 
-/// Frames that each side of the matcher queues while the other board is late.
-const MAX_PENDING: usize = 16;
+/// Frames that each side of the matcher queues while the other board is late: about 3 s
+/// at 20 Hz. A longer stall of one board drops the oldest frames of the other board, to
+/// bound the memory (at most 4096 points, 16 KiB, per frame).
+const MAX_PENDING: usize = 64;
 
 /// Frames that the reader threads can queue before the session reads them.
 const CHANNEL_DEPTH: usize = 8;
@@ -265,6 +273,9 @@ mod tests {
         tick: u32,
         /// Marker in the IQ data of each frame.
         marker: i16,
+        /// Number of frames before the board fails, as an unplugged board. `None` never
+        /// fails.
+        fail_after: Option<u32>,
     }
 
     impl Source for FakeBoard {
@@ -273,6 +284,10 @@ mod tests {
         }
 
         fn next_measurement(&mut self) -> Result<SessionFrames, Error> {
+            if self.fail_after == Some(self.tick) {
+                return Err(Error::Unsupported("unplugged board"));
+            }
+
             self.tick += 1;
             Ok(vec![vec![frame(self.tick, self.marker)]])
         }
@@ -340,16 +355,34 @@ mod tests {
         ));
     }
 
+    /// Returns a fake board with `marker` that fails after `fail_after` frames.
+    fn board(marker: i16, fail_after: Option<u32>) -> Box<dyn Source> {
+        Box::new(FakeBoard {
+            setup: setup(),
+            tick: 0,
+            marker,
+            fail_after,
+        })
+    }
+
+    #[test]
+    fn one_failing_board_ends_the_session() {
+        let mut source = DualSource::new(board(1, None), board(2, Some(3))).unwrap();
+        source.matcher = TimeMatcher::new(10.0, MAX_PENDING).unwrap();
+        // The live board keeps streaming; the error of the other board still arrives.
+        let error = (0..1000)
+            .find_map(|_| source.next_measurement().err())
+            .expect("the error of the failing board ends the session");
+
+        assert!(
+            matches!(error, Error::Unsupported("unplugged board")),
+            "{error}"
+        );
+    }
+
     #[test]
     fn reads_two_fake_boards() {
-        let board = |marker| -> Box<dyn Source> {
-            Box::new(FakeBoard {
-                setup: setup(),
-                tick: 0,
-                marker,
-            })
-        };
-        let mut source = DualSource::new(board(1), board(2)).unwrap();
+        let mut source = DualSource::new(board(1, None), board(2, None)).unwrap();
         // A wide tolerance, so that the test does not depend on thread timing.
         source.matcher = TimeMatcher::new(10.0, MAX_PENDING).unwrap();
 

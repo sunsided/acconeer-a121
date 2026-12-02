@@ -286,6 +286,10 @@ impl ReplaySource {
     }
 
     /// Sleeps until the time of `tick`, relative to the previous frame.
+    ///
+    /// The tick is the tick of the first sensor of the first group. In a recording of a
+    /// [`DualSource`], that is the left board: the replay follows its clock, as the ticks
+    /// of the two boards come from two clocks.
     fn pace(&mut self, tick: u32) {
         let tps = self.reader.setup().ticks_per_second.max(1);
 
