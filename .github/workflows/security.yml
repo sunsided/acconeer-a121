@@ -23,7 +23,7 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     # Code scanning needs a public repo or GitHub Code Security; fork PRs get no upload token.
-    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    if: ${{ !github.event.repository.private && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -47,7 +47,7 @@ jobs:
 
   clippy-sarif:
     name: clippy (SARIF)
-    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    if: ${{ !github.event.repository.private && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -77,7 +77,7 @@ jobs:
 
   zizmor-sarif:
     name: zizmor (SARIF)
-    if: ${{ !github.event.repository.private && !github.event.pull_request.head.repo.fork }}
+    if: ${{ !github.event.repository.private && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
