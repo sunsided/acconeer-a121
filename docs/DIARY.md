@@ -260,7 +260,7 @@ How the debug connection to the XM125's STM32 was found, step by step, at the be
 our own probe, cable and firmware were involved; no Acconeer software was read, inspected
 or traced for this beyond the guide section listed in the UART log entry above.
 
-- **First attempts (2026-12-01/02):** STLINK-V3SET with the STDC14-to-MIPI10 ribbon on the
+- **First attempts (2026-12-01 and the start of 2026-12-02):** STLINK-V3SET with the STDC14-to-MIPI10 ribbon on the
   XE125's 10-pin 1.27 mm header. The probe either read about 0.66 V target voltage or got no
   SWD answer (`JtagNoDeviceConnected`), also under reset and in DFU mode. Firmware was
   flashed over the UART ROM bootloader instead, and the firmware log moved to the UART.

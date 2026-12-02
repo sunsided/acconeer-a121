@@ -158,8 +158,8 @@ ST-LINK **module's own** STDC14 socket (not the MB1440 adapter board) to the XE1
 1.27 mm header, red stripe on pin 1 (the pin with 3.3 V). In the wrong orientation the probe
 reports about 0.66 V target voltage.
 
-The ribbon carries SWDIO, SWCLK, GND, NRST and VTref; `--connect-under-reset` works through
-it (it leaves the core halted; `probe-rs reset` starts it). Whether the STM32 answers depends on the
+The ribbon carries SWDIO, SWCLK, GND, NRST and VTref. `--connect-under-reset` works through
+it; it leaves the core halted, and `probe-rs reset` starts it. Whether the STM32 answers depends on the
 firmware, not on the cable:
 
 - **Stock Acconeer firmware:** no SWD answer. Put the module into DFU mode (hold DFU, press and
