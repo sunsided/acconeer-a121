@@ -150,23 +150,22 @@ Press RESET to start it. There is no defmt log this way; use the UART log
 task xfw:run        # probe-rs, chip STM32L431CBYx, prints the defmt log
 ```
 
-SWD wiring that worked on 2026-12-02 (STLINK-V3SET):
+SWD wiring (STLINK-V3SET, checked on 2026-12-02): the STDC14-to-MIPI10 ribbon from the
+ST-LINK **module's own** STDC14 socket (not the MB1440 adapter board) to the XE125 10-pin
+1.27 mm header, red stripe on pin 1 (the pin with 3.3 V). In the wrong orientation the probe
+reports about 0.66 V target voltage.
 
-| ST-LINK (MB1440 adapter, 2.54 mm pins) | XE125 |
-|---|---|
-| SWDIO (DIO, not SWO) | SWD-IO on the 20-pin 2.54 mm header |
-| SWCLK (CLK) | SWD-CLK on the 20-pin header |
-| GND | GND on the 20-pin header |
-| NRST | RESET on the 20-pin header |
-| VTref (`T_VCC`) | pin 1 of the 10-pin 1.27 mm header (3.3 V), through the STDC14-to-MIPI10 ribbon left in place |
+The ribbon carries SWDIO, SWCLK, GND and VTref. Whether the STM32 answers depends on the
+firmware, not on the cable:
 
-The MKR stayed connected to the XE125 at the same time. Notes:
+- **Stock Acconeer firmware:** no SWD answer. Put the module into DFU mode (hold DFU, press and
+  release RESET, release DFU); the ROM bootloader answers on SWD.
+- **`xm125-fw`:** answers on SWD while it runs, so later flashes need no DFU mode.
 
-- Never take VTref from `VIN`, `VIN_EXT` or `1V6`: VTref senses the I/O level, and VIN may be
-  5 V, which the probe does not tolerate.
-- The 10-pin header alone did not give an SWD answer (it did give the 3.3 V reference).
-  Through the 20-pin header, the STM32 answered only while the module was in DFU mode
-  (hold DFU, press and release RESET, release DFU). The stock firmware does not answer on SWD.
+The 20-pin 2.54 mm header also has SWD-IO, SWD-CLK and RESET; jumper wires there work as
+well. Never take VTref from `VIN`, `VIN_EXT` or `1V6`: VTref senses the I/O level, and VIN may
+be 5 V, which the probe does not tolerate. The MKR can stay connected to the XE125.
+
 - Flash in DFU mode without a reset sequence, choosing the probe explicitly when several are
   connected:
 
