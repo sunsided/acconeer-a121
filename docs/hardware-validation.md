@@ -13,6 +13,9 @@ Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
 ## Pending
 
+- [ ] Cargo app: presence with deliberate motion in front of the sensor, and with nobody in
+  the room, to tell detections from false positives (see the cargo entry under Done).
+
 ### Radar detector modes
 
 Firmware: stock Exploration Server on the XE125. Run each check in `radar-tui` and
@@ -238,8 +241,10 @@ example prints them as `log` lines.
   presence on), flat target at about 88 cm: the driver configures and alternates utilization
   and presence measurements. Distance 862–869 mm in every utilization result, fill level
   2130–2137 mm (71 %); fill level plus distance is always 2999 mm, so the module uses about
-  3.0 m per 10 ft, not 3048 mm (the simulator now uses 3000 mm). Presence was mostly `false`
-  and `true` four times (inter score up to 7460) while a person moved in the second half.
+  3.0 m per 10 ft, not 3048 mm (the simulator now uses 3000 mm). Presence was `false` in 18
+  of 22 bursts and `true` four times (one inter score of 7460, the others just above the
+  threshold), although nobody moved in front of the sensor: false positives or small motion
+  nearby (the person at the bench, breathing). A deliberate-motion check is still open.
 - 2026-12-02, I²C breathing app (`task flash APP=breathing` equivalent, MKR `--features breathing`):
   the driver configures 300..1500 mm and starts the app; the state machine runs through `Init`,
   `DetermineDistance` and `EstimateBreathingRate`. With nobody or two people in front it stays
