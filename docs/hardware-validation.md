@@ -234,6 +234,10 @@ example prints them as `log` lines.
 
 ## Done
 
+- 2026-12-02, PR #29 firmware (UART log, reset-catch fix) flashed over SWD: two `dump` runs in
+  a row (two UART-break resets) both connected without clearing DEMCR by hand, and the log
+  arrived over the UART between the frames (`xm125-fw` startup and sizes, then
+  `exploration_server` calibration and setup).
 - 2026-12-02, `xm125-fw --features rss-distance` from main, flashed over SWD (DFU mode), defmt
   over the STLINK-V3SET, flat target tape-measured at 84.5–85 cm:
   - Acconeer's distance detector runs through the `a121-rss` wrapper: calibration, prepare,
