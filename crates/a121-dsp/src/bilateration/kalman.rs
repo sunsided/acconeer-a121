@@ -176,9 +176,14 @@ impl Tracker {
     /// Feeds the distances of one frame to the filters.
     ///
     /// Each filter takes the closest distance within the limit and removes it. A filter
-    /// without a distance predicts only. It ends after too many frames without a
-    /// distance, or at its first miss while it has too few measurements. Each distance
-    /// that is left starts a new filter.
+    /// without a distance predicts only. It ends after more than
+    /// `num_dead_reckoning_frames` misses in a row, or at a miss while it has fewer than
+    /// `num_dead_reckoning_frames - 1` measurements. Each distance that is left starts a
+    /// new filter.
+    ///
+    /// The end rule is the rule of the bilateration processor in exptool
+    /// (bilateration/_processor.py lines 314-318), not the `!has_init` rule of the obstacle
+    /// detector. The golden data fails with the obstacle rule.
     ///
     /// The Python tool removes filters from the list that it iterates
     /// (bilateration/_processor.py lines 302-318). The list iterator keeps its index, so
@@ -222,7 +227,7 @@ impl Tracker {
 
         let Some(closest) = closest else {
             filter.dead_reckoning_count += 1;
-            // The Python condition, also for a filter with few measurements.
+            // exptool bilateration/_processor.py lines 315-316, not the obstacle rule.
             return self.num_dead_reckoning_frames < filter.dead_reckoning_count
                 || filter.num_updates < self.num_dead_reckoning_frames - 1;
         };

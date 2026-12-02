@@ -261,7 +261,8 @@ impl Processor {
     /// Processes the peaks of the left and the right sensor of one frame, for example from
     /// the registers of the XM125 distance app.
     ///
-    /// A distance without a strength, or the other way around, is ignored.
+    /// The distances and the strengths are paired by index. If one slice is longer, its
+    /// extra entries are ignored, as the `zip` of the Python tool does.
     pub fn process_peaks(&mut self, left: Peaks<'_>, right: Peaks<'_>) -> ProcessorResult {
         let spacing = self.sensor_spacing_m;
 

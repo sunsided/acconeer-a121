@@ -18,6 +18,11 @@ use super::{BilaterationError, Side};
 /// The time stamps of each side must not decrease. Use a tolerance below half the frame
 /// period, so that a result cannot match two results of the other side.
 ///
+/// The queue of each side holds at most `max_pending` results, to bound the memory if
+/// one source stops. When a side is full, its oldest result is dropped, even if a late
+/// result of the other side could still pair with it. So choose `max_pending` to cover
+/// the longest stall of a source that the caller accepts, in frames.
+///
 /// # Examples
 ///
 /// ```
