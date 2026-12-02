@@ -1,0 +1,143 @@
+{
+  "format": "a121-characterization",
+  "version": 1,
+  "notice": "Reference data for our own implementation. Not a benchmark or comparison of Acconeer software; do not publish it as one.",
+  "created_utc": "2026-12-02T18:35:52Z",
+  "tool": {
+    "name": "radar-characterize",
+    "version": "0.1.0",
+    "commit": "4c2d2f4"
+  },
+  "setup": {
+    "source": "live /dev/ttyUSB0",
+    "firmware": "exploration-server",
+    "rss_version": "a121-v1.14.0",
+    "preset": "distance detector",
+    "detector": "distance",
+    "session": {
+      "groups": [
+        [
+          {
+            "sensor_id": 1,
+            "config": {
+              "subsweeps": [
+                {
+                  "start_point": 48,
+                  "num_points": 87,
+                  "step_length": 4,
+                  "profile": "Profile1",
+                  "hwaas": 2,
+                  "receiver_gain": 10,
+                  "enable_tx": true,
+                  "enable_loopback": false,
+                  "phase_enhancement": true,
+                  "iq_imbalance_compensation": true,
+                  "prf": "Prf15_6MHz"
+                },
+                {
+                  "start_point": 120,
+                  "num_points": 68,
+                  "step_length": 12,
+                  "profile": "Profile3",
+                  "hwaas": 5,
+                  "receiver_gain": 10,
+                  "enable_tx": true,
+                  "enable_loopback": false,
+                  "phase_enhancement": true,
+                  "iq_imbalance_compensation": true,
+                  "prf": "Prf15_6MHz"
+                },
+                {
+                  "start_point": 264,
+                  "num_points": 30,
+                  "step_length": 24,
+                  "profile": "Profile5",
+                  "hwaas": 7,
+                  "receiver_gain": 10,
+                  "enable_tx": true,
+                  "enable_loopback": false,
+                  "phase_enhancement": true,
+                  "iq_imbalance_compensation": true,
+                  "prf": "Prf15_6MHz"
+                },
+                {
+                  "start_point": 984,
+                  "num_points": 25,
+                  "step_length": 24,
+                  "profile": "Profile5",
+                  "hwaas": 15,
+                  "receiver_gain": 10,
+                  "enable_tx": true,
+                  "enable_loopback": false,
+                  "phase_enhancement": true,
+                  "iq_imbalance_compensation": true,
+                  "prf": "Prf15_6MHz"
+                }
+              ],
+              "sweeps_per_frame": 1,
+              "sweep_rate": null,
+              "frame_rate": null,
+              "continuous_sweep_mode": false,
+              "double_buffering": false,
+              "inter_frame_idle_state": "DeepSleep",
+              "inter_sweep_idle_state": "Ready"
+            }
+          }
+        ]
+      ],
+      "update_rate": 10.0
+    },
+    "metadata": {
+      "frame_data_length": 210,
+      "sweep_data_length": 210,
+      "subsweep_data_offset": [
+        0,
+        87,
+        155,
+        185
+      ],
+      "subsweep_data_length": [
+        87,
+        68,
+        30,
+        25
+      ],
+      "calibration_temperature": 26,
+      "base_step_length_m": 0.002502274,
+      "max_sweep_rate": 587.838,
+      "high_speed_mode": false,
+      "tick_period_us": 100
+    },
+    "ticks_per_second": 1000,
+    "note": "XE125, stock Exploration Server (RSS a121-v1.14.0); flat target tape-measured at 84.5-85 cm, close object removed"
+  },
+  "measurement": {
+    "mode": "distance-bias",
+    "reference_m": 0.8475,
+    "window_m": 0.15,
+    "temperature_c": {
+      "count": 100,
+      "mean": 23.75,
+      "std": 0.4351941398892446,
+      "min": 23.0,
+      "max": 24.0
+    },
+    "profile_peak_m": {
+      "count": 100,
+      "mean": 0.8419575157497312,
+      "std": 0.021790320275058596,
+      "min": 0.7845226255312767,
+      "max": 0.8982441762967192
+    },
+    "profile_bias_m": -0.00554248425026882,
+    "detector_m": {
+      "count": 100,
+      "mean": 0.8564480412873032,
+      "std": 0.005939644044234418,
+      "min": 0.8424627705528208,
+      "max": 0.8701604344669721
+    },
+    "detector_bias_m": 0.008948041287303199,
+    "detector_misses": 0
+  }
+}

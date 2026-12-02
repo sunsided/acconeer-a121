@@ -108,34 +108,40 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 
 ## 5. Distance detector
 
+The rss column is `a121_rss::distance`, a wrapper of Acconeer's distance detector library.
+It builds and links, but has not run on hardware yet (see `hardware-validation.md`).
+
 | Capability | SDK | i2c | rss | native | Notes |
 |---|---|---|---|---|---|
-| Start / end range | `acc_detector_distance_config_start_*`, `_end_*` | ✅ | ❌ | ✅ | `distance::DetectorConfig` → multi-group `SessionConfig` |
-| Max step length, max profile | `..._max_step_length_*`, `_max_profile_*` | ✅ | ❌ | ✅ | |
-| Close-range leakage cancellation | `..._close_range_leakage_cancellation_*` | ✅ | ❌ | ✅ | loopback phase compensation |
-| Signal quality | `..._signal_quality_*` | ✅ | ❌ | ✅ | |
-| Threshold: fixed amplitude, fixed strength, recorded, CFAR | `..._threshold_method_*` | ✅ | ❌ | ✅ | |
-| Threshold sensitivity, recorded-threshold frames | `..._threshold_sensitivity_*` etc. | ✅ | ❌ | ✅ | |
-| Peak sorting, reflector shape | `..._peak_sorting_*`, `_reflector_shape_*` | ✅ | ❌ | ✅ | |
-| Calibrate, update calibration | `acc_detector_distance_calibrate`, `_update_calibration` | 🟡 | ❌ | ✅ | I²C has full recalibrate only; native is sans-IO (offset, noise, close range, recorded threshold steps; update = offset) |
-| Store / restore detector calibration | `acc_detector_cal_result_*` | ❌ | ❌ | ✅ | `distance::DetectorContext` with feature `serde`; stores derived values, not raw frames |
-| Sizes, frames per result | `acc_detector_distance_get_*` | — | ❌ | — | native takes one frame per group and returns one result |
-| Result: distances, strengths (≤ 10), near edge, calibration needed, temperature | result struct | ✅ | ❌ | ✅ | native has no limit of 10 |
-| Result: underlying frame, metadata, config | result struct | ⛔ | ❌ | 🟡 | not exposed over I²C; native returns each processor's envelope, threshold and distances, the caller keeps the frames |
+| Start / end range | `acc_detector_distance_config_start_*`, `_end_*` | ✅ | ✅ | ✅ | `distance::DetectorConfig` → multi-group `SessionConfig` |
+| Max step length, max profile | `..._max_step_length_*`, `_max_profile_*` | ✅ | ✅ | ✅ | |
+| Close-range leakage cancellation | `..._close_range_leakage_cancellation_*` | ✅ | ✅ | ✅ | loopback phase compensation |
+| Signal quality | `..._signal_quality_*` | ✅ | ✅ | ✅ | |
+| Threshold: fixed amplitude, fixed strength, recorded, CFAR | `..._threshold_method_*` | ✅ | ✅ | ✅ | |
+| Threshold sensitivity, recorded-threshold frames | `..._threshold_sensitivity_*` etc. | ✅ | ✅ | ✅ | |
+| Peak sorting, reflector shape | `..._peak_sorting_*`, `_reflector_shape_*` | ✅ | ✅ | ✅ | |
+| Calibrate, update calibration | `acc_detector_distance_calibrate`, `_update_calibration` | 🟡 | ✅ | ✅ | I²C has full recalibrate only; native is sans-IO (offset, noise, close range, recorded threshold steps; update = offset) |
+| Store / restore detector calibration | `acc_detector_cal_result_*` | ❌ | ✅ | ✅ | `distance::DetectorContext` with feature `serde`; stores derived values, not raw frames; rss: `distance::DetectorCalibration` as static and dynamic byte blobs |
+| Sizes, frames per result | `acc_detector_distance_get_*` | — | ✅ | — | rss: `Detector::buffer_size`, `static_calibration_size`, `frames_per_result`; native takes one frame per group and returns one result |
+| Result: distances, strengths (≤ 10), near edge, calibration needed, temperature | result struct | ✅ | ✅ | ✅ | native has no limit of 10; rss: `distance::DetectorResult` |
+| Result: underlying frame, metadata, config | result struct | ⛔ | ❌ | 🟡 | not exposed over I²C; native returns each processor's envelope, threshold and distances, the caller keeps the frames; `a121-rss` does not expose them |
 
 ## 6. Presence detector
 
+The rss column is `a121_rss::presence`, a wrapper of Acconeer's presence detector library.
+It builds, but has not run or been linked into a firmware yet (see `hardware-validation.md`).
+
 | Capability | SDK | i2c | rss | native | Notes |
 |---|---|---|---|---|---|
-| Intra / inter detection and thresholds | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
-| Inter-frame timeout, fast/slow cutoff, deviation and output time constants | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
-| Intra-frame and output time constants | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | |
-| Frame rate, app-driven frame rate | `..._frame_rate_*` | ❌ | ❌ | 🟡 | app-driven missing; native uses the configured rate, not a measured one |
-| Range, step length, auto step length, profile, auto profile | `..._start_*` etc. | ❌ | ❌ | ✅ | `presence::DetectorConfig::sensor_config`; golden-tested on presets and a grid of ranges |
-| HWAAS, sweeps per frame, signal quality, automatic subsweeps | `acc_detector_presence_config_*` | ❌ | ❌ | ✅ | exptool `_subsweep_utils` split (profiles 1–4, then profile 5 by HWAAS); presets short, medium, long range and low power |
-| Reset filters (on prepare, on demand) | `acc_detector_presence_reset_filters` etc. | ❌ | ❌ | ❌ | |
-| Result: detected, intra/inter score, distance, depthwise scores | result struct | ❌ | ❌ | ✅ | |
-| Metadata: range in metres, points, profile, config | `acc_detector_presence_metadata_t` | ❌ | ❌ | ✅ | `presence::DetectorMetadata` |
+| Intra / inter detection and thresholds | `acc_detector_presence_config_*` | ❌ | ✅ | ✅ | |
+| Inter-frame timeout, fast/slow cutoff, deviation and output time constants | `acc_detector_presence_config_*` | ❌ | ✅ | ✅ | |
+| Intra-frame and output time constants | `acc_detector_presence_config_*` | ❌ | ✅ | ✅ | |
+| Frame rate, app-driven frame rate | `..._frame_rate_*` | ❌ | ✅ | 🟡 | app-driven missing; native uses the configured rate, not a measured one; rss has both |
+| Range, step length, auto step length, profile, auto profile | `..._start_*` etc. | ❌ | ✅ | ✅ | `presence::DetectorConfig::sensor_config`; golden-tested on presets and a grid of ranges |
+| HWAAS, sweeps per frame, signal quality, automatic subsweeps | `acc_detector_presence_config_*` | ❌ | ✅ | ✅ | exptool `_subsweep_utils` split (profiles 1–4, then profile 5 by HWAAS); presets short, medium, long range and low power |
+| Reset filters (on prepare, on demand) | `acc_detector_presence_reset_filters` etc. | ❌ | ✅ | ❌ | rss: `reset_filters_on_prepare` and `Detector::reset_filters` |
+| Result: detected, intra/inter score, distance, depthwise scores | result struct | ❌ | ✅ | ✅ | |
+| Metadata: range in metres, points, profile, config | `acc_detector_presence_metadata_t` | ❌ | 🟡 | ✅ | `presence::DetectorMetadata`; rss: range, step length, points, profile, no sensor config or processing metadata |
 
 ## 7. Speed detector
 

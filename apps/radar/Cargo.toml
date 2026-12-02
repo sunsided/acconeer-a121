@@ -43,5 +43,9 @@ name = "radar-gui"
 path = "src/bin/radar-gui/main.rs"
 required-features = ["gui"]
 
+[[bin]]
+name = "radar-characterize"
+path = "src/bin/radar-characterize/main.rs"
+
 [lints]
 workspace = true

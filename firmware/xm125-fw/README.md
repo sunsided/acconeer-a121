@@ -11,7 +11,8 @@ task run:tui
 ```
 
 > **Status: runs on an XE125 (first run 2026-12-01), flashed over the UART ROM bootloader.**
-> SWD and the defmt log are not working yet. See the `xm125-fw` entries in
+> SWD and the defmt log are not working yet; the firmware also logs over the host UART
+> (see [Logs without SWD](#logs-without-swd)). See the `xm125-fw` entries in
 > [`docs/hardware-validation.md`](../../docs/hardware-validation.md).
 
 ## Build
@@ -24,9 +25,17 @@ task xfw:build      # ACCONEER_SDK_DIR defaults to vendor/acconeer-sdk/xm125
 task xfw:test       # host tests of the protocol code, no SDK needed
 ```
 
-Release build: about 109 KiB of the 128 KiB flash, and 34 KiB of the 64 KiB RAM in
-static data (20 KiB radar buffer, 12 KiB heap for RSS, 1 KiB defmt buffer). The rest of
-the RAM is stack. A debug build does not fit into the flash.
+Release build: about 112 KiB of the 128 KiB flash, and 36 KiB of the 64 KiB RAM in
+static data (20 KiB radar buffer, 12 KiB heap for RSS, 2 KiB UART log buffer, 1 KiB
+defmt buffer). The rest of the RAM is stack. A debug build does not fit into the flash.
+
+Feature `rss-distance` (`cargo build --release --features rss-distance`) replaces the
+Exploration Server with Acconeer's distance detector (0.25 m to 3 m) and logs each result
+over defmt and the host UART. It is a bench check of `a121_rss::distance`. Release build:
+about 123 KiB flash, the same 36 KiB static RAM.
+
+Feature `uart-log-warning` sends only `ERROR` and `WARNING` log messages to the host UART.
+The default also sends `INFO`. defmt is not affected.
 
 The `core` float parser and formatter need about 27 KiB of flash, so the protocol code
 converts its few float values with its own small routines (`src/decimal.rs`).
@@ -49,8 +58,49 @@ converts its few float values with its own small routines (`src/decimal.rs`).
 - `update_rate` in the setup limits the frame rate on the firmware side.
 - A sensor error (for example an interrupt timeout) sends an error message; the firmware
   then starts the sensor again and waits for a new setup.
-- Not supported: several groups or sensors, stored calibrations in the setup, log
-  messages to the host (the RSS log goes to defmt), float fields sent as integers.
+- Log messages go to the host as `{"status":"log",...}` lines (see below).
+- Not supported: several groups or sensors, stored calibrations in the setup, float
+  fields sent as integers.
+
+## Logs without SWD
+
+The firmware sends its log output to the host UART as Exploration protocol log messages,
+as the stock server does. defmt (RTT) gets the same output.
+
+```text
+{"status":"log","level":"INFO","timestamp":1520,"module":"exploration_server","log":"calibrated at 27 degC"}
+```
+
+- `level`: `ERROR`, `WARNING`, `INFO` or `DEBUG`. RSS levels `VERBOSE` and `DEBUG` become
+  `DEBUG`. Only `INFO` and more important levels go out (`WARNING` and `ERROR` with
+  feature `uart-log-warning`).
+- `timestamp`: milliseconds since boot, the clock of the result `tick`.
+- `module`: `rss` for the RSS library log (the text starts with the RSS module name),
+  `xm125-fw` for startup and UART events, `exploration_server` for setups, calibrations
+  and sensor errors. The client adds an `ERROR` log of a module other than
+  `exploration_server` to the next server error, as the Python tool does.
+- The RSS log callback receives only the `printf` format string, not its arguments
+  (Rust cannot read C variadic arguments). Numbers in RSS log lines show as `%u` or
+  similar.
+- The firmware keeps the lines in a 2 KiB buffer and sends them before its next answer
+  or frame header, never inside a header line or a result payload. Lines that do not fit
+  are dropped; the next flush reports how many. Startup lines (firmware and RSS versions,
+  heap and buffer sizes) thus arrive with the answer to the first command, after the
+  client's reset and input flush.
+- A panic shows only in defmt.
+
+To see the logs at the bench, run the `dump` example. It prints each log message as a
+`log` line between the frames:
+
+```sh
+cargo run -p a121 --example dump --features exploration -- /dev/ttyUSB0
+```
+
+The `rss-distance` demo does not serve the protocol. It writes the same JSON lines after
+each detector result, with distances in millimeters and strengths in whole dB. Read them
+with any serial terminal at 115200 baud, for example `picocom -b 115200 /dev/ttyUSB0`.
+The UART has RTS/CTS flow control, so the demo can block until a terminal opens the port
+(this depends on the USB bridge).
 
 ## Board
 
@@ -68,7 +118,8 @@ pin configuration of the SDK board files:
 | SWD | PA13 (SWDIO), PA14 (SWCLK) | debug port (reset default; the firmware keeps it) |
 
 PB3 is also the SWO trace pin, so SWO tracing is not available. USART1 (PA9, PA10) is the
-debug UART of the SDK examples; this firmware logs over RTT (defmt) instead.
+debug UART of the SDK examples; this firmware logs over RTT (defmt) and the host UART
+(USART2) instead.
 
 ## Memory map
 
@@ -90,7 +141,8 @@ llvm-objcopy -O binary target/thumbv7em-none-eabihf/release/xm125-fw xm125-fw.bi
 python3 -m acconeer.exptool.flash flash XE125 --image xm125-fw.bin --port /dev/ttyUSB0
 ```
 
-Press RESET to start it. There is no defmt log this way.
+Press RESET to start it. There is no defmt log this way; use the UART log
+([Logs without SWD](#logs-without-swd)).
 
 ## Flash and run (needs hardware)
 
@@ -98,19 +150,45 @@ Press RESET to start it. There is no defmt log this way.
 task xfw:run        # probe-rs, chip STM32L431CBYx, prints the defmt log
 ```
 
-SWD wiring of the debug probe (CMSIS-DAP, for example a DAP-Link):
+The ribbon cable alone is the setup in use since 2026-12-02; the jumper wires were only
+needed to find the faults (see `docs/DIARY.md`, "SWD on the XE125").
 
-| Probe | XE125 |
-|---|---|
-| SWDIO | SWDIO |
-| SWCLK | SWCLK |
-| GND | GND |
-| VTref | 3.3 V (only for the level reference) |
-| nRESET (optional) | RESET |
+SWD wiring (STLINK-V3SET, checked on 2026-12-02): the STDC14-to-MIPI10 ribbon from the
+ST-LINK **module's own** STDC14 socket (not the MB1440 adapter board) to the XE125 10-pin
+1.27 mm header, red stripe on pin 1 (the pin with 3.3 V). In the wrong orientation the probe
+reports about 0.66 V target voltage.
 
-**To confirm at the bench:** the SDK documentation names SWD debuggers (J-Link, ST-LINK)
-but does not show the XE125 debug header. Find the header and its pin order in the XE125
-user guide or schematic before you connect the probe. Power the board over USB.
+The ribbon carries SWDIO, SWCLK, GND, NRST and VTref. `--connect-under-reset` works through
+it; it leaves the core halted, and `probe-rs reset` starts it. Whether the STM32 answers depends on the
+firmware, not on the cable:
+
+- **Stock Acconeer firmware:** no SWD answer. Put the module into DFU mode (hold DFU, press and
+  release RESET, release DFU); the ROM bootloader answers on SWD.
+- **`xm125-fw`:** answers on SWD while it runs, so later flashes need no DFU mode.
+
+The 20-pin 2.54 mm header also has SWD-IO, SWD-CLK and RESET; jumper wires there work as
+well. Never take VTref from `VIN`, `VIN_EXT` or `1V6`: VTref senses the I/O level, and VIN may
+be 5 V, which the probe does not tolerate. The MKR can stay connected to the XE125.
+
+- Flash in DFU mode without a reset sequence, choosing the probe explicitly when several are
+  connected:
+
+  ```sh
+  probe-rs run --chip STM32L431CBYx --probe 0483:374f:<serial> target/thumbv7em-none-eabihf/release/xm125-fw
+  ```
+
+- **After a debug session, a UART break leaves the core halted.** The firmware resets itself
+  on a UART break, and probe-rs leaves the reset and hard-fault vector catch set in `DEMCR`
+  (`0x401` was read). The RESET button does not clear it; only a power-on reset does. Clear it
+  over SWD (firmware from this version on clears the reset catch itself at startup, so
+  this is only needed once, for an older image):
+
+  ```sh
+  probe-rs write --chip STM32L431CBYx --probe <probe> b32 0xE000EDFC 0
+  ```
+
+- While probe-rs is attached, defmt blocks when its buffer is full. Keep `probe-rs attach`
+  running for as long as the firmware logs, or power-cycle after detaching.
 
 ## Provenance
 

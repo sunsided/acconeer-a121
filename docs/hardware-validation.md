@@ -52,8 +52,6 @@ Firmware: stock `i2c_presence_detector.bin` on the XM125, `firmware/mkr-xm125` w
 `--features presence` on the MKR (`task flash APP=presence`, then
 `task fw:run -- --features presence`).
 
-- [ ] Detection on GPIO: `MISC_GPIO0` (XE125 header) is high while presence is detected,
-  low otherwise. Check with a meter or LED.
 - [ ] Reset the MKR while the detector runs: `reconfigure()` restarts the module and the log
   continues without a power cycle.
 - [ ] The status after `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits. Record
@@ -134,29 +132,172 @@ stock firmware, so schedule it for when someone is at the bench.
 - [x] The firmware links against `libacconeer_a121.a` (first time the bindings are linked).
   The `xm125-fw` release build links without changes to `a121-rss` (no hardware needed).
 - [ ] The RSS log callback prints sensible messages. The crate types the variadic C log function
-  as a 3-argument function, which is sound on ARM AAPCS but not yet run.
+  as a 3-argument function, which is sound on ARM AAPCS but not yet run. Check it in the
+  UART log of `xm125-fw`: the `dump` example prints lines of module `rss` (format strings
+  without their arguments).
 - [ ] RSS frees memory through `mem_free` with the pointers `mem_alloc` handed out (allocator header).
 - [x] Calibration, prepare, measure and read give frames at the level of the Exploration
   Server (see the #11 run under Done).
 - [ ] Assembly test passes all six tests on a healthy module.
 - [ ] Hibernate and wake keep producing valid frames.
 
+### `a121-rss` detector wrappers (M2 follow-up)
+
+Needs the user at the bench and a firmware swap: build `firmware/xm125-fw` with
+`--features rss-distance`, which replaces the Exploration Server with a loop that runs the
+distance detector and logs each result. SWD is not needed: the demo writes its log as JSON
+lines to the host UART (`picocom -b 115200 /dev/ttyUSB0`, see "Logs without SWD" in the
+firmware README). Distances show in millimeters, strengths in whole dB.
+Restore the stock firmware afterwards (`task flash APP=exploration-server`).
+
+Distance detector (`a121_rss::distance`, range 0.25 m to 3 m, library defaults otherwise):
+
+- [ ] The startup log shows the buffer size, the static calibration size and the frames per
+  result. The buffer size is at most the 20 KiB radar buffer, and the 12 KiB heap is
+  enough (no `DistanceCreate` or allocation failure).
+- [ ] Sensor and detector calibration complete with a free scene in front of the sensor.
+- [ ] A flat reflector at 0.5 m, 1.0 m and 2.0 m (tape-measured) is the first reflector in
+  the log, with a constant offset of a few cm at most.
+- [ ] `cabsf` and `cexpf` (own `libm` versions in `ffi/complex.rs`) give sensible results:
+  the distances and strengths are finite and stable.
+- [ ] Warming the module sets `calibration_needed`; the sensor calibration and
+  `update_calibration` run, and the distances stay the same.
+- [ ] Store the `DetectorCalibration` bytes and the sensor `Calibration`, restore them
+  after a reset, and skip the calibrations: the results match (needs a small firmware
+  change).
+
+Presence detector (`a121_rss::presence`): no firmware uses it yet. Add a feature like
+`rss-distance` first; it must also fit into the 128 KiB flash.
+
+- [ ] The detector links (the presence library may need other C functions).
+- [ ] A person who walks into the range sets `detected`; the inter score rises for slow
+  motion, the intra score for fast motion. The distance follows the person.
+- [ ] The depthwise scores have `num_points` values from the metadata.
+- [ ] `calibration_needed`: calibrate the sensor and prepare again; results continue.
+
+### Characterization (M9)
+
+Firmware: stock Exploration Server (`task flash APP=exploration-server`), or
+`firmware/xm125-fw`. Always pass `--firmware exploration-server` or `--firmware xm125-fw`:
+both servers send the same system info, so the tool cannot tell them apart and writes
+`null` without the flag. Each run writes a dated JSON report to
+`docs/characterization/` (see its README). The reports are references for our own
+implementation, not benchmarks (see the note at the top). Use a flat reflector (metal
+plate, or a book in foil) on a fixed mount, measure its distance from the sensor front
+with a tape, and keep people out of the beam. Add a `--note` with the reflector, mount and
+room. The default preset is `distance` (0.2 m to 3.2 m, 20 Hz); add
+`--preset distance-detector` to `distance-bias` to also run the native distance detector.
+
+- [ ] HIL tests first (reflector at 1 m, or set `A121_REFLECTOR_M`):
+  `A121_PORT=/dev/ttyUSB0 cargo test -p radar --test characterize_hardware -- --ignored --test-threads=1`.
+- [ ] Distance bias at 0.50 m, 1.00 m and 2.00 m, with the profile peak and the detector:
+  `task characterize -- distance-bias --reference-m 1.00 --frames 200` and
+  `task characterize -- --preset distance-detector distance-bias --reference-m 1.00`.
+- [ ] Phase noise at 1 m, short and long: `task characterize -- phase-noise --distance-m 1.0 --frames 200`,
+  then `--frames 2000` (the long run includes drift).
+- [ ] SNR at 0.5 m, 1 m and 2 m: `task characterize -- snr --distance-m 1.0`.
+- [ ] Calibration repeatability, cold start and warm: `task characterize -- calibration-repeatability --runs 10 --distance-m 1.0 --frames 20`.
+- [ ] Frame timing: `task characterize -- timing --frames 1000`. Repeat with
+  `--preset range-doppler` and over TCP (`--tcp <address>` with `cargo run`, see below).
+- [ ] Temperature drift: repeat `distance-bias` and `phase-noise` from a cold start and
+  after 30 min of streaming; the reports hold the temperature of each run.
+
+Over TCP or on a recording, call the binary directly:
+`cargo run --release -p radar --bin radar-characterize -- --tcp 192.168.1.10:6110 timing`,
+or `-- --replay file.a121rec snr --distance-m 1.0` (a replay plays once and cannot
+calibrate again).
+
 ### `xm125-fw` (#11)
 
 Firmware: `firmware/xm125-fw` (replaces the stock firmware). Flashed over the UART ROM
 bootloader (DFU), because SWD did not attach (see below); there is no defmt log without SWD.
+The firmware also logs over the host UART as Exploration protocol log messages; the `dump`
+example prints them as `log` lines.
 
-- [ ] SWD: the XE125's 10-pin 1.27 mm header did not answer an STLINK-V3SET (STDC14 to MIPI10
-  cable). The probe read 0.66 V target voltage with the board on, so the header's VTref pin
-  seems unpowered or the cable sits wrong. Needed for `task xfw:run` and the defmt log.
 - [ ] A setup with 4 subsweeps and a large frame (near 4095 points) prepares; a too large one
-  gives a `buffer too small` error message, and the next setup works.
+  gives a `buffer too small` error message (and an `ERROR` log line of module
+  `exploration_server`), and the next setup works.
 - [ ] Warming the module (or a long run) sets `calibration_needed`; the firmware recalibrates
-  and keeps streaming.
-- [ ] The RSS log lines in defmt are readable (needs SWD; see the `a121-rss` entry above).
+  and keeps streaming. The UART log shows `calibration needed: recalibrate`, then
+  `calibrated at ... degC`.
+- [ ] UART log: after the connect, `dump` prints the startup lines (firmware and RSS
+  version; heap, radar buffer and log buffer sizes), then `set up: ... points per frame`
+  and `calibrated at ... degC`. All frames still decode (no log line inside a payload),
+  also at 2 Mbaud.
+- [ ] The RSS log lines (module `rss`) are readable; see the `a121-rss` entry above. With
+  SWD, the same lines show in defmt.
 
 ## Done
 
+- 2026-12-02, presence app detection on GPIO: `MISC_GPIO0` wired to MKR D4 (PB10, input with
+  pull-down), MKR `--features presence` logs its level with each result. It followed the
+  presence flag in every read: `false` with nobody in the beam, `true` for the whole time a
+  person moved in front (0.42–2.7 m, inter up to 11894), `false` again after they left. The
+  scores and distance registers read 0 before the first detection and keep their last values
+  while nobody is detected (documented on `PresenceResult`).
+- 2026-12-02, I²C cargo app (`i2c_example_cargo.bin`, MKR `--features cargo`, 10 ft container,
+  presence on), flat target at about 88 cm: the driver configures and alternates utilization
+  and presence measurements. Distance 862–869 mm in every utilization result, fill level
+  2130–2137 mm (71 %); fill level plus distance is always 2999 mm, so the module uses about
+  3.0 m per 10 ft, not 3048 mm (the simulator now uses 3000 mm). Presence was `false` in 18
+  of 22 bursts and `true` four times (one inter score of 7460, the others just above the
+  threshold), although nobody moved in front of the sensor: false positives or small motion
+  nearby (the person at the bench, breathing). Follow-up run: nobody in the beam for about
+  40 s gave 12 of 12 bursts `false` (inter 1100–1880, intra 1390–1580); a person moving at
+  about 1 m then gave 6 of 10 bursts `true` (inter up to 10536, intra up to 10776).
+- 2026-12-02, I²C breathing app (`task flash APP=breathing` equivalent, MKR `--features breathing`):
+  the driver configures 300..1500 mm and starts the app; the state machine runs through `Init`,
+  `DetermineDistance` and `EstimateBreathingRate`. With nobody or two people in front it stays
+  in or returns to `DetermineDistance`. One person standing still for about 3 minutes, who
+  counted about 31 breaths (about 10 per minute): the app reported 7–8, with the sticky flag
+  every few seconds. That shows the register holds whole breaths per minute, not milli-bpm as
+  the guide says; the driver was fixed accordingly (`xm125` 0.4.0).
+- 2026-12-02, SWD over the ribbon alone: with `xm125-fw` running, the STM32 still answers after
+  removing the SWDIO and then the SWCLK jumpers. The STDC14-to-MIPI10 ribbon on the ST-LINK
+  module's socket carries SWD, and after removing the GND and NRST jumpers too, SWD and
+  `--connect-under-reset` still work, so it carries NRST as well. The earlier failures came
+  from the adapter-board socket, the plug orientation and the stock firmware, which does not
+  answer on SWD. This resolves the former pending SWD item.
+- 2026-12-02, PR #29 firmware (UART log, reset-catch fix) flashed over SWD: two `dump` runs in
+  a row (two UART-break resets) both connected without clearing DEMCR by hand, and the log
+  arrived over the UART between the frames (`xm125-fw` startup and sizes, then
+  `exploration_server` calibration and setup).
+- 2026-12-02, `xm125-fw --features rss-distance` from main, flashed over SWD (DFU mode), defmt
+  over the STLINK-V3SET, flat target tape-measured at 84.5–85 cm:
+  - Acconeer's distance detector runs through the `a121-rss` wrapper: calibration, prepare,
+    measure and process work; the target is reported at 0.86–0.88 m in almost every result
+    (about −7 to −9 dB), with other room reflectors at about 1.5 m and 2.7–2.8 m. A person
+    moving in from the range start was followed from 0.27 m to 0.7 m, with the near-edge flag
+    set at the start.
+  - The RSS log callback works on hardware (RSS `config:` lines arrive; format strings only,
+    as documented), so the three-argument callback type is fine on this target.
+  - `cabsf`/`cexpf` ran for minutes without a fault; no `BufferTooSmall`, so the 20 KiB radar
+    buffer and the 12 KiB heap suffice for this configuration.
+  - For reference only: exptool's detector gave 0.855–0.870 m and the native port 0.857 m on
+    the same setup.
+- 2026-12-02, SWD works: STLINK-V3SET jumpered to the XE125 20-pin header (SWD-IO, SWD-CLK,
+  GND, RESET), VTref from pin 1 of the 10-pin header, module in DFU mode. `probe-rs` sees a
+  Cortex-M4 with an ST ROM table. `xm125-fw` from main flashed over SWD and logged
+  `xm125-fw, RSS a121-v1.14.0` over defmt (first `a121-rss` run with a debug log); `dump` then
+  streamed frames. Pitfalls (vector catch left in DEMCR after a debug session, defmt blocking
+  after detach) are in the firmware README.
+- 2026-12-02, SWD on the XE125 (STLINK-V3SET, STDC14 to MIPI10 cable on the ST-LINK module):
+  pin 1 of the XE125 10-pin header carries 3.3 V. In one plug orientation the probe reads the
+  target voltage correctly but gets no SWD answer (`JtagNoDeviceConnected`), also under reset
+  and in DFU mode; in the other it reads 0.66 V. So the SWD lines do not reach the STM32
+  through this header and cable; the XE125 header pinout needs its schematic. Earlier
+  attempts had the cable on the MB1440 adapter board. Fallback: RSS log over the UART.
+- 2026-12-02, speed preset (#18): moving a hand toward the sensor and away gives the expected
+  speed signs.
+- 2026-12-02, distance detector and characterization, stock Exploration Server (RSS a121-v1.14.0),
+  flat target tape-measured at 84.5–85 cm, the close object removed:
+  - exptool's distance detector: 0.855–0.870 m in every frame, about −11 dB.
+  - Our native detector (`radar-characterize distance-bias --preset distance-detector`): mean
+    0.857 m, std 5.8 mm, 100 of 100 frames. The earlier "nothing beyond 40 cm" came from the
+    strong object close to the sensor, not from the port.
+  - First reference files in `docs/characterization/`: distance bias, SNR (about 21.8 dB),
+    phase noise (0.043 rad, about 17 µm) and timing (50.0 ms per frame, 1 ms jitter, no delayed
+    frames). References for our implementation, not benchmarks.
 - 2026-12-01, #11, restore of the stock firmware: DFU, `task flash APP=exploration-server`,
   RESET. The stock server answers again (`dump` streams; its own log lines from module
   `exploration_server_base` show it is Acconeer's firmware, not ours).

@@ -189,3 +189,113 @@ it was part of that agent's written task.
   (`i2c_ref_app_breathing.bin`, `i2c_example_cargo.bin` or any other) took place. Neither
   app has been flashed or run on hardware yet; the bench checks are listed in
   `docs/hardware-validation.md`.
+
+### 2026-12-02: `a121-rss` distance and presence detector wrappers (M2 follow-up)
+
+- SDK files read for this change, and no others:
+  - `Inc/acc_detector_distance.h`, `Inc/acc_detector_distance_definitions.h` and
+    `Inc/acc_detector_presence.h`, completely. They are the published API of the two
+    detector libraries.
+  - `Src/examples/getting_started/example_detector_distance.c` (completely) and
+    `Src/examples/getting_started/example_detector_presence.c` (the main loop and the
+    calibration helper, about lines 100 to 330), only for the call order.
+  - The `#include` lines of the three headers, and five lines of
+    `Inc/acc_definitions_a121.h` (the profile enum values, found with `grep`). The other
+    headers that the detector headers include were already part of the bindgen input
+    of #8 and were not read again.
+  - File names in `Inc/`, `lib/` and `Src/` (directory listings), to find the headers, the
+    library names and the examples.
+- Facts taken: the function, type and constant names (bindgen generates the bindings from
+  the three headers at build time; they are not stored); the fields of the distance
+  result, the presence result and the presence metadata; the enum values of the threshold
+  method, the peak sorting and the reflector shape; the size of the dynamic calibration
+  result (8 bytes) and the limit of 10 distances; the parameter ranges that the headers
+  state (signal quality -10 to 35 dB, threshold sensitivity 0 to 1, at least 6 sweeps per
+  frame, a positive frame rate, a presence timeout of 0 to 30 s).
+- Call order taken from the examples, implemented in own Rust code: distance: create the
+  config and set it, create the detector, get the buffer and static calibration sizes,
+  calibrate the sensor, calibrate the detector in steps with interrupt waits; for each
+  result, repeat prepare, measure, wait, read and process until a result is available; on
+  `calibration_needed`, calibrate the sensor and update the detector calibration.
+  Presence: create the config and the detector (with its metadata), get the buffer size,
+  calibrate the sensor, prepare once, then measure, wait, read and process per frame; on
+  `calibration_needed`, calibrate the sensor and prepare again.
+- Not taken: header comments and example code, including the example presets. The config
+  types keep `None` for the library defaults, so no default value was copied. All docs
+  are written in our own words. The 0.25 m to 3 m range of the firmware demo is the range
+  of the radar apps' existing `distance-detector` preset.
+- `libacc_detector_distance_a121.a` and `libacc_detector_presence_a121.a` are linked
+  unchanged, before `libacconeer_a121.a`. The first link of the distance detector (the
+  `xm125-fw` feature `rss-distance`) failed with two undefined symbols, `cabsf` and
+  `cexpf`: the C99 complex functions, which bare-metal Rust has no C library for. Only the
+  linker's own error message was used. `crates/a121-rss/src/ffi/complex.rs` defines
+  them from their C99 definitions with `libm`. No symbol table, disassembly or other
+  inspection of the libraries took place.
+- Nothing from the SDK is committed. Nothing ran on hardware; the bench checks are in
+  `docs/hardware-validation.md`.
+
+### 2026-12-02: UART log of `xm125-fw`
+
+- Reason: SWD does not attach on the XE125 at the bench (see the #11 entry), so the defmt
+  log is not visible. The firmware now also sends its log output to the host UART as
+  Exploration protocol log messages. defmt stays as it was.
+- No SDK file was read for this change. The log message shape (`status`, `level`,
+  `timestamp`, `module`, `log`) and the client behavior come from our own `a121` client
+  (`crates/a121/src/exploration`), which follows exptool. The level names are the ones our
+  client documents. The module name `exploration_server` for the server's own events
+  follows the client rule that leaves logs of that module out of the error context.
+- The RSS log callback still gets only the format string, not its arguments; this is the
+  limit of the existing `a121-rss` callback (#8), not a new one.
+- Separately, the main session (not the agent that wrote this change) read the debugging
+  section of the SDK's `doc/XM125 Software User Guide.pdf` ("4.1 Using a Debugger", the
+  J-Link and ST-LINK paragraphs), converted to text with `pdftotext` outside the
+  repository, to check whether the XM125 supports SWD. Facts taken: SWD debugging with
+  J-Link or ST-LINK is supported; an application that sleeps puts the SWD pins into
+  analog mode, so connecting the reset line is recommended. Nothing was copied.
+- Nothing ran on hardware; the bench checks are in `docs/hardware-validation.md`.
+
+### 2026-12-02: SWD on the XE125, from blocked to the ribbon cable alone
+
+How the debug connection to the XM125's STM32 was found, step by step, at the bench. Only
+our own probe, cable and firmware were involved; no Acconeer software was read, inspected
+or traced for this beyond the guide section listed in the UART log entry above.
+
+- **First attempts (2026-12-01 and the start of 2026-12-02):** STLINK-V3SET with the STDC14-to-MIPI10 ribbon on the
+  XE125's 10-pin 1.27 mm header. The probe either read about 0.66 V target voltage or got no
+  SWD answer (`JtagNoDeviceConnected`), also under reset and in DFU mode. Firmware was
+  flashed over the UART ROM bootloader instead, and the firmware log moved to the UART.
+- **Causes, found later:**
+  - The ribbon sat on the MB1440 adapter board instead of the ST-LINK module's own STDC14
+    socket.
+  - One plug orientation puts VTref on the wrong pin (the 0.66 V reading). Pin 1 of the
+    10-pin header carries 3.3 V.
+  - The stock Acconeer firmware does not answer on SWD at all; earlier checks always ran
+    against it.
+- **Unblocking:** jumper wires from the ST-LINK adapter's 2.54 mm pins to the XE125's 20-pin
+  header (SWD-IO, SWD-CLK, GND, RESET), VTref from pin 1 of the 10-pin header through the
+  ribbon, module in DFU mode. `probe-rs` then saw the Cortex-M4 and its ST ROM table, and
+  `xm125-fw` was flashed over SWD. From then on our firmware kept SWD enabled.
+- **Two pitfalls on the way, both in our own tooling and firmware:** probe-rs left the
+  core-reset vector catch in `DEMCR`, so a UART-break reset halted the core; the firmware now
+  clears that bit at startup (#29). And defmt blocks when its buffer is full after the
+  probe detaches.
+- **Back to the ribbon:** with `xm125-fw` running, the jumpers were removed one at a time
+  (SWDIO, SWCLK, then GND and NRST). SWD and `--connect-under-reset` kept working, so the
+  ribbon carries SWDIO, SWCLK, GND, NRST and VTref.
+- **Since then:** the ribbon cable alone is used for SWD. Only the first flash from the stock
+  firmware needs DFU mode.
+
+### 2026-12-02: breathing rate unit (bench finding)
+
+- On hardware, the I²C breathing app reported raw Breathing Rate values of 7–8 for one person
+  standing still, while the person counted about 10 breaths per minute. As milli-breaths per
+  minute, which the driver assumed, that would be 0.008 bpm.
+- To check the unit, the main session read, in addition to the files listed in the breathing
+  and cargo entry: the Breathing Rate register description (section 6.2.6) and the example's
+  `printf` of the rate in `doc/XM125 I2C Breathing Reference Application User Guide.pdf`
+  (converted with `pdftotext` outside the repository), and grepped
+  `Inc/ref_app_breathing_reg_protocol.h` for the rate defines. Facts taken: the description
+  says the value is "a factor 1000 larger than the RSS value", while the example prints the
+  raw value as bpm; the header states no unit. Nothing was copied.
+- Decision: the hardware wins. `xm125` 0.4.0 reads the register as whole breaths per minute
+  (`BreathingResult::rate_bpm`, `rate()`), and the register docs note the guide's statement.

@@ -17,6 +17,7 @@
 //! ```
 #![forbid(unsafe_code)]
 
+pub mod characterize;
 pub mod cli;
 pub mod cluster;
 pub mod colormap;

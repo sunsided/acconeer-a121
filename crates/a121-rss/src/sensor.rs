@@ -177,15 +177,20 @@ where
     /// Runs the calibration steps until the library reports completion.
     fn calibrate_once(&mut self, buffer: &mut [u8], timeout_ms: u32) -> Result<Calibration, Error> {
         let mut calibration = Calibration::empty();
-        for _ in 0..MAX_CALIBRATION_STEPS {
-            if self.handle.calibrate_step(&mut calibration, buffer)? {
-                return Ok(calibration);
-            }
+        let handle = &mut self.handle;
+        run_steps(self.pins, timeout_ms, Operation::Calibrate, || {
+            handle.calibrate_step(&mut calibration, buffer)
+        })?;
 
-            self.pins.wait_for_interrupt(timeout_ms)?;
-        }
+        Ok(calibration)
+    }
 
-        Err(Error::Rss(Operation::Calibrate))
+    /// Returns the library sensor instance and the pins, for the detector wrappers.
+    ///
+    /// The detectors prepare and measure the sensor themselves, so they need the sensor in
+    /// the [`Idle`] state.
+    pub(crate) fn parts(&mut self) -> (&mut SensorHandle, &mut SensorPins<E, I, D>) {
+        (&mut self.handle, self.pins)
     }
 
     /// Prepares the sensor for measurements with `config` and `calibration`.
@@ -314,12 +319,44 @@ where
     }
 }
 
+/// Calls `step` until it returns `true`, and waits for the sensor interrupt after each
+/// `false`.
+///
+/// The calibration functions of the library follow this pattern. The loop stops after
+/// [`MAX_CALIBRATION_STEPS`] steps.
+///
+/// # Errors
+///
+/// Returns the error of `step` or of the interrupt wait, or [`Error::Rss`] with `operation`
+/// if the step limit is reached.
+pub(crate) fn run_steps<E, I, D>(
+    pins: &mut SensorPins<E, I, D>,
+    timeout_ms: u32,
+    operation: Operation,
+    mut step: impl FnMut() -> Result<bool, Error>,
+) -> Result<(), Error>
+where
+    E: OutputPin,
+    I: InputPin,
+    D: DelayNs,
+{
+    for _ in 0..MAX_CALIBRATION_STEPS {
+        if step()? {
+            return Ok(());
+        }
+
+        pins.wait_for_interrupt(timeout_ms)?;
+    }
+
+    Err(Error::Rss(operation))
+}
+
 /// Checks that `buffer` holds at least `required` bytes.
 ///
 /// # Errors
 ///
 /// Returns [`Error::BufferMisaligned`] or [`Error::BufferTooSmall`].
-fn check_size(buffer: &[u8], required: u32) -> Result<(), Error> {
+pub(crate) fn check_size(buffer: &[u8], required: u32) -> Result<(), Error> {
     let available = checked_len(buffer)?;
     if available < required {
         return Err(Error::BufferTooSmall {
