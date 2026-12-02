@@ -153,6 +153,9 @@ fn sweep_points(len: usize, sweeps: usize) -> Result<usize, CompensationError> {
 pub struct CoherentBackground {
     /// Sum of the recorded frames, rotated to the reference phases. Sweep-major.
     sum: Vec<Complex64>,
+    /// Mean of the recorded frames (`sum` divided by `frames`), kept so that
+    /// [`Self::subtract`] does not allocate per frame.
+    mean: Vec<Complex64>,
     /// Loopback phases of the first recorded frame, one per sweep.
     reference_phases: Option<Vec<f64>>,
     /// Number of recorded frames.
@@ -173,6 +176,7 @@ impl CoherentBackground {
         let frames = usize::from(!estimate.is_empty());
 
         Self {
+            mean: estimate.clone(),
             sum: estimate,
             reference_phases,
             frames,
@@ -197,6 +201,7 @@ impl CoherentBackground {
             self.sum = frame.to_vec();
             self.reference_phases = phases.map(<[f64]>::to_vec);
             self.frames = 1;
+            self.update_mean();
             return Ok(());
         }
 
@@ -219,7 +224,16 @@ impl CoherentBackground {
         }
 
         self.frames += 1;
+        self.update_mean();
         Ok(())
+    }
+
+    /// Recomputes the mean after a frame was added.
+    fn update_mean(&mut self) {
+        let count = count_to_f64(self.frames.max(1));
+
+        self.mean.clear();
+        self.mean.extend(self.sum.iter().map(|v| v / count));
     }
 
     /// Returns the number of recorded frames.
@@ -232,9 +246,7 @@ impl CoherentBackground {
     /// frames, sweep-major. Empty before the first frame.
     #[must_use]
     pub fn estimate(&self) -> Vec<Complex64> {
-        let count = count_to_f64(self.frames.max(1));
-
-        self.sum.iter().map(|v| v / count).collect()
+        self.mean.clone()
     }
 
     /// Returns the loopback phases that the estimate refers to.
@@ -264,18 +276,16 @@ impl CoherentBackground {
             return Err(CompensationError::Length);
         }
 
-        let estimate = self.estimate();
+        let estimate = &self.mean;
 
         match (self.reference_phases.as_deref(), phases) {
             (None, None) => {
-                for (v, &b) in frame.iter_mut().zip(&estimate) {
+                for (v, &b) in frame.iter_mut().zip(estimate) {
                     *v -= b;
                 }
                 Ok(())
             }
-            (Some(reference), Some(phases)) => {
-                subtract_leakage(frame, &estimate, reference, phases)
-            }
+            (Some(reference), Some(phases)) => subtract_leakage(frame, estimate, reference, phases),
             _ => Err(CompensationError::Phases),
         }
     }
