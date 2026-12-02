@@ -54,6 +54,8 @@ extern crate alloc;
 mod buffer;
 mod calibration;
 #[cfg(any(a121_rss_sdk, test))]
+mod complex_math;
+#[cfg(any(a121_rss_sdk, test))]
 mod config;
 mod detector_config;
 pub mod distance;

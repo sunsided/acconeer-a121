@@ -60,8 +60,9 @@ fn measure(rss: &Rss, pins: &mut Pins, buffer: &mut [u8]) -> Result<Infallible, 
     };
     let mut detector = Detector::new(rss, &config)?;
     defmt::info!(
-        "distance detector: buffer {=u32} B, static calibration {=u32} B, {=u8} frames per result",
+        "distance detector: needs buffer {=u32} B (have {=usize} B), static calibration {=u32} B, {=u8} frames per result",
         detector.buffer_size(),
+        buffer.len(),
         detector.static_calibration_size(),
         detector.frames_per_result()
     );

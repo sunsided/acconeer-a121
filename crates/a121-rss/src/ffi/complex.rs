@@ -4,8 +4,10 @@
 //! detector, the linker reports `cabsf` and `cexpf` as undefined, so this module defines
 //! them with `libm`. A firmware that links its own C library must not link these too.
 //!
-//! The results equal the C99 definitions for finite input. Infinite and NaN input follows
-//! the `libm` functions, not the special cases of C99 Annex G.
+//! The math is in [`crate::complex_math`]; see there for the special cases and why no
+//! call can panic.
+
+use crate::complex_math;
 
 /// A C `float _Complex`.
 ///
@@ -21,20 +23,16 @@ pub(crate) struct ComplexF32 {
     im: f32,
 }
 
-/// Returns the magnitude of `z`, without overflow in the intermediate squares.
+/// Returns the magnitude of `z`. See [`complex_math::abs`].
 #[unsafe(no_mangle)]
 extern "C" fn cabsf(z: ComplexF32) -> f32 {
-    libm::hypotf(z.re, z.im)
+    complex_math::abs(z.re, z.im)
 }
 
-/// Returns `e` to the power of `z`: `exp(re) * (cos(im) + i sin(im))`.
+/// Returns `e` to the power of `z`. See [`complex_math::exp`].
 #[unsafe(no_mangle)]
 extern "C" fn cexpf(z: ComplexF32) -> ComplexF32 {
-    let scale = libm::expf(z.re);
-    let (sin, cos) = libm::sincosf(z.im);
+    let (re, im) = complex_math::exp(z.re, z.im);
 
-    ComplexF32 {
-        re: scale * cos,
-        im: scale * sin,
-    }
+    ComplexF32 { re, im }
 }
