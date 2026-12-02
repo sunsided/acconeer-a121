@@ -285,9 +285,13 @@ pub struct PresenceResult {
     pub distance_mm: u32,
     /// Amount of fast motion, in milli-units. Compare with
     /// [`PresenceConfig::intra_detection_threshold`].
+    ///
+    /// On hardware the module updates the scores and the distance only while it detects
+    /// presence: they read 0 before the first detection and keep their last values afterwards.
     pub intra_score: u32,
     /// Amount of slow motion, in milli-units. Compare with
-    /// [`PresenceConfig::inter_detection_threshold`].
+    /// [`PresenceConfig::inter_detection_threshold`]. Updated like
+    /// [`intra_score`](Self::intra_score).
     pub inter_score: u32,
     /// Sensor temperature in degrees Celsius. Relative accuracy only.
     pub temperature: i16,

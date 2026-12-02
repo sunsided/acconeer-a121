@@ -53,8 +53,6 @@ Firmware: stock `i2c_presence_detector.bin` on the XM125, `firmware/mkr-xm125` w
 `--features presence` on the MKR (`task flash APP=presence`, then
 `task fw:run -- --features presence`).
 
-- [ ] Detection on GPIO: `MISC_GPIO0` (XE125 header) is high while presence is detected,
-  low otherwise. Check with a meter or LED.
 - [ ] Reset the MKR while the detector runs: `reconfigure()` restarts the module and the log
   continues without a power cycle.
 - [ ] The status after `APPLY_CONFIGURATION` has `CONFIG_APPLY_OK` and no error bits. Record
@@ -235,6 +233,12 @@ example prints them as `log` lines.
 
 ## Done
 
+- 2026-12-02, presence app detection on GPIO: `MISC_GPIO0` wired to MKR D4 (PB10, input with
+  pull-down), MKR `--features presence` logs its level with each result. It followed the
+  presence flag in every read: `false` with nobody in the beam, `true` for the whole time a
+  person moved in front (0.42–2.7 m, inter up to 11894), `false` again after they left. The
+  scores and distance registers read 0 before the first detection and keep their last values
+  while nobody is detected (documented on `PresenceResult`).
 - 2026-12-02, I²C cargo app (`i2c_example_cargo.bin`, MKR `--features cargo`, 10 ft container,
   presence on), flat target at about 88 cm: the driver configures and alternates utilization
   and presence measurements. Distance 862–869 mm in every utilization result, fill level
