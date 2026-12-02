@@ -44,7 +44,7 @@ and a reference; native Rust algorithms are the core.
 | M4 | Exploration Server client completeness | done (#10) |
 | M5 | XM125 I²C apps: distance, presence, breathing, cargo | done (#14, #20); door open has no header |
 | M6 | Native distance, presence and speed detectors | done (#15, #19) |
-| M7 | Native applications | batches 1–3 done (#17, #19, #21), obstacle detection done; bilateration open |
+| M7 | Native applications | done: batches 1–3 (#17, #19, #21), obstacle detection, bilateration; two-sensor bench run open |
 | M8 | Tooling: exptool H5 import, version matrix, diagnostics | open |
 | M9 | Hardware-in-the-loop characterization | tooling done (`radar-characterize`); measurements pending |
 | M10 | Compensation techniques in native DSP | open |

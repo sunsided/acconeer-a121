@@ -6,6 +6,7 @@ use std::thread::{self, JoinHandle};
 
 use crate::detector::{DetectorRunner, DetectorView, Mode};
 use crate::record::Recorder;
+use crate::source::first_sensors;
 use crate::{Error, Frames, Pipeline, PipelineConfig, Setup, Source, View};
 
 /// Number of views that can wait for the UI. Newer views are dropped while it is full.
@@ -166,16 +167,20 @@ impl Worker {
     }
 
     /// Reads, records and processes one measurement, then sends the view.
+    ///
+    /// The recording holds all sensors; the processing gets the first sensor of each group.
     fn step(&mut self) -> Result<(), Error> {
-        let frames = self.source.next_frames()?;
+        let measurement = self.source.next_measurement()?;
 
         if let Some(recorder) = &mut self.recorder {
-            recorder.write(&frames)?;
+            recorder.write(&measurement)?;
         }
 
         let Some(processing) = &mut self.processing else {
             return Ok(());
         };
+
+        let frames = first_sensors(measurement)?;
 
         let event = processing.process(&frames)?;
         // A full queue drops the view: the UI is slower than the sensor. A closed queue

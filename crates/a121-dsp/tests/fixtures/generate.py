@@ -2,7 +2,8 @@
 
 Run: python3 -B crates/a121-dsp/tests/fixtures/generate.py
 Needs acconeer-exptool (Clear BSD). Writes golden.json, detectors.json, apps.json,
-apps2.json, apps3.json and obstacle.json next to this file.
+apps2.json, apps3.json, obstacle.json and bilateration.json
+next to this file.
 """
 
 import json
@@ -124,6 +125,12 @@ def main():
 
     path = pathlib.Path(__file__).with_name("obstacle.json")
     path.write_text(json.dumps(obstacle.generate(), separators=(",", ":"), allow_nan=False))
+    print(f"wrote {path}")
+
+    import bilateration
+
+    path = pathlib.Path(__file__).with_name("bilateration.json")
+    path.write_text(json.dumps(bilateration.generate(), separators=(",", ":"), allow_nan=False))
     print(f"wrote {path}")
 
 

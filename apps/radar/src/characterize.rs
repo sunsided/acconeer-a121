@@ -473,18 +473,18 @@ fn collect(
     let mut samples = Vec::new();
 
     for _ in 0..count {
-        let frames = match source.next_frames() {
-            Ok(frames) => frames,
+        let measurement = match source.next_measurement() {
+            Ok(measurement) => measurement,
             Err(Error::EndOfRecording) => break,
             Err(error) => return Err(error),
         };
 
         if let Some(recorder) = recorder.as_deref_mut() {
-            recorder.write(&frames)?;
+            recorder.write(&measurement)?;
         }
 
         samples.push(Sample {
-            frames,
+            frames: crate::source::first_sensors(measurement)?,
             host_s: start.elapsed().as_secs_f64(),
         });
     }
@@ -947,7 +947,9 @@ mod tests {
                 frame_delayed: frame == 4,
                 ..ResultInfo::default()
             };
-            recorder.write(&[(info, sweep.repeat(sweeps))]).unwrap();
+            recorder
+                .write(&[vec![(info, sweep.repeat(sweeps))]])
+                .unwrap();
         }
 
         recorder.flush().unwrap();

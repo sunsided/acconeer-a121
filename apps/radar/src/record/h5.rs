@@ -18,9 +18,10 @@
 //!     calibrations/, algo/        (not read)
 //! ```
 //!
-//! The reader plays session 0 only. Each measurement holds the frame of the first entry of
-//! each group, like the [`Frames`] of a live source. The setup holds the metadata of the
-//! first entry of the first group; [`Reader::metadata`] holds the metadata of all entries.
+//! The reader plays session 0 only. Each measurement holds the frames of all entries, in
+//! group and entry order, like the measurements of a live source. The setup holds the
+//! metadata of the first entry of the first group; [`Reader::metadata`] holds the metadata
+//! of all entries.
 //!
 //! exptool stores unwrapped ticks. The reader stores them modulo 2^32, like the raw
 //! server tick.
@@ -36,7 +37,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{MAX_FRAME_POINTS, Recording};
-use crate::{Error, Frames, Setup};
+use crate::source::{SensorFrame, SessionFrames};
+use crate::{Error, Setup};
 
 mod exptool;
 
@@ -82,8 +84,8 @@ struct Session {
     config: SessionConfig,
     /// The metadata of each entry, in group and entry order.
     metadata: Vec<Vec<Metadata>>,
-    /// The results of the first entry of each group.
-    results: Vec<EntryResults>,
+    /// The results of each entry, in group and entry order.
+    results: Vec<Vec<EntryResults>>,
 }
 
 /// Reads the frames of an exptool recording.
@@ -92,8 +94,8 @@ pub struct Reader {
     setup: Setup,
     /// The metadata of each entry, in the group and entry order of the session config.
     metadata: Vec<Vec<Metadata>>,
-    /// The results of the first entry of each group, in group order.
-    results: Vec<EntryResults>,
+    /// The results of each entry, in the group and entry order of the session config.
+    results: Vec<Vec<EntryResults>>,
     /// Number of measurements in the session.
     len: usize,
     /// Index of the next measurement.
@@ -172,19 +174,24 @@ impl Recording for Reader {
         &self.setup
     }
 
-    fn next_frames(&mut self) -> Result<Frames, Error> {
+    fn next_measurement(&mut self) -> Result<SessionFrames, Error> {
         if self.next >= self.len {
             return Err(Error::EndOfRecording);
         }
 
-        let frames = self
+        let measurement = self
             .results
             .iter()
-            .map(|results| results.read(self.next))
-            .collect::<Result<Frames, Error>>()?;
+            .map(|group| {
+                group
+                    .iter()
+                    .map(|results| results.read(self.next))
+                    .collect::<Result<Vec<SensorFrame>, Error>>()
+            })
+            .collect::<Result<SessionFrames, Error>>()?;
         self.next += 1;
 
-        Ok(frames)
+        Ok(measurement)
     }
 
     fn rewind(&mut self) -> Result<(), Error> {
@@ -253,8 +260,7 @@ fn first_session(file: &File) -> Result<Group, Error> {
     Err(Error::Format("exptool recording without a session".into()))
 }
 
-/// Reads the session config, the metadata of all entries and the results of the first
-/// entry of each group.
+/// Reads the session config, and the metadata and the results of all entries.
 ///
 /// The sensor order of a group comes from the `sensor_id` datasets of its entries, because
 /// a JSON object has no defined key order.
@@ -276,12 +282,15 @@ fn read_session(session: &Group) -> Result<Session, Error> {
     for (index, group_json) in groups.iter().enumerate() {
         let group = session.group(&format!("group_{index}"))?;
         let (sensors, group_metadata) = read_group(&group, group_json)?;
+        let group_results = (0..sensors.len())
+            .map(|entry| EntryResults::open(&group.group(&format!("entry_{entry}"))?))
+            .collect::<Result<Vec<_>, Error>>()?;
         config
             .groups
             .push(sensors)
             .map_err(|_| Error::Format("session with too many groups".into()))?;
         metadata.push(group_metadata);
-        results.push(EntryResults::open(&group.group("entry_0")?)?);
+        results.push(group_results);
     }
 
     config
@@ -328,37 +337,54 @@ fn read_group(group: &Group, json: &Value) -> Result<(SensorGroup, Vec<Metadata>
 ///
 /// # Errors
 ///
-/// Returns [`Error::Format`] if the groups hold different numbers of frames, or a frame
-/// dataset does not have the shape `[frames, sweeps, points]` of its metadata.
-fn measurement_count(metadata: &[Vec<Metadata>], results: &[EntryResults]) -> Result<usize, Error> {
+/// Returns [`Error::Format`] if a group has no sensors, the entries hold different
+/// numbers of frames, or a frame dataset does not have the shape `[frames, sweeps,
+/// points]` of its metadata.
+fn measurement_count(
+    metadata: &[Vec<Metadata>],
+    results: &[Vec<EntryResults>],
+) -> Result<usize, Error> {
     let mut count = None;
 
-    for (group_metadata, results) in metadata.iter().zip(results) {
-        let meta = group_metadata
-            .first()
-            .ok_or_else(|| Error::Format("group without sensors".into()))?;
-        let frames = check_frame_shape(&results.frame.shape(), meta)?;
-
-        for dataset in [
-            &results.data_saturated,
-            &results.frame_delayed,
-            &results.calibration_needed,
-            &results.temperature,
-            &results.tick,
-        ] {
-            if dataset.shape() != [frames] {
-                return Err(Error::Format("result datasets of different lengths".into()));
-            }
+    for (group_metadata, group_results) in metadata.iter().zip(results) {
+        if group_results.is_empty() || group_results.len() != group_metadata.len() {
+            return Err(Error::Format("group without sensors".into()));
         }
 
-        if count.is_some_and(|count| count != frames) {
-            return Err(Error::Format("groups with different frame counts".into()));
+        for (meta, results) in group_metadata.iter().zip(group_results) {
+            count = Some(entry_frame_count(meta, results, count)?);
         }
-
-        count = Some(frames);
     }
 
     count.ok_or_else(|| Error::Format("session without groups".into()))
+}
+
+/// Checks the result datasets of one entry against its metadata and against the frame
+/// count of the entries before (`count`), and returns its frame count.
+fn entry_frame_count(
+    meta: &Metadata,
+    results: &EntryResults,
+    count: Option<usize>,
+) -> Result<usize, Error> {
+    let frames = check_frame_shape(&results.frame.shape(), meta)?;
+
+    for dataset in [
+        &results.data_saturated,
+        &results.frame_delayed,
+        &results.calibration_needed,
+        &results.temperature,
+        &results.tick,
+    ] {
+        if dataset.shape() != [frames] {
+            return Err(Error::Format("result datasets of different lengths".into()));
+        }
+    }
+
+    if count.is_some_and(|count| count != frames) {
+        return Err(Error::Format("entries with different frame counts".into()));
+    }
+
+    Ok(frames)
 }
 
 /// Checks the shape of a frame dataset against its metadata and returns the frame count.
@@ -470,9 +496,9 @@ mod tests {
 
         let first_tick = (1_u64 << 32) - 150;
         for f in 0..5_i16 {
-            let frames = reader.next_frames().unwrap();
-            assert_eq!(frames.len(), 1);
-            let (info, data) = &frames[0];
+            let measurement = reader.next_measurement().unwrap();
+            assert_eq!(measurement, [vec![measurement[0][0].clone()]]);
+            let (info, data) = &measurement[0][0];
             let tick = first_tick + 100 * u64::try_from(f).unwrap();
             assert_eq!(u64::from(info.tick), tick % (1 << 32));
             assert_eq!(info.temperature, 30 + f);
@@ -482,9 +508,15 @@ mod tests {
             assert_eq!(data, &expected_iq(f, 0, 4, 6));
         }
 
-        assert!(matches!(reader.next_frames(), Err(Error::EndOfRecording)));
+        assert!(matches!(
+            reader.next_measurement(),
+            Err(Error::EndOfRecording)
+        ));
         reader.rewind().unwrap();
-        assert_eq!(reader.next_frames().unwrap()[0].1, expected_iq(0, 0, 4, 6));
+        assert_eq!(
+            reader.next_measurement().unwrap()[0][0].1,
+            expected_iq(0, 0, 4, 6)
+        );
     }
 
     #[test]
@@ -529,17 +561,22 @@ mod tests {
 
         let first_tick = u32::MAX - 149;
         for f in 0..3_i16 {
-            let frames = reader.next_frames().unwrap();
-            assert_eq!(frames.len(), 2);
+            let measurement = reader.next_measurement().unwrap();
+            let sizes: Vec<usize> = measurement.iter().map(Vec::len).collect();
+            assert_eq!(sizes, [2, 1]);
             let step = 100 * u32::try_from(f).unwrap();
-            assert_eq!(frames[0].0.tick, first_tick.wrapping_add(step));
-            assert_eq!(frames[1].0.tick, first_tick.wrapping_add(step + 1));
-            assert_eq!(frames[0].1, expected_iq(f, 0, 2, 5));
-            // Entry 1 of group 0 is sensor 2; the frames hold entry 0 of each group.
-            assert_eq!(frames[1].1, expected_iq(f, 2, 1, 5));
+            assert_eq!(measurement[0][0].0.tick, first_tick.wrapping_add(step));
+            assert_eq!(measurement[1][0].0.tick, first_tick.wrapping_add(step + 1));
+            assert_eq!(measurement[0][0].1, expected_iq(f, 0, 2, 5));
+            // Entry 1 of group 0 is sensor 2.
+            assert_eq!(measurement[0][1].1, expected_iq(f, 1, 3, 4));
+            assert_eq!(measurement[1][0].1, expected_iq(f, 2, 1, 5));
         }
 
-        assert!(matches!(reader.next_frames(), Err(Error::EndOfRecording)));
+        assert!(matches!(
+            reader.next_measurement(),
+            Err(Error::EndOfRecording)
+        ));
     }
 
     #[test]

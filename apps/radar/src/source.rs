@@ -1,4 +1,4 @@
-//! Frame sources: a live Exploration Server or a recording.
+//! Frame sources: a live Exploration Server, two of them as one session, or a recording.
 
 use std::net::TcpStream;
 use std::path::Path;
@@ -14,6 +14,9 @@ use crate::detector::{DetectorSetup, Mode};
 use crate::record::{self, Recording};
 
 mod calibration;
+mod dual;
+
+pub use dual::DualSource;
 
 /// Tick rate of the XM125 Exploration Server. Used if the server does not report one.
 const DEFAULT_TICKS_PER_SECOND: u32 = 1000;
@@ -21,14 +24,39 @@ const DEFAULT_TICKS_PER_SECOND: u32 = 1000;
 /// Longest pause between two replayed frames.
 const MAX_REPLAY_GAP: Duration = Duration::from_secs(1);
 
-/// The frames of one measurement: status and IQ points (sweep-major) of the first sensor
-/// of each group, in group order. A source never returns an empty list.
-pub type Frames = Vec<(ResultInfo, Vec<Iq>)>;
+/// The frame of one sensor: status and IQ points (sweep-major).
+pub type SensorFrame = (ResultInfo, Vec<Iq>);
+
+/// The frames of one measurement that the pipeline and the detectors use: the frame of the
+/// first sensor of each group, in group order. A source never returns an empty list.
+pub type Frames = Vec<SensorFrame>;
+
+/// The frames of one measurement from all sensors: one list per group, in group order,
+/// with one frame per sensor in the sensor order of [`Setup::session`]. A source never
+/// returns an empty list or an empty group.
+pub type SessionFrames = Vec<Vec<SensorFrame>>;
+
+/// Keeps the frame of the first sensor of each group, for code that supports one sensor.
+///
+/// # Errors
+///
+/// Returns [`Error::Format`] if a group is empty.
+pub fn first_sensors(measurement: SessionFrames) -> Result<Frames, Error> {
+    measurement
+        .into_iter()
+        .map(|group| {
+            group
+                .into_iter()
+                .next()
+                .ok_or_else(|| Error::Format("measurement with an empty group".into()))
+        })
+        .collect()
+}
 
 /// Everything needed to interpret the frames of a session.
 ///
-/// The range-Doppler pipeline uses the first group only. The detectors and the recordings
-/// use the first sensor of each group.
+/// The range-Doppler pipeline uses the first group only, and the detectors the first
+/// sensor of each group. The recordings hold all sensors.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Setup {
     /// The session configuration. Holds one sensor or more.
@@ -64,12 +92,23 @@ pub trait Source: Send {
     /// Returns the current setup.
     fn setup(&self) -> &Setup;
 
-    /// Waits for the next measurement and returns one frame per group.
+    /// Waits for the next measurement and returns the frames of all sensors.
     ///
     /// # Errors
     ///
     /// Returns source-specific errors, for example link failures or a bad recording.
-    fn next_frames(&mut self) -> Result<Frames, Error>;
+    fn next_measurement(&mut self) -> Result<SessionFrames, Error>;
+
+    /// Waits for the next measurement and returns the frame of the first sensor of each
+    /// group.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Source::next_measurement`], and [`Error::Format`] for an
+    /// empty group.
+    fn next_frames(&mut self) -> Result<Frames, Error> {
+        first_sensors(self.next_measurement()?)
+    }
 
     /// Applies a new sensor configuration or detector.
     ///
@@ -177,20 +216,20 @@ impl<L: Link + Send> Source for LiveSource<L> {
         &self.setup
     }
 
-    fn next_frames(&mut self) -> Result<Frames, Error> {
-        // A missing group would shift the group order, so it fails the measurement.
-        self.client
+    fn next_measurement(&mut self) -> Result<SessionFrames, Error> {
+        // The client checks the measurement against the session: no group is missing.
+        Ok(self
+            .client
             .next_measurement()?
             .into_groups()
             .into_iter()
             .map(|group| {
                 group
                     .into_iter()
-                    .next()
                     .map(a121::exploration::SensorResult::into_parts)
-                    .ok_or_else(|| Error::Format("measurement with an empty group".into()))
+                    .collect()
             })
-            .collect()
+            .collect())
     }
 
     fn reconfigure(&mut self, mode: &Mode) -> Result<(), Error> {
@@ -235,18 +274,22 @@ impl ReplaySource {
     }
 
     /// Reads the next measurement, and starts again at the end if looping is enabled.
-    fn read(&mut self) -> Result<Frames, Error> {
-        match self.reader.next_frames() {
+    fn read(&mut self) -> Result<SessionFrames, Error> {
+        match self.reader.next_measurement() {
             Err(Error::EndOfRecording) if self.looping => {
                 self.reader.rewind()?;
                 self.previous = None;
-                self.reader.next_frames()
+                self.reader.next_measurement()
             }
             other => other,
         }
     }
 
     /// Sleeps until the time of `tick`, relative to the previous frame.
+    ///
+    /// The tick is the tick of the first sensor of the first group. In a recording of a
+    /// [`DualSource`], that is the left board: the replay follows its clock, as the ticks
+    /// of the two boards come from two clocks.
     fn pace(&mut self, tick: u32) {
         let tps = self.reader.setup().ticks_per_second.max(1);
 
@@ -267,13 +310,13 @@ impl Source for ReplaySource {
         self.reader.setup()
     }
 
-    fn next_frames(&mut self) -> Result<Frames, Error> {
-        let frames = self.read()?;
-        if let Some((info, _)) = frames.first() {
+    fn next_measurement(&mut self) -> Result<SessionFrames, Error> {
+        let measurement = self.read()?;
+        if let Some((info, _)) = measurement.first().and_then(|group| group.first()) {
             self.pace(info.tick);
         }
 
-        Ok(frames)
+        Ok(measurement)
     }
 
     fn describe(&self) -> String {

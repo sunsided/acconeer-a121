@@ -13,6 +13,8 @@ SPDX-License-Identifier = "EUPL-1.2 OR MIT OR Apache-2.0"
 path = [
     "crates/a121-dsp/src/algo.rs",
     "crates/a121-dsp/src/algo/**",
+    "crates/a121-dsp/src/bilateration.rs",
+    "crates/a121-dsp/src/bilateration/**",
     "crates/a121-dsp/src/breathing.rs",
     "crates/a121-dsp/src/breathing/**",
     "crates/a121-dsp/src/cargo.rs",
