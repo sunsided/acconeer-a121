@@ -28,6 +28,11 @@ Release build: about 109 KiB of the 128 KiB flash, and 34 KiB of the 64 KiB RAM 
 static data (20 KiB radar buffer, 12 KiB heap for RSS, 1 KiB defmt buffer). The rest of
 the RAM is stack. A debug build does not fit into the flash.
 
+Feature `rss-distance` (`cargo build --release --features rss-distance`) replaces the
+Exploration Server with Acconeer's distance detector (0.25 m to 3 m) and logs each result
+over defmt. It is a bench check of `a121_rss::distance` and needs SWD. Release build:
+about 118 KiB flash, the same 34 KiB static RAM.
+
 The `core` float parser and formatter need about 27 KiB of flash, so the protocol code
 converts its few float values with its own small routines (`src/decimal.rs`).
 

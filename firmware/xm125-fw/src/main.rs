@@ -7,7 +7,17 @@
 #![no_main]
 
 mod board;
+#[cfg(feature = "rss-distance")]
+mod distance_demo;
+#[cfg_attr(
+    feature = "rss-distance",
+    expect(
+        dead_code,
+        reason = "feature rss-distance does not serve the host over the UART"
+    )
+)]
 mod link;
+#[cfg(not(feature = "rss-distance"))]
 mod server;
 
 use a121_rss::{AlignedBuffer, LogLevel, Rss};
@@ -16,6 +26,7 @@ use embedded_alloc::LlffHeap;
 use panic_probe as _;
 use static_cell::ConstStaticCell;
 
+#[cfg(not(feature = "rss-distance"))]
 use crate::link::Link;
 
 /// Size of the heap in bytes. The RSS library allocates its sensor, config and processing
@@ -42,6 +53,7 @@ fn main() -> ! {
     defmt::info!("xm125-fw, RSS {=str}", a121_rss::version());
 
     let board = board::init();
+    #[cfg(not(feature = "rss-distance"))]
     let mut link = Link::new(board.uart);
     let mut pins = board.pins;
     // No error text: the Display of the error links the float formatter (see `server`).
@@ -50,6 +62,13 @@ fn main() -> ! {
     };
     rss.set_log_level(LogLevel::Info);
 
+    // The distance demo logs over defmt only; the UART stays idle.
+    #[cfg(feature = "rss-distance")]
+    let _idle_uart = board.uart;
+    #[cfg(feature = "rss-distance")]
+    distance_demo::run(&rss, &mut pins, BUFFER.take().as_mut_slice());
+
+    #[cfg(not(feature = "rss-distance"))]
     server::run(&rss, &mut pins, &mut link, BUFFER.take().as_mut_slice())
 }
 

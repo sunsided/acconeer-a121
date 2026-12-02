@@ -82,6 +82,7 @@ impl fmt::Display for ErrorText {
         match self.0 {
             Error::AlreadyInitialized => f.write_str("RSS is initialized already"),
             Error::Config(_) => f.write_str("invalid sensor config"),
+            Error::InvalidParameter(name) => write!(f, "invalid detector parameter: {name}"),
             Error::Rss(operation) => write!(f, "RSS call failed: {operation:?}"),
             Error::Spi => f.write_str("SPI transfer failed"),
             Error::Pin => f.write_str("sensor pin failed"),

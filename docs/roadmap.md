@@ -36,7 +36,7 @@ and a reference; native Rust algorithms are the core.
 |---|---|---|
 | M0 | Coverage matrix | done (#6) |
 | M1 | Sessions with groups and several sensors | done (#7) |
-| M2 | `a121-rss`: RSS bindings, built against a local SDK | done (#8); detector wrappers open |
+| M2 | `a121-rss`: RSS bindings, built against a local SDK | done (#8); detector wrappers done, bench run open |
 | M3 | `xm125-fw`: own XM125 firmware serving the Exploration Server protocol | done (#11), runs on hardware; SWD/defmt open |
 | M4 | Exploration Server client completeness | done (#10) |
 | M5 | XM125 I²C apps: distance, presence, breathing, cargo | done (#14, #20); door open has no header |

@@ -35,6 +35,30 @@ pub enum Operation {
     AssemblyTestCreate,
     /// `acc_rss_assembly_test_execute` did not complete in the step limit.
     AssemblyTestExecute,
+    /// `acc_detector_distance_config_create`: out of memory.
+    DistanceConfigCreate,
+    /// `acc_detector_distance_create`: out of memory, or the library rejected the config.
+    DistanceCreate,
+    /// `acc_detector_distance_get_sizes`.
+    DistanceSizes,
+    /// `acc_detector_distance_calibrate`, or it did not complete in the step limit.
+    DistanceCalibrate,
+    /// `acc_detector_distance_update_calibration`, or it did not complete in the step limit.
+    DistanceUpdateCalibration,
+    /// `acc_detector_distance_prepare`.
+    DistancePrepare,
+    /// `acc_detector_distance_process`, or no result came in the frame limit.
+    DistanceProcess,
+    /// `acc_detector_presence_config_create`: out of memory.
+    PresenceConfigCreate,
+    /// `acc_detector_presence_create`: out of memory, or the library rejected the config.
+    PresenceCreate,
+    /// `acc_detector_presence_get_buffer_size`.
+    PresenceBufferSize,
+    /// `acc_detector_presence_prepare`.
+    PresencePrepare,
+    /// `acc_detector_presence_process`.
+    PresenceProcess,
 }
 
 /// An error of the RSS wrapper.
@@ -44,6 +68,8 @@ pub enum Error {
     AlreadyInitialized,
     /// The sensor config breaks a rule of [`a121::SensorConfig::validate`].
     Config(ConfigError),
+    /// A detector config parameter is out of its range. The value names the parameter.
+    InvalidParameter(&'static str),
     /// An RSS library call failed.
     Rss(Operation),
     /// The SPI device returned an error during an RSS library call.
@@ -71,6 +97,7 @@ impl fmt::Display for Error {
         match self {
             Self::AlreadyInitialized => f.write_str("an Rss instance exists already"),
             Self::Config(error) => write!(f, "invalid sensor config: {error}"),
+            Self::InvalidParameter(name) => write!(f, "invalid detector parameter: {name}"),
             Self::Rss(operation) => write!(f, "RSS call failed: {operation:?}"),
             Self::Spi => f.write_str("SPI transfer failed"),
             Self::Pin => f.write_str("sensor pin failed"),

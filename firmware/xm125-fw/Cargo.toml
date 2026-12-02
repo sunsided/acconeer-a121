@@ -23,8 +23,13 @@ path = "src/main.rs"
 test = false
 bench = false
 
+[features]
+## Run Acconeer's distance detector instead of the Exploration Server and log the results
+## over defmt (a bench check of `a121_rss::distance`; needs SWD).
+rss-distance = []
+
 [dependencies]
-a121 = { path = "../../crates/a121", default-features = false }
+a121 ={ path = "../../crates/a121", default-features = false }
 heapless = { version = "0.8", features = ["serde"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
 serde-json-core = "0.6"

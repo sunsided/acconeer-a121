@@ -23,9 +23,11 @@ embedded-hal.workspace = true
 embedded-hal-async = { workspace = true, optional = true }
 heapless.workspace = true
 
-# The RSS library exists only for ARM; the HAL slot needs a critical section there.
+# The RSS library exists only for ARM; the HAL slot needs a critical section there, and
+# the detector libraries need two C complex functions (`ffi/complex.rs`).
 [target.'cfg(target_arch = "arm")'.dependencies]
 critical-section.workspace = true
+libm.workspace = true
 
 [build-dependencies]
 bindgen = "0.72"

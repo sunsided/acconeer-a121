@@ -141,6 +141,38 @@ stock firmware, so schedule it for when someone is at the bench.
 - [ ] Assembly test passes all six tests on a healthy module.
 - [ ] Hibernate and wake keep producing valid frames.
 
+### `a121-rss` detector wrappers (M2 follow-up)
+
+Needs the user at the bench, SWD for the defmt log (see the `xm125-fw` entry below), and a
+firmware swap: build `firmware/xm125-fw` with `--features rss-distance`, which replaces
+the Exploration Server with a loop that runs the distance detector and logs each result.
+Restore the stock firmware afterwards (`task flash APP=exploration-server`).
+
+Distance detector (`a121_rss::distance`, range 0.25 m to 3 m, library defaults otherwise):
+
+- [ ] The startup log shows the buffer size, the static calibration size and the frames per
+  result. The buffer size is at most the 20 KiB radar buffer, and the 12 KiB heap is
+  enough (no `DistanceCreate` or allocation failure).
+- [ ] Sensor and detector calibration complete with a free scene in front of the sensor.
+- [ ] A flat reflector at 0.5 m, 1.0 m and 2.0 m (tape-measured) is the first reflector in
+  the log, with a constant offset of a few cm at most.
+- [ ] `cabsf` and `cexpf` (own `libm` versions in `ffi/complex.rs`) give sensible results:
+  the distances and strengths are finite and stable.
+- [ ] Warming the module sets `calibration_needed`; the sensor calibration and
+  `update_calibration` run, and the distances stay the same.
+- [ ] Store the `DetectorCalibration` bytes and the sensor `Calibration`, restore them
+  after a reset, and skip the calibrations: the results match (needs a small firmware
+  change).
+
+Presence detector (`a121_rss::presence`): no firmware uses it yet. Add a feature like
+`rss-distance` first; it must also fit into the 128 KiB flash.
+
+- [ ] The detector links (the presence library may need other C functions).
+- [ ] A person who walks into the range sets `detected`; the inter score rises for slow
+  motion, the intra score for fast motion. The distance follows the person.
+- [ ] The depthwise scores have `num_points` values from the metadata.
+- [ ] `calibration_needed`: calibrate the sensor and prepare again; results continue.
+
 ### `xm125-fw` (#11)
 
 Firmware: `firmware/xm125-fw` (replaces the stock firmware). Flashed over the UART ROM
