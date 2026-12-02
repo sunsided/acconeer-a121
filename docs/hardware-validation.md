@@ -202,6 +202,12 @@ example prints them as `log` lines.
 
 ## Done
 
+- 2026-12-02, SWD works: STLINK-V3SET jumpered to the XE125 20-pin header (SWD-IO, SWD-CLK,
+  GND, RESET), VTref from pin 1 of the 10-pin header, module in DFU mode. `probe-rs` sees a
+  Cortex-M4 with an ST ROM table. `xm125-fw` from main flashed over SWD and logged
+  `xm125-fw, RSS a121-v1.14.0` over defmt (first `a121-rss` run with a debug log); `dump` then
+  streamed frames. Pitfalls (vector catch left in DEMCR after a debug session, defmt blocking
+  after detach) are in the firmware README.
 - 2026-12-01, #11, restore of the stock firmware: DFU, `task flash APP=exploration-server`,
   RESET. The stock server answers again (`dump` streams; its own log lines from module
   `exploration_server_base` show it is Acconeer's firmware, not ours).
