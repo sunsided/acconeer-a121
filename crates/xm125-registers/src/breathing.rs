@@ -1,9 +1,9 @@
 //! Registers of the I²C Breathing Reference Application ([`ApplicationId::RefAppBreathing`]).
 //!
 //! Values that the RSS API takes as floats are scaled by 1000 here: distances are in
-//! millimeters, frequencies in millihertz, the breathing rate in whole breaths per minute
-//! and the intra detection threshold in milli-units. The breathing rate limits are whole
-//! breaths per minute, and the durations are whole seconds.
+//! millimeters, frequencies in millihertz and the intra detection threshold in milli-units.
+//! Not scaled: the breathing rate and its limits are whole breaths per minute, and the
+//! durations are whole seconds.
 //!
 //! The application runs continuously after [`Command::StartApp`]. It first looks for
 //! presence, then finds the distance to the person, then estimates the breathing rate. The

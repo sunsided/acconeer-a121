@@ -254,6 +254,37 @@ it was part of that agent's written task.
   analog mode, so connecting the reset line is recommended. Nothing was copied.
 - Nothing ran on hardware; the bench checks are in `docs/hardware-validation.md`.
 
+### 2026-12-02: SWD on the XE125, from blocked to the ribbon cable alone
+
+How the debug connection to the XM125's STM32 was found, step by step, at the bench. Only
+our own probe, cable and firmware were involved; no Acconeer software was read, inspected
+or traced for this beyond the guide section listed in the UART log entry above.
+
+- **First attempts (2026-12-01 and the start of 2026-12-02):** STLINK-V3SET with the STDC14-to-MIPI10 ribbon on the
+  XE125's 10-pin 1.27 mm header. The probe either read about 0.66 V target voltage or got no
+  SWD answer (`JtagNoDeviceConnected`), also under reset and in DFU mode. Firmware was
+  flashed over the UART ROM bootloader instead, and the firmware log moved to the UART.
+- **Causes, found later:**
+  - The ribbon sat on the MB1440 adapter board instead of the ST-LINK module's own STDC14
+    socket.
+  - One plug orientation puts VTref on the wrong pin (the 0.66 V reading). Pin 1 of the
+    10-pin header carries 3.3 V.
+  - The stock Acconeer firmware does not answer on SWD at all; earlier checks always ran
+    against it.
+- **Unblocking:** jumper wires from the ST-LINK adapter's 2.54 mm pins to the XE125's 20-pin
+  header (SWD-IO, SWD-CLK, GND, RESET), VTref from pin 1 of the 10-pin header through the
+  ribbon, module in DFU mode. `probe-rs` then saw the Cortex-M4 and its ST ROM table, and
+  `xm125-fw` was flashed over SWD. From then on our firmware kept SWD enabled.
+- **Two pitfalls on the way, both in our own tooling and firmware:** probe-rs left the
+  core-reset vector catch in `DEMCR`, so a UART-break reset halted the core; the firmware now
+  clears that bit at startup (#29). And defmt blocks when its buffer is full after the
+  probe detaches.
+- **Back to the ribbon:** with `xm125-fw` running, the jumpers were removed one at a time
+  (SWDIO, SWCLK, then GND and NRST). SWD and `--connect-under-reset` kept working, so the
+  ribbon carries SWDIO, SWCLK, GND, NRST and VTref.
+- **Since then:** the ribbon cable alone is used for SWD. Only the first flash from the stock
+  firmware needs DFU mode.
+
 ### 2026-12-02: breathing rate unit (bench finding)
 
 - On hardware, the I²C breathing app reported raw Breathing Rate values of 7–8 for one person

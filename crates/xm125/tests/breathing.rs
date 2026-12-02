@@ -15,7 +15,7 @@ impl DelayNs for NoDelay {
     fn delay_ns(&mut self, _ns: u32) {}
 }
 
-/// A still person at 0.9 m who breathes 14.5 times per minute.
+/// A still person at 0.9 m who breathes 14 times per minute.
 const PERSON: Breather = Breather {
     distance_mm: 900,
     rate_bpm: 14,
