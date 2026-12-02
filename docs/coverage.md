@@ -63,6 +63,8 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 | Several sensors measuring at once | session groups | ✅ | ✅ | ❌ | `SessionConfig`; up to 5 sensors per group (fixed capacity, no `alloc`) |
 | Several groups run in sequence | session groups | ✅ | ✅ | ❌ | up to 4 groups |
 | Session update rate | server setup | ✅ | ✅ | — | `SessionConfig::update_rate`; excludes a sensor frame rate |
+| Two boards as one session | — (host side) | — | 🟡 | — | `radar` `DualSource` (`--port A --port B`): two single-sensor Exploration Servers become sensors 1 and 2 of one group, frames paired by host time; not hardware-synchronized, no distance detector; no hardware run yet |
+| Pairing of independent sources by time | — (host side) | — | — | — | native: `a121-dsp::bilateration::TimeMatcher`, for two servers or two XM125 I²C apps; not in exptool |
 
 ## 3. Sensor lifecycle and RSS core
 
@@ -238,7 +240,7 @@ them; `a121-dsp::algo` has all of them.
 | Surface velocity | `_utils` | continuous sweeps | ✅ | `surface_velocity`; app config → sensor config, processor golden-tested in both sweep modes; frames under 32 sweeps skip the double-buffering filter |
 | Obstacle detection | touchless button, `_utils` | several sensors, subsweeps | ✅ | `obstacle`; config → sensor and session configs (one group per sensor), offset and threshold calibration from frames, depth filter, range-Doppler peaks, subsweep merge, Kalman tracking, close proximity via `touchless_button`, robot-speed angle; golden-tested with 1 and 2 sensors, 2 subsweeps and close proximity; no tick time, no H5 record |
 | Cargo | distance + presence detectors | alternating configs | ✅ | `cargo`; presets, detector configs, swap schedule as a returned mode, distance results from the caller; golden-tested with a fake distance detector |
-| Bilateration | distance detector | exactly 2 sensors | ❌ | M7; needs M1 and two sensors |
+| Bilateration | distance detector | exactly 2 sensors | ✅ | `bilateration`; peak cleanup, 1-D Kalman per track and sensor, pairing into (x, y) points, objects without counterpart; golden-tested on synthetic distance results; `TimeMatcher` pairs two independent sources by time (not in exptool); no hardware run yet |
 
 Rust-only extras not in exptool: non-coherent integration over frames, 2D OS-CFAR on the
 range-Doppler map, multi-target Kalman tracker.
@@ -266,10 +268,10 @@ config flags in section 1.
 |---|---|---|
 | Own `.a121rec` format (JSON header + binary frames) | ✅ | |
 | Per-frame result info and IQ | ✅ | tick stored raw (u32); unwrap on read with `a121::TickUnwrapper` |
-| Session config with groups and sensor IDs | 🟡 | header stores the session (format v2, v1 still loads); frames for the first sensor only |
+| Session config with groups and sensor IDs | ✅ | format v4: header stores the session, one record per sensor of each group; v1–v3 still load (v2/v3 hold the first sensor of each group, and the reader keeps only that sensor in the session) |
 | Server / client info, UUID, timestamp in header | ❌ | the `.h5` reader uses `ticks_per_second` of the server info; the rest is not read |
 | Several sessions per file | ❌ | the `.h5` reader plays session 0 only |
 | Stored calibrations | ❌ | not read from `.h5` either |
 | Algorithm config and context | ❌ | `.h5` `algo` group not read: an exptool recording replays through the range-Doppler pipeline |
-| Read exptool `.h5` recordings | 🟡 | M8, feature `h5` (`hdf5-metno`, bundled static libhdf5): session config and metadata of all groups and sensors, result info and frames of the first sensor of each group; ticks stored modulo 2^32 |
+| Read exptool `.h5` recordings | 🟡 | M8, feature `h5` (`hdf5-metno`, bundled static libhdf5): session config, metadata, result info and frames of all groups and sensors; ticks stored modulo 2^32 |
 | Write exptool `.h5` recordings | ❌ | M8, only if needed |

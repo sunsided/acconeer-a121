@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 
 use crate::presets::Preset;
-use crate::{Command, Error, LiveSource, PipelineConfig, ReplaySource, Session, Source};
+use crate::{
+    Command, DualSource, Error, LiveSource, PipelineConfig, ReplaySource, Session, Source,
+};
 
 /// Serial port used when no source option is given.
 const DEFAULT_PORT: &str = "/dev/ttyUSB0";
@@ -12,8 +14,12 @@ const DEFAULT_PORT: &str = "/dev/ttyUSB0";
 #[derive(Debug, Clone, clap::Args)]
 pub struct SourceArgs {
     /// Serial port of an Exploration Server (default: /dev/ttyUSB0).
-    #[arg(long, conflicts_with_all = ["tcp", "replay"])]
-    pub port: Option<String>,
+    ///
+    /// Give two ports (`--port A --port B`) for two XE125 boards, each with a single-sensor
+    /// Exploration Server. They form one session: port A is sensor 1, port B is sensor 2.
+    /// The frames are paired by host time; the two sensors are not hardware-synchronized.
+    #[arg(long, num_args = 1, conflicts_with_all = ["tcp", "replay"])]
+    pub port: Vec<String>,
     /// TCP address of an Exploration Server, for example 192.168.1.10:6110.
     #[arg(long, conflicts_with = "replay")]
     pub tcp: Option<String>,
@@ -35,7 +41,8 @@ impl SourceArgs {
     ///
     /// # Errors
     ///
-    /// Returns the open errors of the source.
+    /// Returns the open errors of the source, and [`Error::Unsupported`] for more than two
+    /// ports.
     pub fn open(&self) -> Result<Box<dyn Source>, Error> {
         if let Some(path) = &self.replay {
             return Ok(Box::new(ReplaySource::open(path, true)?));
@@ -46,8 +53,15 @@ impl SourceArgs {
             return Ok(Box::new(LiveSource::open_tcp(address, &mode)?));
         }
 
-        let port = self.port.as_deref().unwrap_or(DEFAULT_PORT);
-        Ok(Box::new(LiveSource::open_serial(port, &mode)?))
+        match self.port.as_slice() {
+            [] => Ok(Box::new(LiveSource::open_serial(DEFAULT_PORT, &mode)?)),
+            [port] => Ok(Box::new(LiveSource::open_serial(port, &mode)?)),
+            [left, right] => Ok(Box::new(DualSource::new(
+                Box::new(LiveSource::open_serial(left, &mode)?),
+                Box::new(LiveSource::open_serial(right, &mode)?),
+            )?)),
+            _ => Err(Error::Unsupported("more than two ports")),
+        }
     }
 
     /// Opens the source and starts a session, with recording if requested.

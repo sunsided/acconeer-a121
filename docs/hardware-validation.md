@@ -117,6 +117,39 @@ Firmware: stock Exploration Server. Run the automated part with
 - [ ] Not testable here: the older-server fallbacks. They need a server with RSS before
   1.9.1; coverage relies on the version-gate tests.
 
+### Two sensors and bilateration (M7)
+
+Hardware: a second XE125. Both boards run the stock Exploration Server (one sensor each),
+on two USB ports, for example `/dev/ttyUSB0` and `/dev/ttyUSB2` (each XE125 shows two
+ports; use the one that `task run:dump` answers on). Mount the boards side by side,
+antennas forward, with a measured spacing (for example 0.10 m between the sensor centers).
+
+- [ ] Each board alone: `task run:tui PORT=/dev/ttyUSB0`, then `PORT=/dev/ttyUSB2`. Both
+  stream without errors.
+- [ ] Dual source: `cargo run --release -p radar --bin radar-tui -- --port /dev/ttyUSB0
+  --port /dev/ttyUSB2`. The status shows `dual live /dev/ttyUSB0 + live /dev/ttyUSB2`.
+  The range-Doppler view shows sensor 1 (the first port). The frame rate is near the
+  preset rate, not half of it (no lost pairs).
+- [ ] Pairing: unplug the second board while streaming. The session ends with an error
+  and does not hang. Note: the two sensors are not hardware-synchronized; the frames of a
+  pair are up to 0.4 frame periods apart in host time.
+- [ ] Recording: record 10 s with `--record two.a121rec`. The header says `"version":4`
+  and has one group with sensors 1 and 2. The file size is about twice a single-sensor
+  recording of the same length. Replay it with `--replay two.a121rec`.
+- [ ] Old recordings: replay a v3 `.a121rec` made before this change. It plays as before.
+- [ ] Bilateration: run the distance detector on each board (`--preset
+  distance-detector`, one session per board) and feed both results to
+  `a121_dsp::bilateration::Processor` through `TimeMatcher` (a small example or test
+  harness; not in the radar apps yet). Move a reflector (a hand, or a metal plate on a
+  stick) at about 0.5 m from the left board to the right board. `x` goes from negative to
+  positive, `y` stays near 0.5 m. A target seen by one board only shows as an object
+  without counterpart on that side. Record the spacing and the setup.
+- [ ] I²C variant: put a second XM125 with the I²C distance app on the MKR bus. Tie its
+  `I2C_ADDR` pin so that it answers at 0x51 or 0x53 (the first module stays at 0x52), and
+  drive it with `xm125::Xm125::with_address`. Both modules give distances. Pair the
+  results by host time with `TimeMatcher` and run bilateration as above. The MKR
+  firmware drives one module today; the second module needs a firmware change.
+
 ### Multi-sensor sessions (#7)
 
 Firmware: stock Exploration Server.

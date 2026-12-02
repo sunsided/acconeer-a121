@@ -27,6 +27,8 @@
 //!   detectors.
 //! - [`obstacle`]: distance and radial speed of obstacles in front of a moving robot, from
 //!   range-Doppler maps with Kalman tracking, and an optional close proximity alarm.
+//! - [`bilateration`]: positions in the plane from the distances of two sensors, with
+//!   Kalman tracking per sensor, and time pairing for two independent sources.
 //! - [`algo`]: helpers that the detectors share: profile constants, PRF selection, peak
 //!   search and interpolation, the distance filter, the double-buffering frame filter,
 //!   phase unwrapping, real and Welch spectra, strength and temperature models.
@@ -64,6 +66,7 @@ extern crate std;
 
 pub mod algo;
 pub mod axes;
+pub mod bilateration;
 pub mod breathing;
 pub mod cargo;
 pub mod cfar;
