@@ -2,8 +2,8 @@
 //!
 //! Measures distance bias, phase noise, SNR, calibration repeatability or frame timing
 //! on a live Exploration Server or a recording, and writes a dated JSON report to
-//! `docs/characterization/`. The reports are references for our own implementation, not
-//! benchmarks of Acconeer software.
+//! `docs/characterization/`. The reports are for local use with our own implementation
+//! only; they are not committed or published.
 #![forbid(unsafe_code)]
 
 use clap::{CommandFactory, FromArgMatches, Parser};
@@ -14,7 +14,7 @@ use radar::cli::SourceArgs;
 #[derive(Debug, Parser)]
 #[command(
     version,
-    about = "Characterizes the A121 on the bench and writes a JSON report (a reference, not a benchmark)"
+    about = "Characterizes the A121 on the bench and writes a JSON report (local use only, not a benchmark)"
 )]
 struct Args {
     /// Source and recording options.

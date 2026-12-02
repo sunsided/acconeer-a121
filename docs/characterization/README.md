@@ -23,7 +23,7 @@ Each file has these top-level keys:
 | Key | Content |
 |---|---|
 | `format`, `version` | `"a121-characterization"`, `1` |
-| `notice` | The "references, not benchmarks" rule |
+| `notice` | The rule: local use only, not a benchmark, not published or committed |
 | `created_utc` | Time of the run, `YYYY-MM-DDThh:mm:ssZ` |
 | `tool` | `name`, crate `version`, `commit` (`git describe --always --dirty`, `null` outside a checkout) |
 | `setup` | `source` (port, address or recording), `firmware` (`exploration-server` or `xm125-fw`, declared with `--firmware`, `null` if not declared: both servers send the same system info, so the tool cannot detect it), `rss_version` (from the server system info, `null` for a replay), `preset` (`null` for a replay), `detector`, `session` (sensor config), `metadata` (with `calibration_temperature` and `base_step_length_m`), `ticks_per_second`, `note` (from `--note`) |

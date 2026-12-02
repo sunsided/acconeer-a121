@@ -4,8 +4,8 @@
 //! [`Report`]. The report goes to a dated JSON file under `docs/characterization/`.
 //! The numeric work is in [`analysis`]; this module only collects frames.
 //!
-//! The results are references for our own implementation. They are never benchmarks or
-//! comparisons of Acconeer software.
+//! The results are measured through Acconeer software, so they are for local use with our
+//! own implementation only: never published or committed, and never benchmarks.
 //!
 //! ```mermaid
 //! flowchart LR
