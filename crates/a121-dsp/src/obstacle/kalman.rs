@@ -2,6 +2,22 @@
 //!
 //! Port of `_KalmanFilter` and `Processor._update_kalman_filters` of
 //! `acconeer.exptool.a121.algo.obstacle._processors` (Clear BSD, Copyright Acconeer AB).
+//!
+//! The track rules (start, association, end) follow the Python tool line by line. The
+//! filter math (prediction and correction) comes from `minikalman`. In a test build, each
+//! filter also steps the hand-written filter of the first port ([`reference`]), and the
+//! tests compare the two.
+
+#[cfg(test)]
+mod reference;
+
+use core::fmt;
+
+use minikalman::prelude::*;
+use minikalman::regular::CovarianceUpdate;
+use minikalman::regular::builder::{
+    KalmanFilterBuilder, KalmanFilterObservationType, KalmanFilterType,
+};
 
 use super::ProcessorConfig;
 use crate::algo::trunc_to_i64;
@@ -13,23 +29,56 @@ const PROCESS_NOISE_STD: f64 = 0.01;
 /// Standard deviation of a distance measurement, in meters.
 const MEASUREMENT_NOISE_STD: f64 = 0.005;
 
-/// A 2 × 2 matrix, row-major.
-type Matrix = [[f64; 2]; 2];
+/// The `minikalman` filter: state `[distance m, speed m/s]`.
+type Filter = KalmanFilterType<2, f64>;
 
-/// The identity matrix.
-const IDENTITY: Matrix = [[1.0, 0.0], [0.0, 1.0]];
+/// The `minikalman` observation: measures `[distance m, speed m/s]`.
+type Observation = KalmanFilterObservationType<2, 2, f64>;
 
-/// A Kalman filter with the state distance and speed, and a constant speed model.
-#[derive(Debug, Clone)]
+/// Returns the process noise covariance of the constant speed model, row-major.
+///
+/// The Python tool scales the random acceleration variance with the sensitivity.
+fn process_noise(dt: f64, sensitivity: f64) -> [[f64; 2]; 2] {
+    let gain = 0.01 + sensitivity * 20.0;
+    let scale = PROCESS_NOISE_STD.powi(2) * gain;
+
+    [
+        [dt.powi(4) / 4.0 * scale, dt.powi(3) / 2.0 * scale],
+        [dt.powi(3) / 2.0 * scale, dt.powi(2) * scale],
+    ]
+}
+
+/// Returns the observation of a measured distance and speed, as the Python tool models it.
+///
+/// The measurement matrix is the identity. The Python tool adds the scalar measurement
+/// variance to all 4 cells of the innovation covariance, so all 4 cells of `R` hold it.
+/// The covariance update is the short form `P = (I - K H) P` of the Python tool, not the
+/// Joseph form.
+fn observation() -> Observation {
+    let r = MEASUREMENT_NOISE_STD.powi(2);
+    let mut observation = KalmanFilterBuilder::<2, f64>::default()
+        .observations()
+        .build::<2>();
+
+    observation
+        .observation_matrix_mut()
+        .apply(SquareMatrixMut::make_identity);
+    observation
+        .measurement_noise_covariance_mut()
+        .apply(|m| m.as_mut_slice().fill(r));
+    observation.set_covariance_update(CovarianceUpdate::Standard);
+
+    observation
+}
+
+/// A Kalman filter with the state distance and speed, and a constant speed model, plus the
+/// track counters of the Python tool.
 struct KalmanFilter {
-    /// Time between two frames, in seconds.
-    dt: f64,
-    /// Process noise covariance.
-    q: Matrix,
-    /// State: distance in meters, speed in meters per second.
-    x: [f64; 2],
-    /// State covariance.
-    p: Matrix,
+    /// The `minikalman` filter with the state, the covariance and the model.
+    filter: Filter,
+    /// The hand-written filter of the first port. It gets the same steps.
+    #[cfg(test)]
+    reference: reference::KalmanFilter,
     /// Frames in a row without a measurement.
     dead_reckoning_count: i64,
     /// Number of measurements.
@@ -39,98 +88,116 @@ struct KalmanFilter {
 }
 
 impl KalmanFilter {
-    /// Creates a filter at a measured distance and speed.
+    /// Creates a filter at a measured distance and speed, with the identity as covariance.
     fn new(dt: f64, sensitivity: f64, distance_m: f64, velocity_mps: f64) -> Self {
-        let gain = 0.01 + sensitivity * 20.0;
-        let scale = PROCESS_NOISE_STD.powi(2) * gain;
+        let q = process_noise(dt, sensitivity);
+        let mut filter = KalmanFilterBuilder::<2, f64>::default().build();
+
+        filter.state_transition_mut().apply(|a| {
+            a.make_identity();
+            a.set_at(0, 1, dt);
+        });
+        filter
+            .direct_process_noise_mut()
+            .apply(|m| m.as_mut_slice().copy_from_slice(q.as_flattened()));
+        filter.state_vector_mut().apply(|x| {
+            x[0] = distance_m;
+            x[1] = velocity_mps;
+        });
+        filter
+            .estimate_covariance_mut()
+            .apply(SquareMatrixMut::make_identity);
 
         Self {
-            dt,
-            q: [
-                [dt.powi(4) / 4.0 * scale, dt.powi(3) / 2.0 * scale],
-                [dt.powi(3) / 2.0 * scale, dt.powi(2) * scale],
-            ],
-            x: [distance_m, velocity_mps],
-            p: IDENTITY,
+            filter,
+            #[cfg(test)]
+            reference: reference::KalmanFilter::new(dt, sensitivity, distance_m, velocity_mps),
             dead_reckoning_count: 0,
             num_updates: 0,
             has_init: false,
         }
     }
 
+    /// Returns the distance in meters and the speed in meters per second.
+    fn state(&self) -> (f64, f64) {
+        let x = self.filter.state_vector();
+
+        (x[0], x[1])
+    }
+
     /// Moves the state one frame ahead with the constant speed model.
     fn predict(&mut self) {
-        let a = [[1.0, self.dt], [0.0, 1.0]];
+        // The returned guard only chains control inputs; the prediction is done.
+        self.filter.predict();
 
-        self.x = [self.x[0] + self.dt * self.x[1], self.x[1]];
-        self.p = add(&mul(&mul(&a, &self.p), &transpose(&a)), &self.q);
+        #[cfg(test)]
+        self.reference.predict();
     }
 
-    /// Corrects the state with a measured distance and speed.
+    /// Corrects the state with a measured distance and speed `z`.
     ///
-    /// The measurement matrix is the identity. As in the Python tool, the scalar
-    /// measurement noise goes into all 4 cells of the innovation covariance.
-    fn update(&mut self, z: [f64; 2]) {
-        let r = MEASUREMENT_NOISE_STD.powi(2);
-        let s = self.p.map(|row| row.map(|v| v + r));
-        let k = mul(&self.p, &inverse(&s));
-        let innovation = [z[0] - self.x[0], z[1] - self.x[1]];
+    /// `minikalman` skips a correction if the innovation covariance is not positive
+    /// definite, or if the innovation is NaN. The filter then keeps its prediction. This
+    /// does not occur in practice: the innovation covariance is the state covariance plus
+    /// a positive semidefinite matrix. The Python tool gives NaN states in that case.
+    fn update(&mut self, observation: &mut Observation, z: [f64; 2]) {
+        observation.measurement_vector_mut().apply(|m| {
+            m[0] = z[0];
+            m[1] = z[1];
+        });
 
-        for (x, row) in self.x.iter_mut().zip(&k) {
-            *x += row[0] * innovation[0] + row[1] * innovation[1];
-        }
-
-        self.p = mul(&sub(&IDENTITY, &k), &self.p);
+        // A skipped correction keeps the prediction, see above. The track counters do not
+        // change, as in the Python tool.
+        let _applied = self.filter.correct(observation).is_applied();
         self.num_updates += 1;
+
+        #[cfg(test)]
+        self.reference.update(z);
     }
 }
 
-/// Returns `a + b`.
-fn add(a: &Matrix, b: &Matrix) -> Matrix {
-    [
-        [a[0][0] + b[0][0], a[0][1] + b[0][1]],
-        [a[1][0] + b[1][0], a[1][1] + b[1][1]],
-    ]
+impl Clone for KalmanFilter {
+    fn clone(&self) -> Self {
+        let mut filter = KalmanFilterBuilder::<2, f64>::default().build();
+
+        filter
+            .state_transition_mut()
+            .as_mut_slice()
+            .copy_from_slice(self.filter.state_transition().as_slice());
+        filter
+            .direct_process_noise_mut()
+            .as_mut_slice()
+            .copy_from_slice(self.filter.direct_process_noise().as_slice());
+        filter
+            .state_vector_mut()
+            .as_mut_slice()
+            .copy_from_slice(self.filter.state_vector().as_slice());
+        filter
+            .estimate_covariance_mut()
+            .as_mut_slice()
+            .copy_from_slice(self.filter.estimate_covariance().as_slice());
+
+        Self {
+            filter,
+            #[cfg(test)]
+            reference: self.reference.clone(),
+            dead_reckoning_count: self.dead_reckoning_count,
+            num_updates: self.num_updates,
+            has_init: self.has_init,
+        }
+    }
 }
 
-/// Returns `a - b`.
-fn sub(a: &Matrix, b: &Matrix) -> Matrix {
-    [
-        [a[0][0] - b[0][0], a[0][1] - b[0][1]],
-        [a[1][0] - b[1][0], a[1][1] - b[1][1]],
-    ]
-}
-
-/// Returns the matrix product `a b`.
-fn mul(a: &Matrix, b: &Matrix) -> Matrix {
-    [
-        [
-            a[0][0] * b[0][0] + a[0][1] * b[1][0],
-            a[0][0] * b[0][1] + a[0][1] * b[1][1],
-        ],
-        [
-            a[1][0] * b[0][0] + a[1][1] * b[1][0],
-            a[1][0] * b[0][1] + a[1][1] * b[1][1],
-        ],
-    ]
-}
-
-/// Returns the transpose of `a`.
-fn transpose(a: &Matrix) -> Matrix {
-    [[a[0][0], a[1][0]], [a[0][1], a[1][1]]]
-}
-
-/// Returns the inverse of `a`. A singular matrix gives infinite or NaN cells.
-///
-/// The innovation covariance is the state covariance plus a positive semidefinite
-/// matrix, so it is not singular in practice.
-fn inverse(a: &Matrix) -> Matrix {
-    let det = a[0][0] * a[1][1] - a[0][1] * a[1][0];
-
-    [
-        [a[1][1] / det, -a[0][1] / det],
-        [-a[1][0] / det, a[0][0] / det],
-    ]
+impl fmt::Debug for KalmanFilter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KalmanFilter")
+            .field("x", &self.filter.state_vector().as_slice())
+            .field("p", &self.filter.estimate_covariance().as_slice())
+            .field("dead_reckoning_count", &self.dead_reckoning_count)
+            .field("num_updates", &self.num_updates)
+            .field("has_init", &self.has_init)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The Kalman filters of one sensor and the rules that start, feed and end them.
@@ -169,7 +236,7 @@ impl Tracker {
 
     /// Returns the distance and speed of each filter, oldest first.
     pub(super) fn states(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
-        self.filters.iter().map(|f| (f.x[0], f.x[1]))
+        self.filters.iter().map(KalmanFilter::state)
     }
 
     /// Feeds the measured targets of one frame to the filters.
@@ -185,10 +252,13 @@ impl Tracker {
     /// frame: no prediction, no measurement. This port does the same. The golden data
     /// covers this case.
     pub(super) fn update(&mut self, mut distances: Vec<f64>, mut velocities: Vec<f64>) {
+        // shortcut: builds the observation buffers each frame. Keep them in the tracker
+        // if the allocations show up in a profile.
+        let mut observation = observation();
         let mut index = 0;
 
         while index < self.filters.len() {
-            if self.step_filter(index, &mut distances, &mut velocities) {
+            if self.step_filter(index, &mut observation, &mut distances, &mut velocities) {
                 self.filters.remove(index);
             }
 
@@ -211,17 +281,19 @@ impl Tracker {
     fn step_filter(
         &mut self,
         index: usize,
+        observation: &mut Observation,
         distances: &mut Vec<f64>,
         velocities: &mut Vec<f64>,
     ) -> bool {
         let limit = self.max_meas_state_diff_m;
         let filter = &mut self.filters[index];
+        let (distance, _) = filter.state();
         // The gate uses the state before the prediction, the cost the state after it, as
         // exptool does (obstacle/_processors.py lines 486-490 and 505-510).
         let close: Vec<usize> = distances
             .iter()
             .enumerate()
-            .filter(|(_, d)| (filter.x[0] - *d).abs() < limit)
+            .filter(|(_, d)| (distance - *d).abs() < limit)
             .map(|(i, _)| i)
             .collect();
 
@@ -238,7 +310,10 @@ impl Tracker {
 
         let filter = &mut self.filters[index];
         filter.dead_reckoning_count = 0;
-        filter.update([distances.remove(best), velocities.remove(best)]);
+        filter.update(
+            observation,
+            [distances.remove(best), velocities.remove(best)],
+        );
 
         if self.min_num_updates <= filter.num_updates {
             filter.has_init = true;
@@ -256,10 +331,10 @@ impl Tracker {
         distances: &[f64],
         velocities: &[f64],
     ) -> Option<usize> {
-        let filter = &self.filters[index];
+        let (distance, velocity) = self.filters[index].state();
         let cost = |i: usize| {
-            let dv = (velocities[i] - filter.x[1]) / self.max_robot_speed;
-            let dd = (distances[i] - filter.x[0]) / self.max_meas_state_diff_m;
+            let dv = (velocities[i] - velocity) / self.max_robot_speed;
+            let dd = (distances[i] - distance) / self.max_meas_state_diff_m;
             (dv * dv + dd * dd).sqrt()
         };
 
@@ -312,5 +387,199 @@ mod tests {
         tracker.update(vec![0.8], vec![0.0]);
         assert_eq!(tracker.filters.len(), 2);
         assert_eq!(tracker.filters[0].num_updates, 0);
+    }
+
+    /// Largest relative difference that the differential tests accept between the
+    /// `minikalman` filters and the reference filters.
+    const DIFFERENCE_TOLERANCE: f64 = 1e-11;
+
+    /// Largest relative difference at a low sensitivity, where `S` is ill-conditioned. The
+    /// tolerance of the golden test in `tests/obstacle.rs`.
+    const ILL_CONDITIONED_TOLERANCE: f64 = 1e-6;
+
+    /// Returns the largest difference between each `minikalman` filter of `tracker` and its
+    /// reference filter, over the state and the covariance. Each difference is relative to
+    /// the larger of 1 and the reference value.
+    fn max_difference(tracker: &Tracker) -> f64 {
+        let mut max = 0.0_f64;
+
+        for filter in &tracker.filters {
+            let actual = filter
+                .filter
+                .state_vector()
+                .as_slice()
+                .iter()
+                .chain(filter.filter.estimate_covariance().as_slice());
+            let expected = filter
+                .reference
+                .x
+                .iter()
+                .chain(filter.reference.p.as_flattened());
+
+            for (a, e) in actual.zip(expected) {
+                max = max.max((a - e).abs() / e.abs().max(1.0));
+            }
+        }
+
+        max
+    }
+
+    /// Feeds the frames `(distances, velocities)` to a new tracker and returns the largest
+    /// difference of [`max_difference`] over all frames.
+    fn run_differential(
+        config: &ProcessorConfig,
+        update_rate: f64,
+        frames: impl IntoIterator<Item = (Vec<f64>, Vec<f64>)>,
+    ) -> f64 {
+        let mut tracker = Tracker::new(config, update_rate);
+        let mut max = 0.0_f64;
+
+        for (distances, velocities) in frames {
+            tracker.update(distances, velocities);
+            max = max.max(max_difference(&tracker));
+        }
+
+        max
+    }
+
+    /// Returns a JSON array of numbers.
+    fn numbers(value: &serde_json::Value) -> Vec<f64> {
+        value
+            .as_array()
+            .expect("value is an array")
+            .iter()
+            .map(|v| v.as_f64().expect("value is a number"))
+            .collect()
+    }
+
+    /// The tracker inputs of the obstacle golden scenarios agree with the reference filter.
+    ///
+    /// `obstacle_tracker.json` holds the targets that the processor gives to the tracker in
+    /// `tests/obstacle.rs`, one list per sensor, recorded from the port.
+    #[test]
+    fn minikalman_matches_reference_on_golden_inputs() {
+        let sensors: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/obstacle_tracker.json"))
+                .expect("obstacle_tracker.json is valid");
+        let mut max = 0.0_f64;
+
+        for sensor in sensors.as_array().expect("value is an array") {
+            let config = ProcessorConfig {
+                sensitivity: sensor["sensitivity"].as_f64().expect("number"),
+                dead_reckoning_duration_s: sensor["dead_reckoning_duration_s"]
+                    .as_f64()
+                    .expect("number"),
+                max_robot_speed: sensor["max_robot_speed"].as_f64().expect("number"),
+                ..ProcessorConfig::default()
+            };
+            let frames = sensor["frames"]
+                .as_array()
+                .expect("value is an array")
+                .iter()
+                .map(|f| (numbers(&f["distances"]), numbers(&f["velocities"])));
+            let update_rate = sensor["update_rate"].as_f64().expect("number");
+
+            max = max.max(run_differential(&config, update_rate, frames));
+        }
+
+        std::eprintln!("golden inputs: largest difference {max:e}");
+        assert!(max <= DIFFERENCE_TOLERANCE, "{max:e}");
+    }
+
+    /// A deterministic pseudo-random generator (xorshift64*).
+    struct Rng(u64);
+
+    impl Rng {
+        /// Returns a value in `[0, 1)`.
+        fn next(&mut self) -> f64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            let bits = self.0.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 11;
+
+            #[expect(clippy::cast_precision_loss, reason = "bits < 2^53, exact in f64")]
+            let value = bits as f64;
+
+            value / 9_007_199_254_740_992.0
+        }
+    }
+
+    /// Returns `count` frames of up to 3 moving reflectors with noise, misses and clutter.
+    fn random_frames(rng: &mut Rng, count: usize) -> Vec<(Vec<f64>, Vec<f64>)> {
+        let mut reflectors = [(0.3, 0.05), (0.6, -0.1), (1.0, 0.0)];
+        let dt = 0.05;
+
+        (0..count)
+            .map(|_| {
+                let mut distances = Vec::new();
+                let mut velocities = Vec::new();
+
+                for (distance, velocity) in &mut reflectors {
+                    *velocity += (rng.next() - 0.5) * 0.02;
+                    *distance += *velocity * dt;
+
+                    // A reflector shows in 80 % of the frames.
+                    if rng.next() < 0.8 {
+                        distances.push(*distance + (rng.next() - 0.5) * 0.01);
+                        velocities.push(*velocity + (rng.next() - 0.5) * 0.05);
+                    }
+                }
+
+                if rng.next() < 0.2 {
+                    distances.push(rng.next() * 1.5);
+                    velocities.push((rng.next() - 0.5) * 0.4);
+                }
+
+                (distances, velocities)
+            })
+            .collect()
+    }
+
+    /// Returns the largest difference of [`run_differential`] on 500 random frames for each
+    /// sensitivity and the frame rates 5, 15 and 60 Hz.
+    fn random_max_difference(rng: &mut Rng, sensitivities: &[f64]) -> f64 {
+        let mut max = 0.0_f64;
+
+        for &sensitivity in sensitivities {
+            for update_rate in [5.0, 15.0, 60.0] {
+                let config = ProcessorConfig {
+                    sensitivity,
+                    max_robot_speed: 0.3,
+                    ..ProcessorConfig::default()
+                };
+                let frames = random_frames(rng, 500);
+
+                max = max.max(run_differential(&config, update_rate, frames));
+            }
+        }
+
+        max
+    }
+
+    /// Random measurement sequences agree with the reference filter.
+    #[test]
+    fn minikalman_matches_reference_on_random_inputs() {
+        let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        let max = random_max_difference(&mut rng, &[0.5, 0.9, 1.0]);
+
+        std::eprintln!("random inputs: largest difference {max:e}");
+        assert!(max <= DIFFERENCE_TOLERANCE, "{max:e}");
+    }
+
+    /// Random measurement sequences at a low sensitivity agree with the reference filter
+    /// to the tolerance of the golden test.
+    ///
+    /// The Python model puts the measurement variance into all 4 cells of `R`, so `R` has
+    /// rank 1. After some updates, `P` is also close to rank 1, and only the process noise
+    /// keeps `S = P + R` from singular. A low sensitivity makes the process noise small, so
+    /// `S` is ill-conditioned. Then the rounding of the two inversions (`minikalman`
+    /// factors `S`, the reference uses the adjugate) gives larger differences.
+    #[test]
+    fn minikalman_matches_reference_at_low_sensitivity() {
+        let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+        let max = random_max_difference(&mut rng, &[0.0, 0.1]);
+
+        std::eprintln!("random inputs, low sensitivity: largest difference {max:e}");
+        assert!(max <= ILL_CONDITIONED_TOLERANCE, "{max:e}");
     }
 }
