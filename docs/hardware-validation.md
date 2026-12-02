@@ -134,7 +134,9 @@ stock firmware, so schedule it for when someone is at the bench.
 - [x] The firmware links against `libacconeer_a121.a` (first time the bindings are linked).
   The `xm125-fw` release build links without changes to `a121-rss` (no hardware needed).
 - [ ] The RSS log callback prints sensible messages. The crate types the variadic C log function
-  as a 3-argument function, which is sound on ARM AAPCS but not yet run.
+  as a 3-argument function, which is sound on ARM AAPCS but not yet run. Check it in the
+  UART log of `xm125-fw`: the `dump` example prints lines of module `rss` (format strings
+  without their arguments).
 - [ ] RSS frees memory through `mem_free` with the pointers `mem_alloc` handed out (allocator header).
 - [x] Calibration, prepare, measure and read give frames at the level of the Exploration
   Server (see the #11 run under Done).
@@ -143,9 +145,11 @@ stock firmware, so schedule it for when someone is at the bench.
 
 ### `a121-rss` detector wrappers (M2 follow-up)
 
-Needs the user at the bench, SWD for the defmt log (see the `xm125-fw` entry below), and a
-firmware swap: build `firmware/xm125-fw` with `--features rss-distance`, which replaces
-the Exploration Server with a loop that runs the distance detector and logs each result.
+Needs the user at the bench and a firmware swap: build `firmware/xm125-fw` with
+`--features rss-distance`, which replaces the Exploration Server with a loop that runs the
+distance detector and logs each result. SWD is not needed: the demo writes its log as JSON
+lines to the host UART (`picocom -b 115200 /dev/ttyUSB0`, see "Logs without SWD" in the
+firmware README). Distances show in millimeters, strengths in whole dB.
 Restore the stock firmware afterwards (`task flash APP=exploration-server`).
 
 Distance detector (`a121_rss::distance`, range 0.25 m to 3 m, library defaults otherwise):
@@ -209,18 +213,50 @@ calibrate again).
 
 Firmware: `firmware/xm125-fw` (replaces the stock firmware). Flashed over the UART ROM
 bootloader (DFU), because SWD did not attach (see below); there is no defmt log without SWD.
+The firmware also logs over the host UART as Exploration protocol log messages; the `dump`
+example prints them as `log` lines.
 
 - [ ] SWD: the XE125's 10-pin 1.27 mm header did not answer an STLINK-V3SET (STDC14 to MIPI10
   cable). The probe read 0.66 V target voltage with the board on, so the header's VTref pin
   seems unpowered or the cable sits wrong. Needed for `task xfw:run` and the defmt log.
 - [ ] A setup with 4 subsweeps and a large frame (near 4095 points) prepares; a too large one
-  gives a `buffer too small` error message, and the next setup works.
+  gives a `buffer too small` error message (and an `ERROR` log line of module
+  `exploration_server`), and the next setup works.
 - [ ] Warming the module (or a long run) sets `calibration_needed`; the firmware recalibrates
-  and keeps streaming.
-- [ ] The RSS log lines in defmt are readable (needs SWD; see the `a121-rss` entry above).
+  and keeps streaming. The UART log shows `calibration needed: recalibrate`, then
+  `calibrated at ... degC`.
+- [ ] UART log: after the connect, `dump` prints the startup lines (firmware and RSS
+  version; heap, radar buffer and log buffer sizes), then `set up: ... points per frame`
+  and `calibrated at ... degC`. All frames still decode (no log line inside a payload),
+  also at 2 Mbaud.
+- [ ] The RSS log lines (module `rss`) are readable; see the `a121-rss` entry above. With
+  SWD, the same lines show in defmt.
 
 ## Done
 
+- 2026-12-02, PR #29 firmware (UART log, reset-catch fix) flashed over SWD: two `dump` runs in
+  a row (two UART-break resets) both connected without clearing DEMCR by hand, and the log
+  arrived over the UART between the frames (`xm125-fw` startup and sizes, then
+  `exploration_server` calibration and setup).
+- 2026-12-02, `xm125-fw --features rss-distance` from main, flashed over SWD (DFU mode), defmt
+  over the STLINK-V3SET, flat target tape-measured at 84.5–85 cm:
+  - Acconeer's distance detector runs through the `a121-rss` wrapper: calibration, prepare,
+    measure and process work; the target is reported at 0.86–0.88 m in almost every result
+    (about −7 to −9 dB), with other room reflectors at about 1.5 m and 2.7–2.8 m. A person
+    moving in from the range start was followed from 0.27 m to 0.7 m, with the near-edge flag
+    set at the start.
+  - The RSS log callback works on hardware (RSS `config:` lines arrive; format strings only,
+    as documented), so the three-argument callback type is fine on this target.
+  - `cabsf`/`cexpf` ran for minutes without a fault; no `BufferTooSmall`, so the 20 KiB radar
+    buffer and the 12 KiB heap suffice for this configuration.
+  - For reference only: exptool's detector gave 0.855–0.870 m and the native port 0.857 m on
+    the same setup.
+- 2026-12-02, SWD works: STLINK-V3SET jumpered to the XE125 20-pin header (SWD-IO, SWD-CLK,
+  GND, RESET), VTref from pin 1 of the 10-pin header, module in DFU mode. `probe-rs` sees a
+  Cortex-M4 with an ST ROM table. `xm125-fw` from main flashed over SWD and logged
+  `xm125-fw, RSS a121-v1.14.0` over defmt (first `a121-rss` run with a debug log); `dump` then
+  streamed frames. Pitfalls (vector catch left in DEMCR after a debug session, defmt blocking
+  after detach) are in the firmware README.
 - 2026-12-02, SWD on the XE125 (STLINK-V3SET, STDC14 to MIPI10 cable on the ST-LINK module):
   pin 1 of the XE125 10-pin header carries 3.3 V. In one plug orientation the probe reads the
   target voltage correctly but gets no SWD answer (`JtagNoDeviceConnected`), also under reset

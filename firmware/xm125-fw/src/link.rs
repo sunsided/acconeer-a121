@@ -1,4 +1,8 @@
-//! The host link: command lines in, header lines and payloads out, over the UART.
+//! The host link: command lines in, header lines, payloads and log lines out, over the
+//! UART.
+//!
+//! The waiting log lines of [`crate::uart_log`] go out before each new header line, never
+//! inside a header line or a result payload.
 
 use core::fmt;
 
@@ -7,6 +11,9 @@ use embassy_stm32::mode::Blocking;
 use embassy_stm32::usart::{self, Uart};
 use embedded_hal_nb::serial::Read;
 use xm125_fw::command::{self, Command, ParseError};
+use xm125_fw::log::{FIRMWARE_MODULE, Framer, Level};
+
+use crate::uart_log;
 
 /// Baud rate after reset. The client resets the server with a UART break and then talks
 /// at this rate.
@@ -26,6 +33,8 @@ const LINE_CAPACITY: usize = 2048;
 pub struct Link {
     /// The host UART with RTS/CTS flow control.
     uart: Uart<'static, Blocking>,
+    /// The message boundaries of the header text, for the log lines.
+    framer: Framer,
     /// The bytes of the current line, without the newline.
     line: heapless::Vec<u8, LINE_CAPACITY>,
     /// The current line is longer than [`LINE_CAPACITY`]. Its bytes are dropped up to
@@ -38,6 +47,7 @@ impl Link {
     pub fn new(uart: Uart<'static, Blocking>) -> Self {
         Self {
             uart,
+            framer: Framer::new(),
             line: heapless::Vec::new(),
             overflow: false,
         }
@@ -73,14 +83,10 @@ impl Link {
         }
     }
 
-    /// Sends `bytes` to the host. Blocks while the host holds CTS.
-    pub fn write_bytes(&mut self, bytes: &[u8]) {
-        if let Err(error) = self.uart.blocking_write(bytes) {
-            defmt::warn!("UART write failed: {}", error);
-        }
-    }
-
     /// Sends the IQ points of a frame as little-endian `(i16, i16)` pairs.
+    ///
+    /// Call it right after the result header line: the payload goes out without log
+    /// lines in it.
     pub fn write_iq(&mut self, points: &[Iq]) {
         // Batches points so the UART gets a few large writes instead of one per point.
         let mut chunk = [0_u8; 64];
@@ -90,7 +96,7 @@ impl Link {
                 let [im0, im1] = point.im.to_le_bytes();
                 *bytes = [re0, re1, im0, im1];
             }
-            self.write_bytes(&chunk[..points.len() * 4]);
+            write_all(&mut self.uart, &chunk[..points.len() * 4]);
         }
     }
 
@@ -152,6 +158,11 @@ impl Link {
 
         // The rest of the line then fails to decode, and the host gets an error message.
         defmt::warn!("UART receive error: {}; line dropped", error);
+        uart_log::push(
+            Level::Warning,
+            FIRMWARE_MODULE,
+            format_args!("UART receive error {error:?}; line dropped"),
+        );
         self.line.clear();
         self.overflow = false;
     }
@@ -159,9 +170,28 @@ impl Link {
 
 impl fmt::Write for Link {
     fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.write_bytes(text.as_bytes());
+        let Self { uart, framer, .. } = self;
+        framer.write_header(&mut UartWriter(uart), text, uart_log::write_pending)
+    }
+}
+
+/// The host UART as a text writer, without message framing.
+pub struct UartWriter<'a>(pub &'a mut Uart<'static, Blocking>);
+
+impl fmt::Write for UartWriter<'_> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        write_all(self.0, text.as_bytes());
 
         Ok(())
+    }
+}
+
+/// Sends `bytes` to the host. Blocks while the host holds CTS.
+///
+/// A failed write goes to defmt only: the UART log cannot report its own UART.
+fn write_all(uart: &mut Uart<'static, Blocking>, bytes: &[u8]) {
+    if let Err(error) = uart.blocking_write(bytes) {
+        defmt::warn!("UART write failed: {}", error);
     }
 }
 

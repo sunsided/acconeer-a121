@@ -25,8 +25,10 @@ bench = false
 
 [features]
 ## Run Acconeer's distance detector instead of the Exploration Server and log the results
-## over defmt (a bench check of `a121_rss::distance`; needs SWD).
+## over defmt and the host UART (a bench check of `a121_rss::distance`).
 rss-distance = []
+## Send only `ERROR` and `WARNING` log messages to the host UART (default: also `INFO`).
+uart-log-warning = []
 
 [dependencies]
 a121 = { path = "../../crates/a121", default-features = false }
@@ -38,6 +40,7 @@ serde-json-core = "0.6"
 a121-rss = { path = "../../crates/a121-rss" }
 cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
+critical-section = "1"
 defmt = "1"
 defmt-rtt = "1.3.1"
 embassy-stm32 = { version = "0.6", features = ["stm32l431cb", "defmt", "time-driver-any"] }
