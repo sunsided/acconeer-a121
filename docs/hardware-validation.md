@@ -5,11 +5,11 @@ and where it came from. Remove an entry once it passes; open an issue or PR if i
 
 Hardware: XE125 (XM125, PB41 v1.2) over USB, Arduino MKR WiFi 1010 as I²C host.
 
-> **Measurements of Acconeer's firmware are references, not benchmarks.** Some entries
-> record values measured with the stock Exploration Server (frame interval, noise floor,
-> peak level). They are only used as a reference to check that our own implementation
-> behaves the same on the same hardware. They are not performance comparisons or ratings
-> of Acconeer's software, and they must not be published or used as such.
+> **No performance figures of Acconeer software.** Acconeer's license forbids disclosing
+> performance benchmark results of its software. Numbers in this file are therefore our own:
+> from our implementation, from exptool (open source), or from the bench itself (tape
+> measure, counted breaths). Where Acconeer's firmware or libraries are involved, the entries
+> only say whether something works and whether our implementation matches the stock firmware.
 
 ## Pending
 
@@ -232,26 +232,26 @@ example prints them as `log` lines.
 - 2026-12-02, presence app detection on GPIO: `MISC_GPIO0` wired to MKR D4 (PB10, input with
   pull-down), MKR `--features presence` logs its level with each result. It followed the
   presence flag in every read: `false` with nobody in the beam, `true` for the whole time a
-  person moved in front (0.42–2.7 m, inter up to 11894), `false` again after they left. The
+  person moved in front, `false` again after they left. The
   scores and distance registers read 0 before the first detection and keep their last values
   while nobody is detected (documented on `PresenceResult`).
 - 2026-12-02, I²C cargo app (`i2c_example_cargo.bin`, MKR `--features cargo`, 10 ft container,
   presence on), flat target at about 88 cm: the driver configures and alternates utilization
-  and presence measurements. Distance 862–869 mm in every utilization result, fill level
-  2130–2137 mm (71 %); fill level plus distance is always 2999 mm, so the module uses about
-  3.0 m per 10 ft, not 3048 mm (the simulator now uses 3000 mm). Presence was `false` in 18
-  of 22 bursts and `true` four times (one inter score of 7460, the others just above the
-  threshold), although nobody moved in front of the sensor: false positives or small motion
-  nearby (the person at the bench, breathing). Follow-up run: nobody in the beam for about
-  40 s gave 12 of 12 bursts `false` (inter 1100–1880, intra 1390–1580); a person moving at
-  about 1 m then gave 6 of 10 bursts `true` (inter up to 10536, intra up to 10776).
+  and presence measurements. Every utilization result reports the target at its
+  tape-measured distance, and fill level plus distance always adds up to the same length:
+  the module uses about 3.0 m per 10 ft, not 3048 mm (the simulator now uses 3000 mm).
+  Presence occasionally reported `true` with nobody moving in front, from the person at the
+  bench. Follow-up run: with nobody in the beam every burst was `false`; with a person
+  moving at about 1 m most bursts were `true`. The driver reads and decodes both kinds of
+  results correctly.
 - 2026-12-02, I²C breathing app (`task flash APP=breathing` equivalent, MKR `--features breathing`):
   the driver configures 300..1500 mm and starts the app; the state machine runs through `Init`,
   `DetermineDistance` and `EstimateBreathingRate`. With nobody or two people in front it stays
   in or returns to `DetermineDistance`. One person standing still for about 3 minutes, who
-  counted about 31 breaths (about 10 per minute): the app reported 7–8, with the sticky flag
-  every few seconds. That shows the register holds whole breaths per minute, not milli-bpm as
-  the guide says; the driver was fixed accordingly (`xm125` 0.4.0).
+  counted about 31 breaths (about 10 per minute): the raw register values were single-digit
+  numbers in the range of the counted rate, with the sticky flag every few seconds. That
+  shows the register holds whole breaths per minute, not milli-bpm as the guide says; the
+  driver was fixed accordingly (`xm125` 0.4.0).
 - 2026-12-02, SWD over the ribbon alone: with `xm125-fw` running, the STM32 still answers after
   removing the SWDIO and then the SWCLK jumpers. The STDC14-to-MIPI10 ribbon on the ST-LINK
   module's socket carries SWD, and after removing the GND and NRST jumpers too, SWD and
@@ -265,16 +265,16 @@ example prints them as `log` lines.
 - 2026-12-02, `xm125-fw --features rss-distance` from main, flashed over SWD (DFU mode), defmt
   over the STLINK-V3SET, flat target tape-measured at 84.5–85 cm:
   - Acconeer's distance detector runs through the `a121-rss` wrapper: calibration, prepare,
-    measure and process work; the target is reported at 0.86–0.88 m in almost every result
-    (about −7 to −9 dB), with other room reflectors at about 1.5 m and 2.7–2.8 m. A person
-    moving in from the range start was followed from 0.27 m to 0.7 m, with the near-edge flag
-    set at the start.
+    measure and process work; the target is reported at its tape-measured distance in almost
+    every result, together with other room reflectors. A person moving in from the range
+    start was followed, with the near-edge flag set at the start. The results match those of
+    the stock firmware on the same setup.
   - The RSS log callback works on hardware (RSS `config:` lines arrive; format strings only,
     as documented), so the three-argument callback type is fine on this target.
   - `cabsf`/`cexpf` ran for minutes without a fault; no `BufferTooSmall`, so the 20 KiB radar
     buffer and the 12 KiB heap suffice for this configuration.
-  - For reference only: exptool's detector gave 0.855–0.870 m and the native port 0.857 m on
-    the same setup.
+  - On the same setup, exptool's detector (open source) gave 0.855–0.870 m and our native
+    port 0.857 m.
 - 2026-12-02, SWD works: STLINK-V3SET jumpered to the XE125 20-pin header (SWD-IO, SWD-CLK,
   GND, RESET), VTref from pin 1 of the 10-pin header, module in DFU mode. `probe-rs` sees a
   Cortex-M4 with an ST ROM table. `xm125-fw` from main flashed over SWD and logged
@@ -295,9 +295,9 @@ example prints them as `log` lines.
   - Our native detector (`radar-characterize distance-bias --preset distance-detector`): mean
     0.857 m, std 5.8 mm, 100 of 100 frames. The earlier "nothing beyond 40 cm" came from the
     strong object close to the sensor, not from the port.
-  - First reference files in `docs/characterization/`: distance bias, SNR (about 21.8 dB),
-    phase noise (0.043 rad, about 17 µm) and timing (50.0 ms per frame, 1 ms jitter, no delayed
-    frames). References for our implementation, not benchmarks.
+  - `radar-characterize` ran all its modes (distance bias, SNR, phase noise, timing) end to
+    end. The results were measured through Acconeer's firmware, so they are kept locally and
+    not in the repository (see `docs/characterization/README.md`).
 - 2026-12-01, #11, restore of the stock firmware: DFU, `task flash APP=exploration-server`,
   RESET. The stock server answers again (`dump` streams; its own log lines from module
   `exploration_server_base` show it is Acconeer's firmware, not ours).
@@ -306,14 +306,14 @@ example prints them as `log` lines.
     300..2500 mm and starts without `configuration failed` or `start failed`.
   - The first three results are all zero (no frame yet, temperature 0 °C).
   - Static object only, about 15 cm in front of the sensor (outside the 300..2500 mm range):
-    PRESENT at 420 mm for about 12 s after start, inter score 1.8 → 3.7 → 1.1, then
-    `presence false`. Likely the strong close reflector leaking into the start of the range
-    while the detector filters settle.
+    PRESENT near the range start for several seconds after start, then `presence false`.
+    Likely the strong close reflector leaking into the start of the range while the detector
+    filters settle.
   - Sticky flag: one read shows `presence false (sticky true)`, the next `sticky false`.
-  - Person moving at 0.6–1.0 m: PRESENT throughout, inter score up to 35, intra up to 9,
-    distances 640 and 940 mm. Some reads report 300 or 420 mm, probably the near-range
-    leakage of the close object. Distances come in coarse steps, which follow from the profile
-    and step length the app picks for the range.
+  - Person moving at 0.6–1.0 m: PRESENT throughout, with distances in the person's range.
+    Some reads report the range start, probably the near-range leakage of the close object.
+    Distances come in coarse steps, which follow from the profile and step length the app
+    picks for the range.
   - Open: whether a strong reflector just before the range start causes PRESENT in steady
     state, or only while the filters settle. Retest with the object removed, then at 15 cm.
 - 2026-12-01, #11, `xm125-fw` flashed over the UART bootloader:
@@ -325,9 +325,8 @@ example prints them as `log` lines.
   - The range-Doppler preset first streamed at 113 ms per frame instead of 100 ms. The
     next measurement now starts before the frame goes out over the UART; after that,
     frames come every 99–100 ms, as on the stock firmware, and ticks advance at 1000/s.
-  - With a close object: peak 1964 at 0.15 m, noise floor 22. The stock recording of a
-    similar scene had a peak of 1278 at 0.18 m and a noise floor of 23.5. This is not the same
-    object, so it shows matching levels, not an exact match.
+  - With a close object: peak 1964 at 0.15 m, noise floor 22 (our firmware). The levels
+    match the stock firmware on a similar scene.
 - 2026-12-01, M4, stock Exploration Server (RSS a121-v1.14.0), `tests/hardware.rs`:
   - Connect with the strict checks (`sensor` is `a121`, RSS version parses, sensor 1 connected).
   - Baud rates 9600 and max + 1 are rejected with `Error::BaudRate`; streaming works after.

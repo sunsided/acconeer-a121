@@ -4,19 +4,19 @@ Dated measurements of the A121 on our bench, written by `radar-characterize`
 (`task characterize`, see [`../hardware-validation.md`](../hardware-validation.md) for how
 to run each mode).
 
-> **These are references, not benchmarks.** The values are measured with Acconeer's
-> firmware (the stock Exploration Server) or with RSS in our own `xm125-fw`. They are only
-> used as a reference to check and tune our own implementation (for example the M10
-> compensation work) on the same hardware. They are not performance comparisons or ratings
-> of Acconeer's software, and they must not be published or used as such. Every report
-> repeats this rule in its `notice` field.
+> **Kept out of the repository.** The values are measured through Acconeer's firmware (the
+> stock Exploration Server) or through RSS in our own `xm125-fw`. Acconeer's license forbids
+> disclosing performance benchmark results of its software, so the reports stay on the bench
+> machine (`*.json` here is ignored by git). They are used locally to check and tune our own
+> implementation, for example the M10 compensation work. Every report repeats this in its
+> `notice` field.
 
 ## Files
 
 One JSON file per run, named `<UTC date>T<hhmmss>Z-<mode>.json`, for example
 `2026-12-02T101112Z-distance-bias.json`. A second run of the same mode in the same second
-gets a suffix (`-2`, `-3`, …); the tool never overwrites a report, also not with `--out`. Commit the files that matter with the change that
-uses them; a note in the commit body says what the setup was.
+gets a suffix (`-2`, `-3`, …); the tool never overwrites a report, also not with `--out`.
+Do not commit the reports; describe in a commit only what a change was checked against.
 
 Each file has these top-level keys:
 
