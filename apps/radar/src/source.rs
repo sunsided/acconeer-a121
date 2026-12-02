@@ -1,4 +1,4 @@
-//! Frame sources: a live Exploration Server or a recording.
+//! Frame sources: a live Exploration Server, two of them as one session, or a recording.
 
 use std::net::TcpStream;
 use std::path::Path;
@@ -14,6 +14,9 @@ use crate::detector::{DetectorSetup, Mode};
 use crate::record::{self, Recording};
 
 mod calibration;
+mod dual;
+
+pub use dual::DualSource;
 
 /// Tick rate of the XM125 Exploration Server. Used if the server does not report one.
 const DEFAULT_TICKS_PER_SECOND: u32 = 1000;

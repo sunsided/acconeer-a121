@@ -8,6 +8,7 @@
 //! flowchart LR
 //!     Live[LiveSource: Exploration Server] --> Session
 //!     Replay[ReplaySource: recording file] --> Session
+//!     Dual[DualSource: two boards, paired by host time] --> Session
 //!     Session -- frames --> Recorder
 //!     Session -- frames --> Pipeline
 //!     Session -- frames --> Detector[DetectorRunner]
@@ -38,5 +39,5 @@ pub use error::Error;
 pub use pipeline::{Pipeline, PipelineConfig, Target, View};
 pub use session::{Command, Event, Session};
 pub use source::{
-    Frames, LiveSource, ReplaySource, SensorFrame, SessionFrames, Setup, Source,
+    DualSource, Frames, LiveSource, ReplaySource, SensorFrame, SessionFrames, Setup, Source,
 };
