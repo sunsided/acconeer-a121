@@ -150,6 +150,9 @@ Press RESET to start it. There is no defmt log this way; use the UART log
 task xfw:run        # probe-rs, chip STM32L431CBYx, prints the defmt log
 ```
 
+The ribbon cable alone is the setup in use since 2026-12-02; the jumper wires were only
+needed to find the faults (see `docs/DIARY.md`, "SWD on the XE125").
+
 SWD wiring (STLINK-V3SET, checked on 2026-12-02): the STDC14-to-MIPI10 ribbon from the
 ST-LINK **module's own** STDC14 socket (not the MB1440 adapter board) to the XE125 10-pin
 1.27 mm header, red stripe on pin 1 (the pin with 3.3 V). In the wrong orientation the probe
