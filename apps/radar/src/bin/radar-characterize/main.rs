@@ -1,0 +1,47 @@
+//! Hardware-in-the-loop characterization of the A121 (roadmap M9).
+//!
+//! Measures distance bias, phase noise, SNR, calibration repeatability or frame timing
+//! on a live Exploration Server or a recording, and writes a dated JSON report to
+//! `docs/characterization/`. The reports are references for our own implementation, not
+//! benchmarks of Acconeer software.
+#![forbid(unsafe_code)]
+
+use clap::{CommandFactory, FromArgMatches, Parser};
+use radar::characterize::{self, Measure, Options};
+use radar::cli::SourceArgs;
+
+/// Command line options.
+#[derive(Debug, Parser)]
+#[command(
+    version,
+    about = "Characterizes the A121 on the bench and writes a JSON report (a reference, not a benchmark)"
+)]
+struct Args {
+    /// Source and recording options.
+    #[command(flatten)]
+    source: SourceArgs,
+    /// Options of all measurements.
+    #[command(flatten)]
+    options: Options,
+    /// The measurement.
+    #[command(subcommand)]
+    measure: Measure,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // The fine-step distance preset suits a reflector better than the range-Doppler default.
+    let matches = Args::command()
+        .mut_arg("preset", |arg| arg.default_value("distance"))
+        .get_matches();
+    let args = Args::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+
+    let mut source = characterize::open(&args.source)?;
+    eprintln!("{}: measuring {} …", source.describe(), args.measure.name());
+    let report = characterize::run(&mut *source, &args.source, &args.measure, &args.options)?;
+    let path = report.save(args.options.out.as_deref())?;
+
+    println!("{}", serde_json::to_string_pretty(&report.measurement)?);
+    eprintln!("report written to {}", path.display());
+
+    Ok(())
+}

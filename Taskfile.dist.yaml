@@ -140,6 +140,28 @@ tasks:
     cmds:
       - cargo run --release -p radar --bin radar-gui -- --replay {{.FILE}} {{.CLI_ARGS}}
 
+  characterize:
+    desc: "Needs hardware: characterize the sensor on the bench (PORT=/dev/ttyUSB0, measurement and options after --)"
+    summary: |
+      Runs radar-characterize on a live Exploration Server and writes a dated JSON report
+      to docs/characterization/. Pass the measurement and its options after --, for example:
+
+        task characterize -- distance-bias --reference-m 1.00 --note "metal plate"
+        task characterize -- phase-noise --distance-m 1.0 --frames 500
+        task characterize -- snr --distance-m 1.0
+        task characterize -- calibration-repeatability --runs 10 --distance-m 1.0
+        task characterize -- timing --frames 1000
+
+      The reports are references for our implementation, not benchmarks of Acconeer
+      software. See docs/characterization/README.md.
+    preconditions:
+      - sh: command -v cargo
+        msg: "cargo not found — install Rust from https://rustup.rs/"
+      - sh: test -e "{{.PORT}}"
+        msg: "{{.PORT}} not found — connect the XE125 over USB or set PORT=/dev/ttyACM0"
+    cmds:
+      - cargo run --release -p radar --bin radar-characterize -- --port {{.PORT}} {{.CLI_ARGS}}
+
   flash:
     desc: Flash an XM125 firmware image from the Acconeer SDK (APP=exploration-server|distance|presence|breathing|cargo, PORT=/dev/ttyUSB0)
     summary: |

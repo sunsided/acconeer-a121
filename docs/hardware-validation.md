@@ -173,6 +173,36 @@ Presence detector (`a121_rss::presence`): no firmware uses it yet. Add a feature
 - [ ] The depthwise scores have `num_points` values from the metadata.
 - [ ] `calibration_needed`: calibrate the sensor and prepare again; results continue.
 
+### Characterization (M9)
+
+Firmware: stock Exploration Server (`task flash APP=exploration-server`), or
+`firmware/xm125-fw` with `--firmware xm125-fw`. Each run writes a dated JSON report to
+`docs/characterization/` (see its README). The reports are references for our own
+implementation, not benchmarks (see the note at the top). Use a flat reflector (metal
+plate, or a book in foil) on a fixed mount, measure its distance from the sensor front
+with a tape, and keep people out of the beam. Add a `--note` with the reflector, mount and
+room. The default preset is `distance` (0.2 m to 3.2 m, 20 Hz); add
+`--preset distance-detector` to `distance-bias` to also run the native distance detector.
+
+- [ ] HIL tests first (reflector at 1 m, or set `A121_REFLECTOR_M`):
+  `A121_PORT=/dev/ttyUSB0 cargo test -p radar --test characterize_hardware -- --ignored --test-threads=1`.
+- [ ] Distance bias at 0.50 m, 1.00 m and 2.00 m, with the profile peak and the detector:
+  `task characterize -- distance-bias --reference-m 1.00 --frames 200` and
+  `task characterize -- --preset distance-detector distance-bias --reference-m 1.00`.
+- [ ] Phase noise at 1 m, short and long: `task characterize -- phase-noise --distance-m 1.0 --frames 200`,
+  then `--frames 2000` (the long run includes drift).
+- [ ] SNR at 0.5 m, 1 m and 2 m: `task characterize -- snr --distance-m 1.0`.
+- [ ] Calibration repeatability, cold start and warm: `task characterize -- calibration-repeatability --runs 10 --distance-m 1.0 --frames 20`.
+- [ ] Frame timing: `task characterize -- timing --frames 1000`. Repeat with
+  `--preset range-doppler` and over TCP (`--tcp <address>` with `cargo run`, see below).
+- [ ] Temperature drift: repeat `distance-bias` and `phase-noise` from a cold start and
+  after 30 min of streaming; the reports hold the temperature of each run.
+
+Over TCP or on a recording, call the binary directly:
+`cargo run --release -p radar --bin radar-characterize -- --tcp 192.168.1.10:6110 timing`,
+or `-- --replay file.a121rec snr --distance-m 1.0` (a replay plays once and cannot
+calibrate again).
+
 ### `xm125-fw` (#11)
 
 Firmware: `firmware/xm125-fw` (replaces the stock firmware). Flashed over the UART ROM
