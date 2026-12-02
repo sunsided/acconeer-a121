@@ -299,3 +299,35 @@ or traced for this beyond the guide section listed in the UART log entry above.
   raw value as bpm; the header states no unit. Nothing was copied.
 - Decision: the hardware wins. `xm125` 0.4.0 reads the register as whole breaths per minute
   (`BreathingResult::rate_bpm`, `rate()`), and the register docs note the guide's statement.
+
+### 2026-12-02: license review and follow-ups
+
+A structured first assessment of Acconeer's "Limited License Agreement" (LLA) was made with
+an AI legal-analysis skill; it is not legal advice. The LLA text was read from Acconeer's
+public page (`developer.acconeer.com/software-license-agreement/`).
+
+- **Which SDK files the LLA covers.** The example and integration sources in the SDK
+  (`Src/integration/*.c`, `Src/*.c`, the `example_*` and `ref_app_*` headers) carry the
+  **BSD 3-Clause** license (`LICENSES/license_acconeer.txt`), which the LLA ranks above
+  itself (section 6). The integration sources read for the `xm125-fw` UART behavior (see
+  the `xm125-fw` entry) are therefore open source. The core API headers (`acc_*.h`, the
+  `*_reg_protocol.h` register protocols), the RSS libraries and the PDF documentation are
+  "All rights reserved" and fall under the LLA.
+- **Decisions taken:**
+  - `a121-rss` and `xm125-fw` are licensed `MIT OR Apache-2.0` only, without the EUPL, because
+    they link the RSS library and section 6 forbids combining it so that it becomes subject to
+    open-source terms.
+  - The repository publishes no performance figures of Acconeer software (section 2 forbids
+    disclosing benchmark results). `docs/hardware-validation.md` keeps our own values, exptool
+    values and bench values (tape measure, counted breaths), and only says whether Acconeer's
+    firmware works and whether our implementation matches it. The four characterization
+    reports measured through the stock firmware were removed from the repository;
+    `docs/characterization/*.json` is now ignored by git.
+- **Check of the register maps:** a scripted comparison of 601 comment lines of 45 characters
+  or more from the licensed headers (the register protocols, `acc_rss_a121.h`,
+  `acc_detector_*.h`, `acc_config.h`) against all crate sources and docs found no copied
+  text. The register maps contain only facts (addresses, fields, values).
+- **Native A121 driver (M11):** stays gated. Besides copyright, the LLA forbids using the
+  licensed materials to create a product that competes with them (section 2), the A121
+  register interface is not public, and no patent license is granted. A written check by a
+  lawyer for Swedish/EU licensing and competition law comes first.

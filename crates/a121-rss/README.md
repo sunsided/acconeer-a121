@@ -88,3 +88,9 @@ loop {
 
 Not yet covered: the frame, metadata and sensor config inside the detector results,
 several sensors on one board, and the 16-bit SPI transfer of the HAL.
+
+## License
+
+`MIT OR Apache-2.0` only. Unlike the rest of the repository, this code is not offered under the
+EUPL: it links Acconeer's RSS library, and Acconeer's license forbids combining the library so
+that it becomes subject to open-source terms such as a copyleft license.

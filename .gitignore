@@ -8,3 +8,5 @@ textual.log
 *.log
 # Radar recordings
 *.a121rec
+# Characterization reports measured through Acconeer software (license: no published benchmarks)
+/docs/characterization/*.json

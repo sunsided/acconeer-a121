@@ -4,8 +4,8 @@
 //! [`Report`]. The report goes to a dated JSON file under `docs/characterization/`.
 //! The numeric work is in [`analysis`]; this module only collects frames.
 //!
-//! The results are references for our own implementation. They are never benchmarks or
-//! comparisons of Acconeer software.
+//! The results are measured through Acconeer software, so they are for local use with our
+//! own implementation only: never published or committed, and never benchmarks.
 //!
 //! ```mermaid
 //! flowchart LR
@@ -42,8 +42,8 @@ pub const FORMAT: &str = "a121-characterization";
 pub const VERSION: u32 = 1;
 
 /// The rule that every report repeats.
-pub const NOTICE: &str = "Reference data for our own implementation. Not a benchmark or \
-                      comparison of Acconeer software; do not publish it as one.";
+pub const NOTICE: &str = "Measured through Acconeer software, for local use with our own \
+                      implementation only. Not a benchmark; do not publish or commit it.";
 
 /// Default directory of the reports, relative to the working directory.
 pub const DEFAULT_DIR: &str = "docs/characterization";

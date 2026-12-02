@@ -15,8 +15,11 @@ and a reference; native Rust algorithms are the core.
 - No disassembly or decompilation of Acconeer software, and no algorithms derived from the
   RSS libraries. Native algorithms are ported only from acconeer-python-exploration
   (Clear BSD license, SPDX `BSD-3-Clause-Clear`), with attribution, and golden-tested against it.
-- Measurements of Acconeer's firmware are references for our implementation, never
-  published as benchmarks or comparisons.
+- No performance figures of Acconeer software are published (its license forbids disclosing
+  benchmark results). The repository records only our own values and whether our
+  implementation matches the stock firmware; characterization reports stay local.
+- `a121-rss` and `xm125-fw` link the RSS library and are licensed `MIT OR Apache-2.0` only
+  (no copyleft), so the library never becomes subject to open-source terms (license § 6).
 - Every change that uses SDK material adds a dated entry to `DIARY.md`.
 
 ## Layers
@@ -54,12 +57,13 @@ Measurable ground truth instead of guesses. Ignored-by-default HIL tests and a
 characterization command over the Exploration Server or `xm125-fw`: distance bias against
 a tape-measured reflector, phase noise, SNR, calibration repeatability over many
 calibrations, temperature drift, acquisition latency and frame timing, power if a meter is
-available. Results go to `docs/characterization/` as dated data with setup notes, as
-references for our implementation only.
+available. The reports are dated JSON with setup notes. They are measured through
+Acconeer's firmware, so they stay on the bench machine and are not committed.
 
 Status: the tooling is done. `radar-characterize` (`task characterize`) measures distance
 bias, phase noise, SNR, calibration repeatability and frame timing, with the temperature
-of every run, and writes dated JSON reports to [`characterization/`](characterization/).
+of every run, and writes dated JSON reports to `docs/characterization/`, which git ignores
+(see [`characterization/README.md`](characterization/README.md)).
 Ignored-by-default HIL tests are in `apps/radar/tests/characterize_hardware.rs`. The bench
 measurements are pending (see [`hardware-validation.md`](hardware-validation.md)).
 Power is not measured yet.
