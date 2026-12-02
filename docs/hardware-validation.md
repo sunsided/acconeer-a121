@@ -216,9 +216,6 @@ bootloader (DFU), because SWD did not attach (see below); there is no defmt log 
 The firmware also logs over the host UART as Exploration protocol log messages; the `dump`
 example prints them as `log` lines.
 
-- [ ] SWD: the XE125's 10-pin 1.27 mm header did not answer an STLINK-V3SET (STDC14 to MIPI10
-  cable). The probe read 0.66 V target voltage with the board on, so the header's VTref pin
-  seems unpowered or the cable sits wrong. Needed for `task xfw:run` and the defmt log.
 - [ ] A setup with 4 subsweeps and a large frame (near 4095 points) prepares; a too large one
   gives a `buffer too small` error message (and an `ERROR` log line of module
   `exploration_server`), and the next setup works.
@@ -234,6 +231,12 @@ example prints them as `log` lines.
 
 ## Done
 
+- 2026-12-02, SWD over the ribbon alone: with `xm125-fw` running, the STM32 still answers after
+  removing the SWDIO and then the SWCLK jumpers. The STDC14-to-MIPI10 ribbon on the ST-LINK
+  module's socket carries SWD, and after removing the GND and NRST jumpers too, SWD and
+  `--connect-under-reset` still work, so it carries NRST as well. The earlier failures came
+  from the adapter-board socket, the plug orientation and the stock firmware, which does not
+  answer on SWD. This resolves the former pending SWD item.
 - 2026-12-02, PR #29 firmware (UART log, reset-catch fix) flashed over SWD: two `dump` runs in
   a row (two UART-break resets) both connected without clearing DEMCR by hand, and the log
   arrived over the UART between the frames (`xm125-fw` startup and sizes, then
