@@ -19,10 +19,10 @@ tasks:
       - cargo build --workspace --all-targets
 
   test:
-    desc: Run all tests, including doctests (pass extra args after --)
+    desc: Run all tests with all features, including doctests (pass extra args after --)
     preconditions: *cargo
     cmds:
-      - cargo test --workspace {{.CLI_ARGS}}
+      - cargo test --workspace --all-features {{.CLI_ARGS}}
 
   fmt:
     desc: Format all code
@@ -38,10 +38,46 @@ tasks:
       - cargo fmt --all -- --check
 
   lint:
-    desc: Run pedantic clippy, warnings are errors
+    desc: Run all linters (clippy, separator ban, typos)
+    cmds:
+      - task: lint:clippy
+      - task: lint:separators
+      - task: lint:typos
+
+  lint:clippy:
+    desc: Run pedantic clippy with all features, warnings are errors
     preconditions: *cargo
     cmds:
-      - cargo clippy --workspace --all-targets -- -D warnings
+      - cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+  lint:separators:
+    desc: Fail on `// ----` style separator comments (split the file into modules instead)
+    cmds:
+      - "! grep -rnE --include='*.rs' --exclude-dir=target --exclude-dir=.git '^[[:space:]]*//+[[:space:]]*[-=*#~_/]{4,}' ."
+
+  lint:typos:
+    desc: Spell-check code and docs
+    preconditions:
+      - sh: command -v typos
+        msg: "typos not found — cargo install --locked typos-cli"
+    cmds:
+      - typos
+
+  lint:reuse:
+    desc: Check REUSE compliance (license and copyright of every file)
+    preconditions: &uvx
+      - sh: command -v uvx
+        msg: "uvx not found — https://docs.astral.sh/uv/getting-started/installation/"
+    cmds:
+      - uvx reuse lint
+
+  lint:actions:
+    desc: Lint GitHub Actions workflows (actionlint + zizmor)
+    preconditions: *uvx
+    cmds:
+      # Run through uvx, not a local install: the snap build cannot read repos outside $HOME.
+      - uvx --from actionlint-py actionlint
+      - uvx zizmor .github/
 
   lint:fix:
     desc: Apply clippy fixes
@@ -51,12 +87,13 @@ tasks:
       - cargo clippy --workspace --all-targets --fix --allow-dirty --allow-staged
 
   docs:
-    desc: Build docs, private items included, warnings are errors
+    desc: Build docs with all features, private items included, warnings are errors
+    aliases: [doc]
     preconditions: *cargo
     env:
       RUSTDOCFLAGS: -D warnings
     cmds:
-      - cargo doc --workspace --no-deps --document-private-items
+      - cargo doc --workspace --all-features --no-deps --document-private-items
 
   docs:open:
     desc: Build and open docs
@@ -74,6 +111,22 @@ tasks:
     cmds:
       - cargo clippy -p a121-dsp --no-default-features --target thumbv7em-none-eabihf -- -D warnings
 
+  deny:
+    desc: Check advisories, licenses, bans and sources
+    preconditions:
+      - sh: cargo deny --version
+        msg: "cargo-deny not found — cargo install --locked cargo-deny"
+    cmds:
+      - cargo deny --all-features check
+
+  msrv:
+    desc: Check every published crate on its declared rust-version
+    preconditions:
+      - sh: cargo hack --version
+        msg: "cargo-hack not found — cargo install --locked cargo-hack"
+    cmds:
+      - cargo hack check --rust-version --workspace --all-targets --ignore-private
+
   check:
     desc: Run all static checks (format, lint, docs, no_std DSP)
     cmds:
@@ -83,10 +136,16 @@ tasks:
       - task: dsp:nostd
 
   ci:
-    desc: Run the full CI sequence (checks, then tests)
+    desc: Run the CI checks locally (mirrors .github/workflows/ci.yml and actions-lint.yml)
     cmds:
       - task: check
       - task: test
+      - task: deny
+      - task: msrv
+      - task: lint:reuse
+      - task: lint:actions
+      - task: fw:check
+      - task: xfw:check
 
   run:dump:
     desc: Stream frames from the Exploration Server (PORT=/dev/ttyUSB0 FRAMES=20)
@@ -202,6 +261,19 @@ tasks:
     cmds:
       - cargo build --release {{.CLI_ARGS}}
 
+  fw:check:
+    desc: Check the MKR firmware (format, clippy for each I²C application, release build)
+    dir: firmware/mkr-xm125
+    preconditions:
+      - sh: rustup target list --installed | grep -q thumbv6m-none-eabi
+        msg: "thumbv6m-none-eabi missing — rustup target add thumbv6m-none-eabi"
+    cmds:
+      - cargo fmt --check
+      # The features select the I²C application and exclude each other.
+      - for: ['', presence, breathing, cargo]
+        cmd: cargo clippy --features "{{.ITEM}}" -- -D warnings
+      - cargo build --release
+
   fw:run:
     desc: Flash the MKR firmware through the CMSIS-DAP probe and stream its defmt log (-- --features presence|breathing|cargo for the other apps)
     dir: firmware/mkr-xm125
@@ -233,6 +305,15 @@ tasks:
     cmds:
       - >-
         cargo test --lib --target "$(rustc -vV | sed -n 's/^host: //p')"
+
+  xfw:check:
+    desc: Check the host-side XM125 firmware library (format, clippy, tests; no SDK needed)
+    dir: firmware/xm125-fw
+    cmds:
+      - cargo fmt --check
+      - >-
+        cargo clippy --lib --tests --target "$(rustc -vV | sed -n 's/^host: //p')" -- -D warnings
+      - task: xfw:test
 
   xfw:run:
     desc: "Needs hardware: flash the XM125 firmware over SWD and stream its defmt log (restore with task flash APP=exploration-server)"
