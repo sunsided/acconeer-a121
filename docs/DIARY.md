@@ -331,3 +331,34 @@ public page (`developer.acconeer.com/software-license-agreement/`).
   licensed materials to create a product that competes with them (section 2), the A121
   register interface is not public, and no patent license is granted. A written check by a
   lawyer for Swedish/EU licensing and competition law comes first.
+
+### 2026-12-02: compensation techniques in native DSP (M10)
+
+New module `crates/a121-dsp/src/compensation.rs` (Clear BSD port, listed in `REUSE.toml`).
+Sources, all public:
+
+- exptool 7.18.2 wheel from PyPI (`acconeer_exptool-7.18.2-py3-none-any.whl`), files
+  read: `a121/algo/_utils.py` (`get_temperature_adjustment_factors`,
+  `get_distance_offset`, `calculate_loopback_peak_location`),
+  `a121/algo/distance/_processors.py` (close range: loopback angle,
+  `_apply_phase_jitter_compensation`, `PHASE_JITTER_RESTART_STD`),
+  `a121/algo/vibration/_processor.py` (loopback phase correction of the low frequency
+  enhancement), `a121/algo/obstacle/_detector.py` (offset calibration with loopback),
+  `a121/_core/entities/configs/subsweep_config.py` (docstrings of `enable_loopback`,
+  `phase_enhancement`, `iq_imbalance_compensation`) and
+  `a121/_core/communication/exploration_protocol/_no_iq_imb_comp.py` (only drops the IQ
+  imbalance key for old servers; no algorithm).
+- Acconeer's public handbook page "Loopback"
+  (`docs.acconeer.com/en/latest/radar_data_and_control/a121/in_depth_topics/loopback.html`):
+  what loopback is, its use as distance offset and phase-jitter reference, and the
+  descriptions of phase enhancement and IQ imbalance compensation.
+
+Most of it was already ported with the distance detector; the module gathers it and the
+distance processor and vibration app now call it. New: `CoherentBackground` averages
+several leakage frames, each rotated to the first frame's loopback phases (exptool records
+one frame; with one frame the result is the same). The handbook describes IQ imbalance
+compensation and phase enhancement only in words, without a model or coefficients, and
+both run in the sensor software behind config flags. They were not implemented and not
+derived from RSS. Golden data: `tests/fixtures/compensation.py` runs exptool on synthetic
+frames. No SDK header, library or PDF was used; no RSS output was compared; no hardware
+was used.

@@ -207,6 +207,25 @@ Over TCP or on a recording, call the binary directly:
 or `-- --replay file.a121rec snr --distance-m 1.0` (a replay plays once and cannot
 calibrate again).
 
+### Compensation techniques (M10)
+
+Firmware: stock Exploration Server on the XE125. No preset or tool drives these yet: each
+needs a recording (`--record`) of a session with a one-point loopback subsweep before a
+regular subsweep starting near 0 m (the close range layout of the distance detector), and
+an ignored-by-default test that replays it through `a121_dsp::compensation`. Record only
+our own values.
+
+- [ ] Loopback phase reference: with a still scene, the loopback phase changes between
+  frames; after `compensation::subtract_leakage` with the first frame as leakage, the
+  residual of the regular subsweep is near the tx-off noise level.
+- [ ] `CoherentBackground` over 1, 10 and 50 still frames: the residual power falls as
+  frames are added, and stays low after a sensor restart (new phase jitter).
+- [ ] Close range: the native distance detector with `close_range_leakage_cancellation`
+  finds a reflector at 5 cm, 8 cm and 10 cm (tape).
+- [ ] Temperature factors: the mean amplitude of a fixed reflector at two sensor
+  temperatures (cold start, after 30 min) against `temperature_adjustment_factors`; feeds
+  the M9 tables.
+
 ### `xm125-fw` (#11)
 
 Firmware: `firmware/xm125-fw` (replaces the stock firmware). Flashed over the UART ROM

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `compensation`: temperature factors, the loopback distance offset, the loopback phase
+  reference, phase-jitter compensation of the direct leakage, and `CoherentBackground`, a
+  coherent background estimator and subtractor for sweep-major frames. Ports of exptool
+  7.18.2, golden-tested against it. The distance processor and the vibration app use it.
+
 ## 0.2.0 (2026-12-02)
 
 ### Breaking
