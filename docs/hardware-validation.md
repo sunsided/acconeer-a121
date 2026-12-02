@@ -234,6 +234,12 @@ example prints them as `log` lines.
 
 ## Done
 
+- 2026-12-02, I²C cargo app (`i2c_example_cargo.bin`, MKR `--features cargo`, 10 ft container,
+  presence on), flat target at about 88 cm: the driver configures and alternates utilization
+  and presence measurements. Distance 862–869 mm in every utilization result, fill level
+  2130–2137 mm (71 %); fill level plus distance is always 2999 mm, so the module uses about
+  3.0 m per 10 ft, not 3048 mm (the simulator now uses 3000 mm). Presence was mostly `false`
+  and `true` four times (inter score up to 7460) while a person moved in the second half.
 - 2026-12-02, I²C breathing app (`task flash APP=breathing` equivalent, MKR `--features breathing`):
   the driver configures 300..1500 mm and starts the app; the state machine runs through `Init`,
   `DetermineDistance` and `EstimateBreathingRate`. With nobody or two people in front it stays
