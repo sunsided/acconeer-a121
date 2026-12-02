@@ -27,12 +27,13 @@ cargo build -p a121-rss --target thumbv7em-none-eabihf
 ```
 
 The build script runs bindgen (needs libclang) on the SDK headers at build time, writes
-the bindings to `OUT_DIR`, and links `libacconeer_a121.a`. Nothing from the SDK goes into
-the repository.
+the bindings to `OUT_DIR`, and links `libacc_detector_distance_a121.a`,
+`libacc_detector_presence_a121.a` and `libacconeer_a121.a`. The linker takes only the
+parts that the firmware calls. Nothing from the SDK goes into the repository.
 
 Without `ACCONEER_SDK_DIR`, on docs.rs, or for a non-ARM target, the crate builds
-without the SDK: only `SensorPins`, `Calibration` storage, `AlignedBuffer` and `Error`
-exist. `cargo check --workspace` and `cargo doc` therefore work on any machine.
+without the SDK: only `SensorPins`, `Calibration` storage, `AlignedBuffer`, `Error`, and
+the detector configs, calibration storage and result types exist. `cargo check --workspace` and `cargo doc` therefore work on any machine.
 
 ## Use
 
@@ -58,5 +59,32 @@ loop {
   `Rss::buffer_size(&config)` bytes.
 - Feature `async`: `wait_for_interrupt_async` with `embedded-hal-async`.
 
-Not yet covered: the distance and presence detector libraries, several sensors on one
-board, and the 16-bit SPI transfer of the HAL.
+## Detectors
+
+`distance::Detector` and `presence::Detector` wrap Acconeer's detector libraries. They
+drive a `Sensor` in the `Idle` state. A `None` field of `distance::Config` or
+`presence::Config` keeps the library default.
+
+```rust,ignore
+let config = distance::Config { start_m: Some(0.25), end_m: Some(3.0), ..Default::default() };
+let mut detector = distance::Detector::new(&rss, &config)?;     // buffer: detector.buffer_size()
+let sensor_cal = sensor.calibrate(buffer.as_mut_slice(), 2000)?;
+let mut detector_cal = detector.calibrate(&mut sensor, &sensor_cal, buffer.as_mut_slice(), 2000)?;
+
+loop {
+    let result = detector.measure(&mut sensor, &sensor_cal, &mut detector_cal, buffer.as_mut_slice(), 2000)?;
+    // result.reflectors: distance and strength, up to 10
+}
+```
+
+- `distance::DetectorCalibration` stores the detector calibration as bytes (a static part
+  of `static_calibration_size()` bytes and an 8-byte dynamic part).
+- `presence::Detector`: `prepare` once (and after each sensor calibration), then
+  `measure` per frame. The depthwise scores of the result lie in the buffer.
+- The detector libraries call `cabsf` and `cexpf`. The crate defines them with `libm`,
+  because bare-metal Rust has no C library. Do not link a second C library that defines
+  them.
+- Not run on hardware yet; see `docs/hardware-validation.md`.
+
+Not yet covered: the frame, metadata and sensor config inside the detector results,
+several sensors on one board, and the 16-bit SPI transfer of the HAL.

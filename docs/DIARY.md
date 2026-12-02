@@ -189,3 +189,47 @@ it was part of that agent's written task.
   (`i2c_ref_app_breathing.bin`, `i2c_example_cargo.bin` or any other) took place. Neither
   app has been flashed or run on hardware yet; the bench checks are listed in
   `docs/hardware-validation.md`.
+
+### 2026-12-02: `a121-rss` distance and presence detector wrappers (M2 follow-up)
+
+- SDK files read for this change, and no others:
+  - `Inc/acc_detector_distance.h`, `Inc/acc_detector_distance_definitions.h` and
+    `Inc/acc_detector_presence.h`, completely. They are the published API of the two
+    detector libraries.
+  - `Src/examples/getting_started/example_detector_distance.c` (completely) and
+    `Src/examples/getting_started/example_detector_presence.c` (the main loop and the
+    calibration helper, about lines 100 to 330), only for the call order.
+  - The `#include` lines of the three headers, and five lines of
+    `Inc/acc_definitions_a121.h` (the profile enum values, found with `grep`). The other
+    headers that the detector headers include were already part of the bindgen input
+    of #8 and were not read again.
+  - File names in `Inc/`, `lib/` and `Src/` (directory listings), to find the headers, the
+    library names and the examples.
+- Facts taken: the function, type and constant names (bindgen generates the bindings from
+  the three headers at build time; they are not stored); the fields of the distance
+  result, the presence result and the presence metadata; the enum values of the threshold
+  method, the peak sorting and the reflector shape; the size of the dynamic calibration
+  result (8 bytes) and the limit of 10 distances; the parameter ranges that the headers
+  state (signal quality -10 to 35 dB, threshold sensitivity 0 to 1, at least 6 sweeps per
+  frame, a positive frame rate, a presence timeout of 0 to 30 s).
+- Call order taken from the examples, implemented in own Rust code: distance: create the
+  config and set it, create the detector, get the buffer and static calibration sizes,
+  calibrate the sensor, calibrate the detector in steps with interrupt waits; for each
+  result, repeat prepare, measure, wait, read and process until a result is available; on
+  `calibration_needed`, calibrate the sensor and update the detector calibration.
+  Presence: create the config and the detector (with its metadata), get the buffer size,
+  calibrate the sensor, prepare once, then measure, wait, read and process per frame; on
+  `calibration_needed`, calibrate the sensor and prepare again.
+- Not taken: header comments and example code, including the example presets. The config
+  types keep `None` for the library defaults, so no default value was copied. All docs
+  are written in our own words. The 0.25 m to 3 m range of the firmware demo is the range
+  of the radar apps' existing `distance-detector` preset.
+- `libacc_detector_distance_a121.a` and `libacc_detector_presence_a121.a` are linked
+  unchanged, before `libacconeer_a121.a`. The first link of the distance detector (the
+  `xm125-fw` feature `rss-distance`) failed with two undefined symbols, `cabsf` and
+  `cexpf`: the C99 complex functions, which bare-metal Rust has no C library for. Only the
+  linker's own error message was used. `crates/a121-rss/src/ffi/complex.rs` defines
+  them from their C99 definitions with `libm`. No symbol table, disassembly or other
+  inspection of the libraries took place.
+- Nothing from the SDK is committed. Nothing ran on hardware; the bench checks are in
+  `docs/hardware-validation.md`.

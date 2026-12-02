@@ -14,8 +14,17 @@
 //!
 //! Without the SDK, or for a host target, the crate builds without the `a121_rss_sdk` cfg.
 //! Then only the parts that do not call the library are available: [`SensorPins`],
-//! [`Calibration`] storage, [`AlignedBuffer`] and [`Error`]. This keeps `cargo check` and
-//! `cargo doc` working on machines without the SDK.
+//! [`Calibration`] storage, [`AlignedBuffer`], [`Error`], and the configs, calibration
+//! storage and result types of the [`distance`] and [`presence`] detectors. This keeps
+//! `cargo check` and `cargo doc` working on machines without the SDK.
+//!
+//! # Detectors
+//!
+//! The [`distance`] and [`presence`] modules wrap Acconeer's detector libraries
+//! (`libacc_detector_distance_a121.a`, `libacc_detector_presence_a121.a`). Their
+//! `Detector` types drive a `Sensor` in the `Idle` state: the detector prepares the
+//! sensor with the settings it chose. The build links these libraries too; the linker
+//! takes only the parts that the firmware calls.
 //!
 //! # Memory
 //!
@@ -40,15 +49,19 @@
 //! ```
 #![no_std]
 
-#[cfg(a121_rss_sdk)]
 extern crate alloc;
 
 mod buffer;
 mod calibration;
 #[cfg(any(a121_rss_sdk, test))]
+mod complex_math;
+#[cfg(any(a121_rss_sdk, test))]
 mod config;
+mod detector_config;
+pub mod distance;
 mod error;
 mod pins;
+pub mod presence;
 
 #[cfg(a121_rss_sdk)]
 mod assembly_test;

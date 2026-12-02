@@ -9,7 +9,6 @@ use core::ffi::CStr;
 use core::marker::PhantomData;
 use core::ptr::NonNull;
 
-use a121::iq::IQ_BYTES;
 use a121::metadata::SubsweepValues;
 use a121::{IdleState, Iq, Metadata, Prf, Profile, ResultInfo, SensorConfig, SubsweepConfig};
 
@@ -17,6 +16,10 @@ use crate::buffer::checked_len;
 use crate::config::{self, ConfigSink};
 use crate::hal::{self, LogLevel};
 use crate::{Calibration, Error, Operation};
+
+mod complex;
+pub(crate) mod distance;
+pub(crate) mod presence;
 
 /// The bindings that bindgen generates from the SDK headers.
 #[allow(
@@ -562,26 +565,38 @@ fn per_subsweep(values: &[u16], num_subsweeps: usize) -> SubsweepValues {
         .collect()
 }
 
+/// A plain value type for which every bit pattern is a valid value.
+///
+/// [`slice_in`] reads library output as slices of these types.
+pub(crate) trait Plain: Copy {}
+
+impl Plain for Iq {}
+
+impl Plain for f32 {}
+
 /// Returns the `len` IQ points at `frame` as a slice of `buffer`.
 ///
 /// Returns `None` if the points are not completely inside `buffer` or not aligned.
 fn frame_in(buffer: &[u8], frame: *const sys::acc_int16_complex_t, len: usize) -> Option<&[Iq]> {
-    let offset = frame.addr().checked_sub(buffer.as_ptr().addr())?;
-    let end = offset.checked_add(len.checked_mul(IQ_BYTES)?)?;
+    slice_in(buffer, frame.cast(), len)
+}
+
+/// Returns the `len` values at `ptr` as a slice of `buffer`.
+///
+/// Returns `None` if the values are not completely inside `buffer` or not aligned.
+pub(crate) fn slice_in<T: Plain>(buffer: &[u8], ptr: *const T, len: usize) -> Option<&[T]> {
+    let offset = ptr.addr().checked_sub(buffer.as_ptr().addr())?;
+    let end = offset.checked_add(len.checked_mul(size_of::<T>())?)?;
     let bytes = buffer.get(offset..end)?;
-    #[expect(
-        clippy::cast_ptr_alignment,
-        reason = "the alignment is checked on the next line"
-    )]
-    let points = bytes.as_ptr().cast::<Iq>();
-    if !points.is_aligned() {
+    let values = bytes.as_ptr().cast::<T>();
+    if !values.is_aligned() {
         return None;
     }
 
-    // SAFETY: `bytes` is inside `buffer` and holds `len * IQ_BYTES` bytes; `points` is
-    // aligned; `Iq` is `repr(C)` with two `i16` like `acc_int16_complex_t` (asserted above),
-    // so every bit pattern is a valid `Iq`.
-    Some(unsafe { core::slice::from_raw_parts(points, len) })
+    // SAFETY: `bytes` is inside `buffer` and holds `len * size_of::<T>()` bytes; `values`
+    // is aligned; `T` is `Plain`, so every bit pattern is a valid `T`. For `Iq`, the layout
+    // equals `acc_int16_complex_t` (asserted above).
+    Some(unsafe { core::slice::from_raw_parts(values, len) })
 }
 
 /// State of an assembly test after one step.

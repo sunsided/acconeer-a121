@@ -10,17 +10,26 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The SDK headers that declare the API this crate wraps.
-const HEADERS: [&str; 6] = [
+const HEADERS: [&str; 8] = [
     "acc_rss_a121.h",
     "acc_sensor.h",
     "acc_processing.h",
     "acc_config.h",
     "acc_config_subsweep.h",
     "acc_version.h",
+    "acc_detector_distance.h",
+    "acc_detector_presence.h",
 ];
 
 /// The static libraries to link, without the `lib` prefix and `.a` suffix.
-const LIBRARIES: [&str; 1] = ["acconeer_a121"];
+///
+/// The detector libraries call into the RSS library, so they come first: the linker
+/// resolves static libraries in order.
+const LIBRARIES: [&str; 3] = [
+    "acc_detector_distance_a121",
+    "acc_detector_presence_a121",
+    "acconeer_a121",
+];
 
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(a121_rss_sdk)");

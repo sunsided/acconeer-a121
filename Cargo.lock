@@ -37,6 +37,7 @@ dependencies = [
  "embedded-hal",
  "embedded-hal-async",
  "heapless",
+ "libm",
 ]
 
 [[package]]
