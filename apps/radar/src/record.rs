@@ -3,21 +3,26 @@
 //! A recording is one JSON header line followed by binary frame records:
 //!
 //! ```text
-//! {"format":"a121-recording","version":3,"session":{..},"metadata":{..},"ticks_per_second":1000,"detector":{..}}\n
+//! {"format":"a121-recording","version":4,"session":{..},"metadata":{..},"ticks_per_second":1000,"detector":{..}}\n
 //! record*: tick u32 | flags u8 | temperature i16 | points u32 | points × (re i16, im i16)
 //! ```
 //!
 //! All integers are little endian. Flag bits: 0 = data saturated, 1 = frame delayed,
 //! 2 = calibration needed.
 //!
-//! Version 3 writes one record per group for each measurement, in group order. Each record
-//! is the frame of the first sensor of its group. The optional `detector` key holds the
-//! detector config and, for the distance detector, its calibration context, so a replay
+//! Version 4 writes one record per sensor for each measurement: the groups in order, and
+//! in each group the sensors in the order of the session config. The session config gives
+//! the number of records, so a record has no sensor ID. The optional `detector` key holds
+//! the detector config and, for the distance detector, its calibration context, so a replay
 //! runs the same detector without a new calibration. The metadata belongs to the first
 //! sensor of the first group.
 //!
-//! shortcut: frames of other sensors in a group are not recorded; add a sensor index to
-//! the record when the views use more than one sensor.
+//! shortcut: the header holds the metadata of the first sensor only. Add the metadata of
+//! all sensors when a view needs the frame layout of the other sensors.
+//!
+//! Version 3 has the same header, but only one record per group: the frame of the first
+//! sensor of the group. The reader keeps only the first sensor of each group in the
+//! session config, so that the session matches the records.
 //!
 //! Version 2 is version 3 without the `detector` key. Its sessions have one group, so it
 //! has one record per measurement.
@@ -37,7 +42,8 @@ use a121::{Iq, Metadata, ResultInfo, SensorConfig, SessionConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{Error, Frames, Setup};
+use crate::source::{SensorFrame, SessionFrames};
+use crate::{Error, Setup};
 
 #[cfg(feature = "h5")]
 pub mod h5;
@@ -46,7 +52,10 @@ pub mod h5;
 const FORMAT: &str = "a121-recording";
 
 /// Current format version.
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
+
+/// Format version with the frame of the first sensor of each group only.
+const VERSION_FIRST_SENSORS: u32 = 3;
 
 /// Format version with one record per measurement and no detector.
 const VERSION_SINGLE_GROUP: u32 = 2;
@@ -71,13 +80,14 @@ pub trait Recording: Send {
     /// Returns the session setup of the recording.
     fn setup(&self) -> &Setup;
 
-    /// Reads the next measurement: one frame per group of the session.
+    /// Reads the next measurement: the frames of all sensors, in the group and sensor
+    /// order of the session.
     ///
     /// # Errors
     ///
     /// Returns [`Error::EndOfRecording`] after the last measurement, and format-specific
     /// errors for a bad file.
-    fn next_frames(&mut self) -> Result<Frames, Error>;
+    fn next_measurement(&mut self) -> Result<SessionFrames, Error>;
 
     /// Moves back to the first measurement.
     ///
@@ -176,15 +186,24 @@ impl From<SingleSensorSetup> for Setup {
     }
 }
 
-/// Decodes the setup of a header line of version 1, 2 or 3, and validates its session.
+/// Decodes the setup of a header line of version 1 to 4, and validates its session.
+///
+/// Versions 2 and 3 hold the first sensor of each group only, so their session keeps only
+/// that sensor.
 fn parse_setup(line: &[u8]) -> Result<Setup, Error> {
     let format_error = |e: serde_json::Error| Error::Format(e.to_string());
     let header: RawHeader = serde_json::from_slice(line).map_err(format_error)?;
     let rest = Value::Object(header.rest);
 
     let setup: Setup = match (header.format.as_str(), header.version) {
-        (FORMAT, VERSION | VERSION_SINGLE_GROUP) => {
-            serde_json::from_value(rest).map_err(format_error)?
+        (FORMAT, VERSION) => serde_json::from_value(rest).map_err(format_error)?,
+        (FORMAT, VERSION_FIRST_SENSORS | VERSION_SINGLE_GROUP) => {
+            let mut setup: Setup = serde_json::from_value(rest).map_err(format_error)?;
+            for group in &mut setup.session.groups {
+                group.truncate(1);
+            }
+
+            setup
         }
         (FORMAT, VERSION_SINGLE_SENSOR) => serde_json::from_value::<SingleSensorSetup>(rest)
             .map_err(format_error)?
@@ -208,6 +227,8 @@ fn parse_setup(line: &[u8]) -> Result<Setup, Error> {
 pub struct Recorder {
     /// Buffered output file.
     out: BufWriter<File>,
+    /// Number of sensors in each group of the session, in group order.
+    sensors: Vec<usize>,
 }
 
 impl Recorder {
@@ -227,17 +248,38 @@ impl Recorder {
         serde_json::to_writer(&mut out, &header).map_err(|e| Error::Format(e.to_string()))?;
         out.write_all(b"\n")?;
 
-        Ok(Self { out })
+        Ok(Self {
+            out,
+            sensors: setup
+                .session
+                .groups
+                .iter()
+                .map(|group| group.len())
+                .collect(),
+        })
     }
 
-    /// Appends one measurement: one record per group frame.
+    /// Appends one measurement: one record per sensor frame, in group and sensor order.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Io`] if a write fails, and [`Error::Format`] for frames with more
-    /// than 4096 points.
-    pub fn write(&mut self, frames: &[(ResultInfo, Vec<Iq>)]) -> Result<(), Error> {
-        for (info, data) in frames {
+    /// Returns [`Error::Format`] if the measurement does not have the groups and sensors
+    /// of the session, or a frame has more than 4096 points. Nothing is written then.
+    /// Returns [`Error::Io`] if a write fails.
+    pub fn write(&mut self, measurement: &[Vec<SensorFrame>]) -> Result<(), Error> {
+        let fits = measurement.len() == self.sensors.len()
+            && measurement
+                .iter()
+                .zip(&self.sensors)
+                .all(|(group, &sensors)| group.len() == sensors);
+
+        if !fits {
+            return Err(Error::Format(
+                "measurement does not match the session of the recording".into(),
+            ));
+        }
+
+        for (info, data) in measurement.iter().flatten() {
             self.write_frame(info, data)?;
         }
 
@@ -296,7 +338,7 @@ impl Reader {
     /// # Errors
     ///
     /// Returns [`Error::Io`] if the file cannot be read and [`Error::Format`] if the
-    /// header is not a valid version 1, 2 or 3 header, or its session config is not valid.
+    /// header is not a valid version 1 to 4 header, or its session config is not valid.
     ///
     /// # Panics
     ///
@@ -368,27 +410,36 @@ impl Recording for Reader {
         &self.setup
     }
 
-    /// Reads the next measurement: one frame per group of the session.
+    /// Reads the next measurement: one record per sensor of the session.
     ///
     /// # Errors
     ///
     /// Returns [`Error::EndOfRecording`] at the end of the file, [`Error::Format`] for a
-    /// bad or cut record or a measurement with missing groups, and [`Error::Io`] for read
+    /// bad or cut record or a measurement with missing sensors, and [`Error::Io`] for read
     /// errors.
-    fn next_frames(&mut self) -> Result<Frames, Error> {
-        let groups = self.setup.session.groups.len();
-        let mut frames = Vec::with_capacity(groups);
+    fn next_measurement(&mut self) -> Result<SessionFrames, Error> {
+        let shape: Vec<usize> = self.setup.session.groups.iter().map(|g| g.len()).collect();
+        let mut measurement = Vec::with_capacity(shape.len());
+        let mut first = true;
 
-        for _ in 0..groups {
-            match self.next_frame() {
-                Err(Error::EndOfRecording) if !frames.is_empty() => {
-                    return Err(Error::Format("measurement with missing groups".into()));
+        for sensors in shape {
+            let mut group = Vec::with_capacity(sensors);
+
+            for _ in 0..sensors {
+                match self.next_frame() {
+                    Err(Error::EndOfRecording) if !first => {
+                        return Err(Error::Format("measurement with missing sensors".into()));
+                    }
+                    frame => group.push(frame?),
                 }
-                frame => frames.push(frame?),
+
+                first = false;
             }
+
+            measurement.push(group);
         }
 
-        Ok(frames)
+        Ok(measurement)
     }
 
     /// Moves back to the first frame.
@@ -431,9 +482,9 @@ mod tests {
         let data = vec![Iq::new(1, -2), Iq::new(i16::MAX, i16::MIN)];
 
         let mut recorder = Recorder::create(&path, &setup).unwrap();
-        let frames = vec![(info, data.clone())];
-        recorder.write(&frames).unwrap();
-        recorder.write(&frames).unwrap();
+        let measurement = vec![vec![(info, data.clone())]];
+        recorder.write(&measurement).unwrap();
+        recorder.write(&measurement).unwrap();
         recorder.flush().unwrap();
         drop(recorder);
 
@@ -486,7 +537,7 @@ mod tests {
         let setup = Setup::offline(Preset::RangeDoppler.sensor_config().unwrap(), 1000);
         let mut header = serde_json::to_value(&Header {
             format: FORMAT.into(),
-            version: 4,
+            version: 5,
             setup,
         })
         .unwrap();
@@ -511,21 +562,131 @@ mod tests {
         setup.detector = Some(crate::detector::DetectorSetup::Speed {
             config: a121_dsp::speed::DetectorConfig::default(),
         });
-        let frames = vec![
-            (ResultInfo::default(), vec![Iq::new(1, 2)]),
-            (ResultInfo::default(), vec![Iq::new(3, 4), Iq::new(5, 6)]),
+        let measurement = vec![
+            vec![(ResultInfo::default(), vec![Iq::new(1, 2)])],
+            vec![(ResultInfo::default(), vec![Iq::new(3, 4), Iq::new(5, 6)])],
         ];
 
         let mut recorder = Recorder::create(&path, &setup).unwrap();
-        recorder.write(&frames).unwrap();
-        recorder.write(&frames[..1]).unwrap();
+        recorder.write(&measurement).unwrap();
+        // The recorder refuses a measurement that does not match the session.
+        assert!(matches!(
+            recorder.write(&measurement[..1]),
+            Err(Error::Format(_))
+        ));
+        // A cut file: the first group of a measurement only.
+        let (info, data) = &measurement[0][0];
+        recorder.write_frame(info, data).unwrap();
         recorder.flush().unwrap();
         drop(recorder);
 
         let mut reader = Reader::open(&path).unwrap();
         assert_eq!(reader.setup(), &setup);
-        assert_eq!(reader.next_frames().unwrap(), frames);
-        assert!(matches!(reader.next_frames(), Err(Error::Format(_))));
+        assert_eq!(reader.next_measurement().unwrap(), measurement);
+        assert!(matches!(reader.next_measurement(), Err(Error::Format(_))));
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Returns a setup with one group of sensors 1 and 2.
+    fn two_sensor_setup() -> Setup {
+        let mut setup = Setup::offline(Preset::RangeDoppler.sensor_config().unwrap(), 1000);
+        let mut second = setup.session.groups[0][0].clone();
+        second.sensor_id = 2;
+        setup.session.groups[0].push(second).unwrap();
+        setup
+    }
+
+    #[test]
+    fn round_trip_with_two_sensors() {
+        let dir = std::env::temp_dir().join(format!("radar-core-two-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("two.a121rec");
+
+        let setup = two_sensor_setup();
+        let sensor = |tick, value| {
+            (
+                ResultInfo {
+                    tick,
+                    ..ResultInfo::default()
+                },
+                vec![Iq::new(value, -value); usize::from(value.unsigned_abs())],
+            )
+        };
+        let measurements = [
+            vec![vec![sensor(1, 2), sensor(900, 3)]],
+            vec![vec![sensor(2, 4), sensor(901, 5)]],
+        ];
+
+        let mut recorder = Recorder::create(&path, &setup).unwrap();
+        for measurement in &measurements {
+            recorder.write(measurement).unwrap();
+        }
+        recorder.flush().unwrap();
+        drop(recorder);
+
+        let header = std::fs::read(&path).unwrap();
+        let line = header.split(|&b| b == b'\n').next().unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(line).unwrap()["version"], 4);
+
+        let mut replay = crate::ReplaySource::open(&path, false).unwrap();
+        assert_eq!(crate::Source::setup(&replay), &setup);
+        for measurement in &measurements {
+            assert_eq!(
+                &crate::Source::next_measurement(&mut replay).unwrap(),
+                measurement
+            );
+        }
+        assert!(matches!(
+            crate::Source::next_measurement(&mut replay),
+            Err(Error::EndOfRecording)
+        ));
+
+        // The pipeline and the detectors get the first sensor.
+        let mut reader = Reader::open(&path).unwrap();
+        let frames = crate::source::first_sensors(reader.next_measurement().unwrap()).unwrap();
+        assert_eq!(frames, [sensor(1, 2)]);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn reads_version_3_with_first_sensors_only() {
+        let dir = std::env::temp_dir().join(format!("radar-core-v3-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("v3.a121rec");
+
+        // A version 3 file of a two-sensor session holds the first sensor only.
+        let setup = two_sensor_setup();
+        let header = Header {
+            format: FORMAT.into(),
+            version: 3,
+            setup: setup.clone(),
+        };
+        let mut bytes = serde_json::to_vec(&header).unwrap();
+        bytes.push(b'\n');
+        bytes.extend_from_slice(&[7, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 5, 0, 0xfb, 0xff]);
+        bytes.extend_from_slice(&[8, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 6, 0, 0xfa, 0xff]);
+        std::fs::write(&path, bytes).unwrap();
+
+        let mut reader = Reader::open(&path).unwrap();
+        assert_eq!(reader.setup().session.groups[0].len(), 1);
+        assert_eq!(
+            reader.setup().session.groups[0][0],
+            setup.session.groups[0][0]
+        );
+        let first = reader.next_measurement().unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].len(), 1);
+        assert_eq!(
+            (first[0][0].0.tick, &first[0][0].1),
+            (7, &vec![Iq::new(5, -5)])
+        );
+        assert_eq!(reader.next_measurement().unwrap()[0][0].0.tick, 8);
+        assert!(matches!(
+            reader.next_measurement(),
+            Err(Error::EndOfRecording)
+        ));
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -37,4 +37,6 @@ pub use detector::{DetectorOutput, DetectorView, Mode};
 pub use error::Error;
 pub use pipeline::{Pipeline, PipelineConfig, Target, View};
 pub use session::{Command, Event, Session};
-pub use source::{Frames, LiveSource, ReplaySource, Setup, Source};
+pub use source::{
+    Frames, LiveSource, ReplaySource, SensorFrame, SessionFrames, Setup, Source,
+};
