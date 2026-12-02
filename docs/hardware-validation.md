@@ -219,6 +219,15 @@ bootloader (DFU), because SWD did not attach (see below); there is no defmt log 
 
 ## Done
 
+- 2026-12-02, distance detector and characterization, stock Exploration Server (RSS a121-v1.14.0),
+  flat target tape-measured at 84.5–85 cm, the close object removed:
+  - exptool's distance detector: 0.855–0.870 m in every frame, about −11 dB.
+  - Our native detector (`radar-characterize distance-bias --preset distance-detector`): mean
+    0.857 m, std 5.8 mm, 100 of 100 frames. The earlier "nothing beyond 40 cm" came from the
+    strong object close to the sensor, not from the port.
+  - First reference files in `docs/characterization/`: distance bias, SNR (about 21.8 dB),
+    phase noise (0.043 rad, about 17 µm) and timing (50.0 ms per frame, 1 ms jitter, no delayed
+    frames). References for our implementation, not benchmarks.
 - 2026-12-01, #11, restore of the stock firmware: DFU, `task flash APP=exploration-server`,
   RESET. The stock server answers again (`dump` streams; its own log lines from module
   `exploration_server_base` show it is Acconeer's firmware, not ours).
