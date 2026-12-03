@@ -158,7 +158,8 @@ impl DetectorRunner {
     ///
     /// Returns [`Error::Format`] if the session of the setup is not the session of the
     /// detector config, and the errors of the detector constructors. For the distance
-    /// detector, [`Error::Distance`] also reports a context of another session.
+    /// detector, [`Error::Distance`] also reports a context of another session. Returns
+    /// [`Error::Unsupported`] for the speed detector on a group of more than one sensor.
     pub fn new(setup: &Setup, detector: &DetectorSetup) -> Result<Self, Error> {
         let detector = match detector {
             DetectorSetup::Distance { config, context } => distance_runner(setup, config, context)?,
@@ -264,7 +265,16 @@ fn distance_runner(
 }
 
 /// Creates the speed processor and its distance axis.
+///
+/// The speed detector processes one sensor. A group with more than one sensor, as in a
+/// dual source, is rejected so the plot does not silently show sensor 1 only.
 fn speed_runner(setup: &Setup, config: &speed::DetectorConfig) -> Result<Runner, Error> {
+    if setup.session.groups.iter().any(|group| group.len() > 1) {
+        return Err(Error::Unsupported(
+            "the speed detector on a group of more than one sensor",
+        ));
+    }
+
     if setup.session.groups.len() != 1 || setup.config() != &config.sensor_config()? {
         return Err(Error::Format(
             "session does not match the speed detector config".into(),
@@ -566,6 +576,24 @@ mod tests {
         };
         assert!((second.result.max_speed + 0.5).abs() < 0.05, "{second:?}");
         assert!((second.max_speed_mps - first.result.max_speed).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn speed_detector_rejects_multi_sensor_groups() {
+        let config = speed_config();
+        let sensor = config.sensor_config().unwrap();
+        let mut setup = Setup::offline(sensor.clone(), 1000);
+        setup.session.groups[0]
+            .push(a121::SensorEntry {
+                sensor_id: 2,
+                config: sensor,
+            })
+            .unwrap();
+
+        assert!(matches!(
+            DetectorRunner::new(&setup, &DetectorSetup::Speed { config }),
+            Err(Error::Unsupported(_))
+        ));
     }
 
     #[test]

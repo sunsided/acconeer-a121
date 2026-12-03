@@ -29,6 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let session = args.source.spawn()?;
     let preset = args.source.preset;
     let recording = args.source.record.clone();
+    let pipeline = args.source.pipeline_config();
 
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
@@ -40,7 +41,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     eframe::run_native(
         "a121-radar",
         options,
-        Box::new(move |_| Ok(Box::new(app::App::new(session, preset, recording)))),
+        Box::new(move |_| {
+            Ok(Box::new(app::App::new(
+                session, preset, recording, pipeline,
+            )))
+        }),
     )?;
 
     Ok(())

@@ -111,6 +111,28 @@ tasks:
     cmds:
       - cargo clippy -p a121-dsp --no-default-features --target thumbv7em-none-eabihf -- -D warnings
 
+  kani:
+    desc: Prove the xm125 driver state machines and register decoding with Kani (takes about 5 minutes)
+    preconditions:
+      - sh: cargo kani --version
+        msg: "Kani not found — cargo install --locked kani-verifier && cargo kani setup"
+    cmds:
+      - cargo kani -p xm125-registers -p xm125 --output-format terse {{.CLI_ARGS}}
+
+  replay:
+    desc: Replay the synthetic recordings through the radar processing and compare with the golden outputs
+    preconditions: *cargo
+    cmds:
+      - cargo test -p radar --test replay
+
+  replay:bless:
+    desc: Regenerate the synthetic replay recordings and golden outputs (review the diff after)
+    preconditions: *cargo
+    env:
+      REPLAY_BLESS: '1'
+    cmds:
+      - cargo test -p radar --test replay
+
   deny:
     desc: Check advisories, licenses, bans and sources
     preconditions:
@@ -219,6 +241,9 @@ tasks:
         task characterize -- snr --distance-m 1.0
         task characterize -- calibration-repeatability --runs 10 --distance-m 1.0
         task characterize -- timing --frames 1000
+        task characterize -- --preset loopback --frames 300 leakage-residual
+        task characterize -- --preset loopback --frames 200 coherent-background --background-frames 1,10,50
+        task characterize -- --preset loopback --frames 9000 temperature-amplitude --distance-m 0.10
 
       The reports are references for our implementation, not benchmarks of Acconeer
       software. See docs/characterization/README.md.

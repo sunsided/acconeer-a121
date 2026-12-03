@@ -32,6 +32,8 @@ pub mod cargo;
 pub mod common;
 pub mod distance;
 pub mod presence;
+#[cfg(kani)]
+mod verification;
 
 /// Re-exports of the `hardware-registers` items that the register types implement.
 pub mod prelude {

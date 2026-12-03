@@ -43,7 +43,7 @@ pub struct App {
 
 impl App {
     /// Creates the app state for a started session.
-    pub fn new(session: Session, preset: Preset) -> Self {
+    pub fn new(session: Session, preset: Preset, pipeline: PipelineConfig) -> Self {
         let status = format!("{} · press ? for keys", session.description());
 
         Self {
@@ -52,7 +52,7 @@ impl App {
             view: None,
             detector: None,
             preset,
-            pipeline: PipelineConfig::default(),
+            pipeline,
             recording: None,
             status,
             error: None,

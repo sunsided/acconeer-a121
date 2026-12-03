@@ -63,7 +63,7 @@ subsweep 0; in `a121` every parameter lives on `SubsweepConfig` inside
 | Several sensors measuring at once | session groups | ✅ | ✅ | ❌ | `SessionConfig`; up to 5 sensors per group (fixed capacity, no `alloc`) |
 | Several groups run in sequence | session groups | ✅ | ✅ | ❌ | up to 4 groups |
 | Session update rate | server setup | ✅ | ✅ | — | `SessionConfig::update_rate`; excludes a sensor frame rate |
-| Two boards as one session | — (host side) | — | 🟡 | — | `radar` `DualSource` (`--port A --port B`): two single-sensor Exploration Servers become sensors 1 and 2 of one group, frames paired by host time; not hardware-synchronized, no distance detector; no hardware run yet |
+| Two boards as one session | — (host side) | — | 🟡 | — | `radar` `DualSource` (`--port A --port B`): two single-sensor Exploration Servers become sensors 1 and 2 of one group, frames paired by host time; not hardware-synchronized, no distance detector; a panicking board reader ends the session; radar-tui and radar-gui show the bilateration of the two sensors (`--sensor-spacing`); no hardware run yet |
 | Pairing of independent sources by time | — (host side) | — | — | — | native: `a121-dsp::bilateration::TimeMatcher`, for two servers or two XM125 I²C apps; not in exptool |
 
 ## 3. Sensor lifecycle and RSS core
@@ -178,6 +178,7 @@ median × threshold, interpolated).
 | Cargo: power-up values of the tuning registers | 4 | `example_cargo_reg_protocol` | 🟡 | not documented; `CargoConfig` writes tuning only when set |
 | Cargo: UART log commands | 4 | `example_cargo_reg_protocol` | 🟡 | enum only |
 | Door open detection | 5 | no header in SDK 1.14 | ❌ | blocked on documentation |
+| Kani proofs: register decoding, poll bounds of commands and restarts, result decoding | all | — | ✅ | `task kani`; bounded to `max_polls` ≤ 3 where the limits matter, see the roadmap (M12) |
 
 ## 9. Exploration Server protocol
 
@@ -240,7 +241,7 @@ them; `a121-dsp::algo` has all of them.
 | Surface velocity | `_utils` | continuous sweeps | ✅ | `surface_velocity`; app config → sensor config, processor golden-tested in both sweep modes; frames under 32 sweeps skip the double-buffering filter |
 | Obstacle detection | touchless button, `_utils` | several sensors, subsweeps | ✅ | `obstacle`; config → sensor and session configs (one group per sensor), offset and threshold calibration from frames, depth filter, range-Doppler peaks, subsweep merge, Kalman tracking, close proximity via `touchless_button`, robot-speed angle; golden-tested with 1 and 2 sensors, 2 subsweeps and close proximity; no tick time, no H5 record |
 | Cargo | distance + presence detectors | alternating configs | ✅ | `cargo`; presets, detector configs, swap schedule as a returned mode, distance results from the caller; golden-tested with a fake distance detector |
-| Bilateration | distance detector | exactly 2 sensors | ✅ | `bilateration`; peak cleanup, 1-D Kalman per track and sensor, pairing into (x, y) points, objects without counterpart; golden-tested on synthetic distance results; `TimeMatcher` pairs two independent sources by time (not in exptool); no hardware run yet |
+| Bilateration | distance detector | exactly 2 sensors | ✅ | `bilateration`; peak cleanup, 1-D Kalman per track and sensor, pairing into (x, y) points, objects without counterpart; golden-tested on synthetic distance results; `TimeMatcher` pairs two independent sources by time (not in exptool); the radar apps feed it the clustered CFAR targets of each sensor instead of distance detector results (moving objects only); no hardware run yet |
 
 Rust-only extras not in exptool: non-coherent integration over frames, 2D OS-CFAR on the
 range-Doppler map, multi-target Kalman tracker.
@@ -275,3 +276,4 @@ config flags in section 1.
 | Algorithm config and context | ❌ | `.h5` `algo` group not read: an exptool recording replays through the range-Doppler pipeline |
 | Read exptool `.h5` recordings | 🟡 | M8, feature `h5` (`hdf5-metno`, bundled static libhdf5): session config, metadata, result info and frames of all groups and sensors; ticks stored modulo 2^32 |
 | Write exptool `.h5` recordings | ❌ | M8, only if needed |
+| Replay regression suite with golden outputs | ✅ | M12: synthetic format v4 recordings in `apps/radar/tests/replay/`, `task replay`, `task replay:bless` |

@@ -129,7 +129,8 @@ antennas forward, with a measured spacing (for example 0.10 m between the sensor
 - [ ] Dual source: `cargo run --release -p radar --bin radar-tui -- --port /dev/ttyUSB0
   --port /dev/ttyUSB2`. The status shows `dual live /dev/ttyUSB0 + live /dev/ttyUSB2`.
   The range-Doppler view shows sensor 1 (the first port). The frame rate is near the
-  preset rate, not half of it (no lost pairs).
+  preset rate, not half of it (no lost pairs). The waterfall panel is replaced by the
+  bilateration plane (see below).
 - [ ] Pairing: unplug the second board while streaming. The session ends with an error
   and does not hang. Note: the two sensors are not hardware-synchronized; the frames of a
   pair are up to 0.4 frame periods apart in host time.
@@ -137,13 +138,30 @@ antennas forward, with a measured spacing (for example 0.10 m between the sensor
   and has one group with sensors 1 and 2. The file size is about twice a single-sensor
   recording of the same length. Replay it with `--replay two.a121rec`.
 - [ ] Old recordings: replay a v3 `.a121rec` made before this change. It plays as before.
-- [ ] Bilateration: run the distance detector on each board (`--preset
-  distance-detector`, one session per board) and feed both results to
-  `a121_dsp::bilateration::Processor` through `TimeMatcher` (a small example or test
-  harness; not in the radar apps yet). Move a reflector (a hand, or a metal plate on a
-  stick) at about 0.5 m from the left board to the right board. `x` goes from negative to
-  positive, `y` stays near 0.5 m. A target seen by one board only shows as an object
-  without counterpart on that side. Record the spacing and the setup.
+- [ ] Bilateration in the apps: measure the spacing of the sensor centers and pass it:
+  `cargo run --release -p radar --bin radar-tui -- --port /dev/ttyUSB0 --port
+  /dev/ttyUSB2 --sensor-spacing 0.10` (and the same with `--bin radar-gui`). The first
+  port is sensor 1, on the left seen from behind the boards (facing the same way as the
+  antennas); the second port is sensor 2, on the right. The bilateration panel shows the
+  two sensors at `y` = 0, filled dots for objects that both sensors see, and arcs for
+  objects that one sensor sees (blue: sensor 1, magenta: sensor 2). Keep the default
+  `range-Doppler` preset (10 Hz, 0.15 m to 1.35 m). The apps feed the processor from the
+  clustered CFAR targets of each sensor, not from the distance detector (see
+  `apps/radar/src/pipeline/dual.rs`), so only moving objects count: wave a hand, or
+  press `s` (TUI) or set `min. speed` to 0 (GUI) to include static reflectors.
+  - [ ] Move a waving hand (or a metal plate on a stick, moved back and forth) at about
+    0.5 m from the left board to the right board. `x` goes from negative to positive, `y`
+    stays near 0.5 m. A dot appears after about 1.2 s (12 frames of Kalman start-up).
+  - [ ] Cover one board with a hand at 0.3 m: the object shows as an arc of that sensor.
+  - [ ] Swap the ports: `x` changes sign.
+  - [ ] Replay `two.a121rec` (from the recording check) with `--replay two.a121rec
+    --sensor-spacing 0.10`: the same bilateration panel, without boards. The recording
+    does not store the spacing; pass the same value.
+  - Record the spacing, the setup and a screenshot.
+- [ ] Bilateration with the distance detector (exptool's input): not in the apps. The
+  dual source refuses `--preset distance-detector`, as its calibration belongs to one
+  board. Run the detector on each board in its own session and feed both results to
+  `a121_dsp::bilateration::Processor` through `TimeMatcher` (a small test harness).
 - [ ] I²C variant: put a second XM125 with the I²C distance app on the MKR bus. Tie its
   `I2C_ADDR` pin so that it answers at 0x51 or 0x53 (the first module stays at 0x52), and
   drive it with `xm125::Xm125::with_address`. Both modules give distances. Pair the
@@ -242,22 +260,45 @@ calibrate again).
 
 ### Compensation techniques (M10)
 
-Firmware: stock Exploration Server on the XE125. No preset or tool drives these yet: each
-needs a recording (`--record`) of a session with a one-point loopback subsweep before a
-regular subsweep starting near 0 m (the close range layout of the distance detector), and
-an ignored-by-default test that replays it through `a121_dsp::compensation`. Record only
-our own values.
+Firmware: stock Exploration Server on the XE125 (`task flash APP=exploration-server`), or
+`firmware/xm125-fw`; pass the one in use with `--firmware`. The `loopback` preset is the
+close range group of the distance detector with leakage cancellation (exptool layout):
+subsweep 0 is a one-point loopback (profile 4), subsweep 1 measures with profile 1 from
+about -4 cm to 23 cm, and subsweep 2 repeats subsweep 1 with the transmitter off as the
+noise level; 10 sweeps per frame at 5 Hz. The checks run in `radar-characterize` on such
+frames, live or from a recording; record with `--record` in `radar-characterize`,
+`radar-tui` or `radar-gui` (`--preset loopback`). The reports stay local, like all
+characterization reports, and the file records only whether a check passes.
 
-- [ ] Loopback phase reference: with a still scene, the loopback phase changes between
-  frames; after `compensation::subtract_leakage` with the first frame as leakage, the
-  residual of the regular subsweep is near the tx-off noise level.
-- [ ] `CoherentBackground` over 1, 10 and 50 still frames: the residual power falls as
-  frames are added, and stays low after a sensor restart (new phase jitter).
+Still scene: nothing within about 1 m in front of the sensor, no people moving nearby.
+
+- [ ] Recording tests: record a still scene once, then run the ignored tests on it:
+  `task characterize -- --preset loopback --firmware exploration-server --frames 300 --record still.a121rec leakage-residual`,
+  then
+  `A121_LOOPBACK_RECORDING=still.a121rec cargo test -p radar --test compensation_recording -- --ignored --test-threads=1`
+  (add `A121_TEMPERATURE_RECORDING=warmup.a121rec A121_REFLECTOR_M=0.10` once the
+  temperature recording below exists).
+- [ ] Loopback phase reference, still scene:
+  `task characterize -- --preset loopback --firmware exploration-server --frames 300 leakage-residual`.
+  `loopback_phase_std_rad` shows that the loopback phase changes between frames;
+  `residual_rms` (first frame subtracted, rotated by the loopback phases) is near
+  `tx_off_rms` and below `residual_without_phases_rms` and `raw_rms`.
+- [ ] `CoherentBackground` over 1, 10 and 50 still frames:
+  `task characterize -- --preset loopback --firmware exploration-server --frames 200 coherent-background --background-frames 1,10,50`.
+  `residual_rms` falls from 1 to 50 frames. Then after a sensor restart (new setup and
+  calibration, new phase jitter):
+  `task characterize -- --preset loopback --firmware exploration-server --frames 100 coherent-background --background-frames 1,10,50 --restart`;
+  `residual_rms` stays low. `--restart` runs live only and does not record.
 - [ ] Close range: the native distance detector with `close_range_leakage_cancellation`
-  finds a reflector at 5 cm, 8 cm and 10 cm (tape).
-- [ ] Temperature factors: the mean amplitude of a fixed reflector at two sensor
-  temperatures (cold start, after 30 min) against `temperature_adjustment_factors`; feeds
-  the M9 tables.
+  finds a reflector at 5 cm, 8 cm and 10 cm (tape). No preset sets the flag yet.
+- [ ] Temperature factors: a fixed reflector (metal plate) at about 10 cm on a fixed
+  mount, module cold (unplugged for 30 min), then 30 min of streaming:
+  `task characterize -- --preset loopback --firmware exploration-server --frames 9000 --record warmup.a121rec --note "plate at 10 cm, cold start" temperature-amplitude --distance-m 0.10`.
+  Each bin holds the mean amplitude at one sensor temperature: `measured_ratio` against
+  the first frame (or `--reference-c`) next to `model_ratio`, the signal factor of
+  `temperature_adjustment_factors` for profile 1. Feeds the M9 tables. Replays of the
+  recording need no sensor:
+  `cargo run --release -p radar --bin radar-characterize -- --replay warmup.a121rec --frames 9000 temperature-amplitude --distance-m 0.10`.
 
 ### `xm125-fw` (#11)
 
