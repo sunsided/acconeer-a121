@@ -36,8 +36,19 @@ pub struct SourceArgs {
     pub record: Option<PathBuf>,
     /// Distance between the centers of the two sensors, in meters. A session with two
     /// sensors (two ports, or the replay of their recording) shows their bilateration.
-    #[arg(long, default_value_t = 0.1)]
+    #[arg(long, default_value_t = 0.1, value_parser = parse_sensor_spacing)]
     pub sensor_spacing: f64,
+}
+
+/// Parses `--sensor-spacing`: a finite distance greater than 0, in meters.
+fn parse_sensor_spacing(text: &str) -> Result<f64, String> {
+    let spacing: f64 = text.parse().map_err(|e| format!("{e}"))?;
+
+    if spacing.is_finite() && spacing > 0.0 {
+        Ok(spacing)
+    } else {
+        Err(format!("{spacing} is not a distance greater than 0"))
+    }
 }
 
 impl SourceArgs {
@@ -90,5 +101,19 @@ impl SourceArgs {
         }
 
         Ok(session)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sensor_spacing_must_be_finite_and_positive() {
+        assert_eq!(parse_sensor_spacing("0.25"), Ok(0.25));
+
+        for text in ["0", "-0.1", "NaN", "inf", "ten"] {
+            assert!(parse_sensor_spacing(text).is_err(), "{text}");
+        }
     }
 }
