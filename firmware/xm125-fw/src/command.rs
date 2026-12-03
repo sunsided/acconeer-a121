@@ -314,7 +314,7 @@ fn push_number(
 /// Returns [`ParseError::TooLong`] if `out` is full.
 fn extend(out: &mut heapless::Vec<u8, DECODE_CAPACITY>, bytes: &[u8]) -> Result<(), ParseError> {
     out.extend_from_slice(bytes)
-        .map_err(|()| ParseError::TooLong)
+        .map_err(|_| ParseError::TooLong)
 }
 
 /// Decodes the fields of a `setup` line.

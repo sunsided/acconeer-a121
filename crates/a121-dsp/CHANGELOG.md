@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Breaking
+
+- Built on the `a121` release that moves to `heapless` 0.9.4: the `a121` types in the public
+  API (`Metadata`, `SensorConfig`, `SessionConfig`) carry `heapless` 0.9 vectors.
+
 ### Added
 
 - `compensation`: temperature factors, the loopback distance offset, the loopback phase

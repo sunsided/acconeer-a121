@@ -27,13 +27,13 @@ dependencies = [
  "cipher",
  "cortex-m",
  "critical-section",
- "defmt 1.2.0",
+ "defmt",
  "embedded-hal 0.2.7",
  "embedded-hal 1.0.0",
  "embedded-hal-nb",
  "embedded-io",
  "fugit",
- "heapless",
+ "heapless 0.8.0",
  "modular-bitfield",
  "nb 1.1.0",
  "num-traits",
@@ -210,15 +210,6 @@ dependencies = [
 
 [[package]]
 name = "defmt"
-version = "0.3.101"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4deef977660e373c458df605a913d4ab121db0ccd18d1ad6976dff7d37cddb53"
-dependencies = [
- "defmt 1.2.0",
-]
-
-[[package]]
-name = "defmt"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4a0795ac740cb54d7b3775c9c17345f6aaecf884c01733b39d6017738e0e3e1"
@@ -255,7 +246,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "214e79c85b13a733762150567c988c580cbf1ecdc07805a0478fe8ca2c8380c7"
 dependencies = [
  "critical-section",
- "defmt 1.2.0",
+ "defmt",
 ]
 
 [[package]]
@@ -348,7 +339,17 @@ version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0bfb9eb618601c89945a70e254898da93b13be0388091d42117462b265bb3fad"
 dependencies = [
- "defmt 0.3.101",
+ "hash32",
+ "stable_deref_trait",
+]
+
+[[package]]
+name = "heapless"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2"
+dependencies = [
+ "defmt",
  "hash32",
  "stable_deref_trait",
 ]
@@ -400,7 +401,7 @@ dependencies = [
  "atsamd-hal",
  "cortex-m",
  "cortex-m-rt",
- "defmt 1.2.0",
+ "defmt",
  "defmt-rtt",
  "embedded-hal 1.0.0",
  "panic-probe",
@@ -465,7 +466,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd402d00b0fb94c5aee000029204a46884b1262e0c443f166d86d2c0747e1a1a"
 dependencies = [
  "cortex-m",
- "defmt 1.2.0",
+ "defmt",
 ]
 
 [[package]]
@@ -759,9 +760,9 @@ dependencies = [
 name = "xm125"
 version = "0.4.0"
 dependencies = [
- "defmt 1.2.0",
+ "defmt",
  "embedded-hal 1.0.0",
- "heapless",
+ "heapless 0.9.4",
  "xm125-registers",
 ]
 
@@ -770,6 +771,6 @@ name = "xm125-registers"
 version = "0.1.2"
 dependencies = [
  "bitfield-struct",
- "defmt 1.2.0",
+ "defmt",
  "hardware-registers",
 ]
