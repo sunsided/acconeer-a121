@@ -94,6 +94,8 @@ mod distance;
 mod error;
 mod presence;
 mod units;
+#[cfg(kani)]
+mod verification;
 
 pub use breathing::{BreathingApp, BreathingConfig, BreathingResult};
 pub use cargo::{CargoApp, CargoConfig, CargoPresence, Utilization};

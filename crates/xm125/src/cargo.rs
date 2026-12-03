@@ -237,6 +237,12 @@ impl<I2C: I2c> CargoApp<I2C> {
         self.app.limits = limits;
     }
 
+    /// Returns the bounds for busy waits, for the Kani proofs.
+    #[cfg(kani)]
+    pub(crate) fn poll_limits(&self) -> PollLimits {
+        self.app.limits
+    }
+
     /// Returns the module, for raw register access.
     pub fn device(&mut self) -> &mut Xm125<I2C> {
         &mut self.app.device
@@ -397,9 +403,11 @@ impl<I2C: I2c> CargoApp<I2C> {
         self.app
             .device
             .read_block(ResultHeader::ADDRESS, &mut raw)?;
-        let [header, values @ ..] = raw;
+        // Not `let [header, values @ ..]`: Kani does not support sub-array bindings.
+        let mut values = [0_u32; 6];
+        values.copy_from_slice(&raw[1..]);
 
-        Ok((ResultHeader::from_bits(header), values))
+        Ok((ResultHeader::from_bits(raw[0]), values))
     }
 
     /// Writes all configuration registers.
