@@ -45,7 +45,12 @@ pub struct App {
 
 impl App {
     /// Creates the app state for a started session.
-    pub fn new(session: Session, preset: Preset, recording: Option<PathBuf>) -> Self {
+    pub fn new(
+        session: Session,
+        preset: Preset,
+        recording: Option<PathBuf>,
+        pipeline: PipelineConfig,
+    ) -> Self {
         Self {
             status: session.description().to_owned(),
             session,
@@ -53,7 +58,7 @@ impl App {
             view: None,
             detector: None,
             preset,
-            pipeline: PipelineConfig::default(),
+            pipeline,
             editor: ConfigEditor::new(preset.sensor_config().unwrap_or_default()),
             recording,
             error: None,
@@ -258,13 +263,18 @@ impl App {
                 self.dynamic_range_db,
                 height,
             );
-            plots::waterfall(
-                &mut columns[1],
-                view,
-                &mut self.textures,
-                self.dynamic_range_db,
-                height,
-            );
+            match &view.bilateration {
+                Some(bilateration) => {
+                    plots::bilateration(&mut columns[1], view, bilateration, height);
+                }
+                None => plots::waterfall(
+                    &mut columns[1],
+                    view,
+                    &mut self.textures,
+                    self.dynamic_range_db,
+                    height,
+                ),
+            }
             target_list(&mut columns[1], view);
         });
     }

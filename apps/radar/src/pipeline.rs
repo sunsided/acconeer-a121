@@ -1,4 +1,7 @@
 //! Processing of frames into what the views show.
+//!
+//! A [`Pipeline`] processes the frames of one sensor. A [`DualPipeline`] runs one pipeline
+//! per sensor of a two-sensor session and adds the bilateration of their targets.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -6,6 +9,7 @@ use std::sync::Arc;
 use a121::{Frame, Iq, ResultInfo};
 use a121_dsp::Grid;
 use a121_dsp::axes::{VelocityAxis, distances_m, velocity_axis};
+use a121_dsp::bilateration::ProcessorConfig;
 use a121_dsp::cfar::{CfarConfig, os_cfar_2d};
 use a121_dsp::integrate::NoncoherentIntegrator;
 use a121_dsp::presence::{Presence, PresenceConfig, PresenceResult};
@@ -14,6 +18,10 @@ use a121_dsp::sparse_iq::{AmplitudeMethod, SparseIq};
 use crate::cluster::{ClusterConfig, cluster_targets};
 use crate::tracking::{Track, Tracker, TrackerConfig};
 use crate::{Error, Setup};
+
+mod dual;
+
+pub use dual::{Bilateration, DualPipeline};
 
 /// Parameters of the [`Pipeline`].
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +43,8 @@ pub struct PipelineConfig {
     pub presence: PresenceConfig,
     /// Tracker parameters.
     pub tracker: TrackerConfig,
+    /// Bilateration parameters of a two-sensor session, see [`DualPipeline`].
+    pub bilateration: ProcessorConfig,
 }
 
 impl Default for PipelineConfig {
@@ -53,6 +63,7 @@ impl Default for PipelineConfig {
                 ..PresenceConfig::default()
             },
             tracker: TrackerConfig::default(),
+            bilateration: ProcessorConfig::default(),
         }
     }
 }
@@ -97,6 +108,8 @@ pub struct View {
     pub presence: Option<PresenceResult>,
     /// Kalman-filtered tracks of the target clusters, confirmed ones first.
     pub tracks: Vec<Track>,
+    /// Objects in the plane of a two-sensor session. `None` for one sensor.
+    pub bilateration: Option<Bilateration>,
 }
 
 /// Turns frames into [`View`]s. Holds the filter state between frames.
@@ -204,6 +217,7 @@ impl Pipeline {
             targets,
             presence,
             tracks,
+            bilateration: None,
         };
         self.frame_index += 1;
 
@@ -363,7 +377,7 @@ mod tests {
 
     /// Returns deterministic white noise in `-amplitude..amplitude` for sample `index`.
     /// Uses the `SplitMix64` hash.
-    fn noise(index: usize, amplitude: i16) -> i16 {
+    pub(super) fn noise(index: usize, amplitude: i16) -> i16 {
         let mut z = u64::try_from(index)
             .expect("test indexes fit in u64")
             .wrapping_add(0x9e37_79b9_7f4a_7c15);

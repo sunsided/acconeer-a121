@@ -1,8 +1,11 @@
-//! The three radar plots on physical axes.
+//! The radar plots on physical axes: range profile, waterfall, range-Doppler map, and the
+//! bilateration plane of a two-sensor session.
 
+use a121_dsp::bilateration::Side;
 use eframe::egui::{Color32, Ui, Vec2};
 use egui_plot::{Line, MarkerShape, Plot, PlotImage, PlotPoint, PlotPoints, Points, Text, VLine};
 use radar::View;
+use radar::pipeline::Bilateration;
 
 use crate::texture::HeatmapTexture;
 
@@ -14,6 +17,12 @@ const TRACK_COLOR: Color32 = Color32::from_rgb(255, 200, 40);
 
 /// Color of the presence distance marker.
 const PRESENCE_COLOR: Color32 = Color32::from_rgb(80, 220, 120);
+
+/// Color of the objects that only the left sensor (sensor 1) sees.
+const LEFT_COLOR: Color32 = Color32::from_rgb(90, 140, 255);
+
+/// Color of the objects that only the right sensor (sensor 2) sees.
+const RIGHT_COLOR: Color32 = Color32::from_rgb(220, 100, 220);
 
 /// Textures of the heatmap plots, kept between frames.
 pub struct PlotTextures {
@@ -147,6 +156,57 @@ fn track_trail(track: &radar::tracking::Track) -> Line<'static> {
         .collect();
 
     Line::new(format!("track #{}", track.id), points)
+}
+
+/// Draws the objects of a two-sensor session in the plane: points that both sensors see,
+/// and an arc for each object that one sensor sees. The sensors sit at `y` = 0.
+pub fn bilateration(ui: &mut Ui, view: &View, bilateration: &Bilateration, height: f32) {
+    let range = DistanceSpan::of(view).end;
+    let result = &bilateration.result;
+    let points: PlotPoints<'_> = result
+        .points
+        .iter()
+        .map(|p| [p.x_coord, p.y_coord])
+        .filter(|[x, y]| x.is_finite() && y.is_finite())
+        .collect();
+    let sensors: PlotPoints<'_> = [Side::Left, Side::Right]
+        .map(|side| [bilateration.sensor_x(side), 0.0])
+        .into_iter()
+        .collect();
+
+    Plot::new("bilateration")
+        .height(height)
+        .data_aspect(1.0)
+        .include_x(-range)
+        .include_x(range)
+        .include_y(0.0)
+        .include_y(range)
+        .x_axis_label("x [m] (sensor 1 → sensor 2)")
+        .y_axis_label("y [m]")
+        .allow_scroll(false)
+        .show(ui, |plot| {
+            for object in &result.objects_without_counterpart {
+                let (name, color) = match object.sensor_position {
+                    Side::Left => ("sensor 1 only", LEFT_COLOR),
+                    Side::Right => ("sensor 2 only", RIGHT_COLOR),
+                };
+                let arc: PlotPoints<'_> = bilateration.arc(object).into_iter().collect();
+                plot.line(Line::new(name, arc).color(color));
+            }
+            plot.points(
+                Points::new("sensors", sensors)
+                    .shape(MarkerShape::Square)
+                    .radius(4.0)
+                    .color(Color32::GRAY),
+            );
+            plot.points(
+                Points::new("objects", points)
+                    .shape(MarkerShape::Circle)
+                    .filled(true)
+                    .radius(6.0)
+                    .color(TARGET_COLOR),
+            );
+        });
 }
 
 /// Draws the range-Doppler map with CFAR targets. Positive velocity (away) is up.
