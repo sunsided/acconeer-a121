@@ -27,6 +27,7 @@ eframe = { workspace = true, optional = true }
 egui_plot = { workspace = true, optional = true }
 hdf5 = { workspace = true, optional = true }
 minikalman.workspace = true
+num-complex.workspace = true
 ratatui = { workspace = true, optional = true }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true

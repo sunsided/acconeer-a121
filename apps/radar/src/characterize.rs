@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use a121::{Frame, Metadata, ResultInfo, SessionConfig};
+use a121::{Frame, Metadata, Profile, ResultInfo, SessionConfig};
 use a121_dsp::algo::distances_m;
 use serde::Serialize;
 
@@ -32,6 +32,7 @@ use crate::record::Recorder;
 use crate::{Error, Frames, ReplaySource, Setup, Source};
 
 pub mod analysis;
+pub mod compensation;
 
 use analysis::Stats;
 
@@ -91,6 +92,32 @@ pub enum Measure {
     },
     /// Frame interval statistics from the sensor ticks, and the host-side delivery jitter.
     Timing,
+    /// Direct leakage residual of a still scene (needs `--preset loopback`): subtracts the
+    /// first frame as the leakage from each later frame, rotated by the loopback phases
+    /// and without the rotation.
+    LeakageResidual,
+    /// Residual after a coherent background of a still scene (needs `--preset loopback`).
+    /// The backgrounds come from the first frames; the frames after the largest one are
+    /// the test frames.
+    CoherentBackground {
+        /// Frames in each background, comma separated.
+        #[arg(long, value_delimiter = ',', default_values_t = [1, 10, 50], value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_FRAMES)))]
+        background_frames: Vec<u32>,
+        /// Sets the sensor up again after the backgrounds and tests them on `--frames` new
+        /// frames: new calibration and phase jitter. Live sources only.
+        #[arg(long)]
+        restart: bool,
+    },
+    /// Mean amplitude of a fixed reflector per sensor temperature, against the signal
+    /// factor of `temperature_adjustment_factors`.
+    TemperatureAmplitude {
+        /// Approximate distance of the reflector, in m.
+        #[arg(long, value_parser = positive_m)]
+        distance_m: f64,
+        /// Reference temperature, in °C. Default: the temperature of the first frame.
+        #[arg(long, allow_hyphen_values = true)]
+        reference_c: Option<i16>,
+    },
 }
 
 impl Measure {
@@ -103,6 +130,9 @@ impl Measure {
             Self::Snr { .. } => "snr",
             Self::CalibrationRepeatability { .. } => "calibration-repeatability",
             Self::Timing => "timing",
+            Self::LeakageResidual => "leakage-residual",
+            Self::CoherentBackground { .. } => "coherent-background",
+            Self::TemperatureAmplitude { .. } => "temperature-amplitude",
         }
     }
 }
@@ -280,6 +310,62 @@ pub enum Measurement {
         /// Host receive time minus sensor time, relative to the first frame, in ms.
         host_minus_sensor_ms: Option<Stats>,
     },
+    /// See [`Measure::LeakageResidual`]. RMS values are per frame over the points of the
+    /// subsweep, in sensor units.
+    LeakageResidual {
+        /// Sensor temperature per frame.
+        temperature_c: Option<Stats>,
+        /// Standard deviation of the unwrapped loopback phase of the first sweep, in rad.
+        loopback_phase_std_rad: Option<f64>,
+        /// RMS of the regular subsweep before the subtraction, frames 2 and later.
+        raw_rms: Option<Stats>,
+        /// RMS after subtracting the leakage rotated by the loopback phases.
+        residual_rms: Option<Stats>,
+        /// RMS after subtracting the leakage without the rotation.
+        residual_without_phases_rms: Option<Stats>,
+        /// RMS of the subsweep with the transmitter off: the noise level.
+        tx_off_rms: Option<Stats>,
+    },
+    /// See [`Measure::CoherentBackground`].
+    CoherentBackground {
+        /// Whether the test frames come after a new setup and calibration.
+        restart: bool,
+        /// Number of test frames.
+        test_frames: usize,
+        /// Sensor temperature of all frames.
+        temperature_c: Option<Stats>,
+        /// RMS of the subsweep with the transmitter off in the test frames: the noise level.
+        tx_off_rms: Option<Stats>,
+        /// One entry per background size.
+        backgrounds: Vec<BackgroundRun>,
+    },
+    /// See [`Measure::TemperatureAmplitude`].
+    TemperatureAmplitude {
+        /// Requested reflector distance, in m.
+        distance_m: f64,
+        /// Search window half width, in m.
+        window_m: f64,
+        /// Distance of the point that was tracked, in m.
+        point_m: f64,
+        /// Profile of the subsweep of the tracked point, for the temperature model.
+        profile: Profile,
+        /// Sensor temperature per frame.
+        temperature_c: Option<Stats>,
+        /// Mean amplitude per temperature, against the model. Empty if no frame has the
+        /// reference temperature.
+        bins: Vec<compensation::TemperatureBin>,
+    },
+}
+
+/// The residual of one background size in [`Measurement::CoherentBackground`].
+#[derive(Debug, Clone, Serialize)]
+pub struct BackgroundRun {
+    /// Frames in the background.
+    pub frames: u32,
+    /// RMS per test frame after subtracting the background with the loopback phases.
+    pub residual_rms: Option<Stats>,
+    /// RMS per test frame after subtracting the plain mean background.
+    pub residual_without_phases_rms: Option<Stats>,
 }
 
 /// The result of one calibration in [`Measurement::CalibrationRepeatability`].
@@ -347,6 +433,25 @@ pub fn run(
         }
 
         calibration_repeatability(source, args, *runs, *distance_m, options)?
+    } else if let Measure::CoherentBackground {
+        background_frames,
+        restart: true,
+    } = measure
+    {
+        if args.record.is_some() {
+            return Err(Error::Unsupported("recording with --restart"));
+        }
+
+        let before = collect(source, options.frames, None)?;
+        let setup = source.setup().clone();
+        source.reconfigure(&args.preset.mode())?;
+        let after = collect(source, options.frames, None)?;
+        coherent_background(
+            &setup,
+            &before,
+            Some((source.setup(), &after)),
+            background_frames,
+        )?
     } else {
         let mut recorder = args
             .record
@@ -512,6 +617,15 @@ fn analyse(
         Measure::PhaseNoise { distance_m } => phase_noise(setup, samples, distance_m, window_m)?,
         Measure::Snr { distance_m } => snr(setup, samples, distance_m, window_m)?,
         Measure::Timing => timing(setup, samples),
+        Measure::LeakageResidual => leakage_residual(setup, samples)?,
+        Measure::CoherentBackground {
+            ref background_frames,
+            ..
+        } => coherent_background(setup, samples, None, background_frames)?,
+        Measure::TemperatureAmplitude {
+            distance_m,
+            reference_c,
+        } => temperature_amplitude(setup, samples, distance_m, reference_c, window_m)?,
         Measure::CalibrationRepeatability { .. } => {
             return Err(Error::Unsupported(
                 "calibration-repeatability on collected frames",
@@ -750,6 +864,164 @@ fn timing(setup: &Setup, samples: &[Sample]) -> Measurement {
     }
 }
 
+/// Splits the first frame of each sample into loopback phases and subsweeps.
+///
+/// Returns [`Error::Format`] if the setup has no loopback subsweep 0 followed by a regular
+/// subsweep, or a frame does not fit the setup.
+fn loopback_frames(
+    setup: &Setup,
+    samples: &[Sample],
+) -> Result<Vec<compensation::LoopbackFrame>, Error> {
+    let layout = compensation::Layout::of(setup.config(), &setup.metadata).ok_or_else(|| {
+        Error::Format(
+            "needs a loopback subsweep 0 and a regular subsweep (--preset loopback)".into(),
+        )
+    })?;
+
+    samples
+        .iter()
+        .map(|sample| {
+            sample
+                .frames
+                .first()
+                .and_then(|(_, data)| Frame::with_metadata(data, &setup.metadata))
+                .and_then(|frame| compensation::split(&frame, &layout))
+                .ok_or_else(|| Error::Format("frame does not match the setup".into()))
+        })
+        .collect()
+}
+
+/// Returns the RMS statistics of the transmitter-off points of `frames`.
+fn tx_off_rms(frames: &[compensation::LoopbackFrame]) -> Option<Stats> {
+    let values: Vec<f64> = frames
+        .iter()
+        .filter_map(|f| compensation::rms(&f.tx_off))
+        .collect();
+
+    Stats::of(&values)
+}
+
+/// Measures the leakage residual with the first frame as the leakage.
+fn leakage_residual(setup: &Setup, samples: &[Sample]) -> Result<Measurement, Error> {
+    let frames = loopback_frames(setup, samples)?;
+    let residuals = compensation::leakage_residuals(&frames)
+        .map_err(|e| Error::Format(format!("leakage subtraction: {e}")))?;
+    let first_phases: Vec<f64> = frames
+        .iter()
+        .filter_map(|f| f.phases.first().copied())
+        .collect();
+
+    Ok(Measurement::LeakageResidual {
+        temperature_c: temperatures(samples),
+        loopback_phase_std_rad: analysis::phase_std_rad(&first_phases),
+        raw_rms: Stats::of(&residuals.raw),
+        residual_rms: Stats::of(&residuals.with_phases),
+        residual_without_phases_rms: Stats::of(&residuals.without_phases),
+        tx_off_rms: tx_off_rms(&frames),
+    })
+}
+
+/// Measures the residual after a coherent background of each size in `counts`.
+///
+/// The backgrounds come from the first frames of `samples`. The test frames are those of
+/// `restarted` if given, else the frames of `samples` after the largest background.
+fn coherent_background(
+    setup: &Setup,
+    samples: &[Sample],
+    restarted: Option<(&Setup, &[Sample])>,
+    counts: &[u32],
+) -> Result<Measurement, Error> {
+    let frames = loopback_frames(setup, samples)?;
+    let sizes: Vec<usize> = counts
+        .iter()
+        .map(|&c| usize::try_from(c).unwrap_or(usize::MAX))
+        .collect();
+    let largest = sizes.iter().copied().max().unwrap_or(0);
+
+    if largest > frames.len() {
+        return Err(Error::Format(format!(
+            "a background of {largest} frames needs more frames: raise --frames"
+        )));
+    }
+
+    let (test, temperature_c) = match restarted {
+        Some((setup, after)) => (
+            loopback_frames(setup, after)?,
+            temperatures(samples.iter().chain(after)),
+        ),
+        None => (frames[largest..].to_vec(), temperatures(samples)),
+    };
+
+    if test.is_empty() {
+        return Err(Error::Format(format!(
+            "no test frames after a background of {largest} frames: raise --frames"
+        )));
+    }
+
+    let backgrounds = counts
+        .iter()
+        .zip(sizes)
+        .map(|(&count, size)| {
+            let (with_phases, without_phases) =
+                compensation::background_residuals(&frames[..size], &test)
+                    .map_err(|e| Error::Format(format!("background subtraction: {e}")))?;
+
+            Ok(BackgroundRun {
+                frames: count,
+                residual_rms: Stats::of(&with_phases),
+                residual_without_phases_rms: Stats::of(&without_phases),
+            })
+        })
+        .collect::<Result<_, Error>>()?;
+
+    Ok(Measurement::CoherentBackground {
+        restart: restarted.is_some(),
+        test_frames: test.len(),
+        temperature_c,
+        tx_off_rms: tx_off_rms(&test),
+        backgrounds,
+    })
+}
+
+/// Measures the mean amplitude of the reflector near `distance_m` per temperature.
+///
+/// Only points of subsweeps with the transmitter on and no loopback count.
+fn temperature_amplitude(
+    setup: &Setup,
+    samples: &[Sample],
+    distance_m: f64,
+    reference_c: Option<i16>,
+    window_m: f64,
+) -> Result<Measurement, Error> {
+    let profiles = Profiles::of(setup, samples)?;
+    let measured = compensation::measured_points(setup.config(), &setup.metadata);
+    // Points that do not measure the scene get -1, below any amplitude.
+    let summed: Vec<f64> = summed_amplitudes(&profiles.profiles)?
+        .into_iter()
+        .zip(measured.iter().chain(core::iter::repeat(&false)))
+        .map(|(a, &m)| if m { a } else { -1.0 })
+        .collect();
+    let index = analysis::peak_index(&summed, &profiles.distances_m, Some(distance_m), window_m)
+        .filter(|&i| summed[i] >= 0.0)
+        .ok_or_else(|| Error::Format("no measured point in the window".into()))?;
+    let profile = compensation::profile_at(setup.config(), &setup.metadata, index)
+        .ok_or_else(|| Error::Format("point outside the subsweeps".into()))?;
+    let pairs: Vec<(i16, f64)> = samples
+        .iter()
+        .zip(&profiles.profiles)
+        .filter_map(|(sample, p)| Some((sample.info()?.temperature, *p.amplitudes.get(index)?)))
+        .collect();
+
+    Ok(Measurement::TemperatureAmplitude {
+        distance_m,
+        window_m,
+        point_m: profiles.distances_m.get(index).copied().unwrap_or_default(),
+        profile,
+        temperature_c: temperatures(samples),
+        bins: compensation::temperature_bins(&pairs, reference_c, profile),
+    })
+}
+
 /// Calibrates `runs` times and measures the reflector after each calibration.
 ///
 /// The first run uses the calibration of the open source. Each further run sets up the
@@ -798,9 +1070,9 @@ fn calibration_repeatability(
 }
 
 /// Returns the statistics of the sensor temperature of the first group, in °C.
-fn temperatures(samples: &[Sample]) -> Option<Stats> {
+fn temperatures<'a>(samples: impl IntoIterator<Item = &'a Sample>) -> Option<Stats> {
     let values: Vec<f64> = samples
-        .iter()
+        .into_iter()
         .filter_map(Sample::info)
         .map(|i| f64::from(i.temperature))
         .collect();
@@ -1032,6 +1304,163 @@ mod tests {
             vec![2.0, 2.0]
         );
         assert!(summed_amplitudes(&[profile(2), profile(3)]).is_err());
+    }
+
+    /// Rounds a complex value to a sample.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the test values stay far inside the i16 range"
+    )]
+    fn to_iq(v: num_complex::Complex64) -> Iq {
+        Iq::new(v.re.round() as i16, v.im.round() as i16)
+    }
+
+    /// Writes a recording of the loopback preset: 60 frames whose leakage turns with the
+    /// loopback phase, a peak at regular point 5, and 0.8 times the amplitude above 35 °C.
+    /// Returns its setup and path.
+    fn loopback_recording(name: &str) -> (Setup, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("radar-characterize-{}", process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        let setup = Setup::offline(Preset::Loopback.sensor_config().unwrap(), 1000);
+        let layout = compensation::Layout::of(setup.config(), &setup.metadata).unwrap();
+        let points = usize::try_from(setup.metadata.sweep_data_length).unwrap();
+        let sweeps = usize::from(setup.config().sweeps_per_frame);
+        let mut recorder = Recorder::create(&path, &setup).unwrap();
+        for frame in 0..60_u32 {
+            let temperature = if frame < 30 { 30 } else { 40 };
+            let scale = if frame < 30 { 1.0 } else { 0.8 };
+            let rotation = num_complex::Complex64::from_polar(1.0, 0.37 * f64::from(frame));
+            let sweep: Vec<Iq> = (0..points)
+                .map(|p| {
+                    if p == layout.loopback {
+                        to_iq(rotation * 2000.0)
+                    } else if layout.regular.contains(&p) {
+                        let i = p - layout.regular.start;
+                        let amplitude = if i == 5 { 3000.0 } else { 800.0 };
+                        to_iq(
+                            rotation
+                                * num_complex::Complex64::from_polar(
+                                    amplitude * scale,
+                                    0.7 * f64::from(u8::try_from(i).unwrap()),
+                                ),
+                        )
+                    } else {
+                        Iq::new(3, -4)
+                    }
+                })
+                .collect();
+            let info = ResultInfo {
+                tick: frame * 2,
+                temperature,
+                ..ResultInfo::default()
+            };
+            recorder
+                .write(&[vec![(info, sweep.repeat(sweeps))]])
+                .unwrap();
+        }
+
+        recorder.flush().unwrap();
+        (setup, path)
+    }
+
+    #[test]
+    fn compensation_checks_on_a_loopback_replay() {
+        let (setup, path) = loopback_recording("loopback.a121rec");
+        let replayed = crate::record::open(&path).unwrap();
+        let replayed = &*replayed;
+        assert_eq!(replayed.setup().metadata, setup.metadata);
+        assert_eq!(replayed.setup().session, setup.session);
+
+        let leakage = run_on(&path, &["--frames", "30", "leakage-residual"]);
+        let m = &leakage["measurement"];
+        assert_eq!(m["mode"], "leakage-residual");
+        assert!(m["residual_rms"]["max"].as_f64().unwrap() < 2.0, "{m}");
+        assert!(
+            m["residual_without_phases_rms"]["mean"].as_f64().unwrap() > 100.0,
+            "{m}"
+        );
+        assert!(m["raw_rms"]["mean"].as_f64().unwrap() > 500.0, "{m}");
+        assert!(
+            (m["tx_off_rms"]["mean"].as_f64().unwrap() - 5.0).abs() < 1e-9,
+            "{m}"
+        );
+        assert!(m["loopback_phase_std_rad"].as_f64().unwrap() > 1.0, "{m}");
+
+        let background = run_on(
+            &path,
+            &[
+                "--frames",
+                "30",
+                "coherent-background",
+                "--background-frames",
+                "1,10",
+            ],
+        );
+        let m = &background["measurement"];
+        assert_eq!(m["test_frames"], 20);
+        assert_eq!(m["restart"], false);
+        let runs = m["backgrounds"].as_array().unwrap();
+        assert_eq!(runs.len(), 2);
+        for run in runs {
+            assert!(run["residual_rms"]["max"].as_f64().unwrap() < 2.0, "{run}");
+            assert!(run["residual_without_phases_rms"]["mean"].as_f64().unwrap() > 100.0);
+        }
+
+        let point_m = distances_m(setup.config(), f64::from(setup.metadata.base_step_length_m))
+            [compensation::Layout::of(setup.config(), &setup.metadata)
+                .unwrap()
+                .regular
+                .start
+                + 5];
+        let distance = format!("{point_m:.4}");
+        let temperature = run_on(&path, &["temperature-amplitude", "--distance-m", &distance]);
+        let m = &temperature["measurement"];
+        assert_eq!(m["profile"], "Profile1");
+        let bins = m["bins"].as_array().unwrap();
+        assert_eq!(bins.len(), 2);
+        assert_eq!(bins[0]["temperature_c"], 30);
+        assert_eq!(bins[1]["frames"], 30);
+        let ratio = bins[1]["measured_ratio"].as_f64().unwrap();
+        assert!((ratio - 0.8).abs() < 1e-3, "{ratio}");
+        assert!(bins[1]["model_ratio"].as_f64().unwrap() < 1.0);
+    }
+
+    #[test]
+    fn compensation_checks_need_a_loopback_subsweep() {
+        let (_, path) = synthetic_recording("no-loopback.a121rec", 100);
+        let cli =
+            Cli::try_parse_from(["x", "--replay", path.to_str().unwrap(), "leakage-residual"])
+                .unwrap();
+        let mut source = open(&cli.source).unwrap();
+        let result = run(&mut *source, &cli.source, &cli.measure, &cli.options);
+        assert!(matches!(result, Err(Error::Format(_))));
+
+        let (_, path) = loopback_recording("short.a121rec");
+        let cli = Cli::try_parse_from([
+            "x",
+            "--replay",
+            path.to_str().unwrap(),
+            "--frames",
+            "10",
+            "coherent-background",
+        ])
+        .unwrap();
+        let mut source = open(&cli.source).unwrap();
+        let result = run(&mut *source, &cli.source, &cli.measure, &cli.options);
+        assert!(matches!(result, Err(Error::Format(_))));
+
+        let cli = Cli::try_parse_from([
+            "x",
+            "--replay",
+            path.to_str().unwrap(),
+            "coherent-background",
+            "--restart",
+        ])
+        .unwrap();
+        let mut source = open(&cli.source).unwrap();
+        let result = run(&mut *source, &cli.source, &cli.measure, &cli.options);
+        assert!(matches!(result, Err(Error::Unsupported(_))));
     }
 
     #[test]

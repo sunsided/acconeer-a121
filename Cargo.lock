@@ -3814,6 +3814,7 @@ dependencies = [
  "egui_plot",
  "hdf5-metno",
  "minikalman",
+ "num-complex",
  "ratatui",
  "serde",
  "serde_json",
