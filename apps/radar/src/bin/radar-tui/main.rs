@@ -25,7 +25,7 @@ struct Args {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     let session = args.source.spawn()?;
-    let app = app::App::new(session, args.source.preset);
+    let app = app::App::new(session, args.source.preset, args.source.pipeline_config());
 
     ratatui::run(|terminal| app.run(terminal))?;
 

@@ -41,6 +41,10 @@ and calibration, so a replay needs no sensor. They store the first sensor of eac
 The `loopback` preset records the close range layout of the distance detector (a loopback
 point before the profile 1 subsweep) for the compensation checks of `radar-characterize`.
 
+Two XE125 boards on two ports (`--port A --port B --sensor-spacing 0.10`) form one
+session. The apps then show the bilateration of the two sensors: objects in the plane in
+front of the boards, from the moving CFAR targets of each sensor.
+
 ![radar-gui with a person walking in front of an XE125: range profile, waterfall and range-Doppler map](docs/images/radar-gui.jpg)
 
 Both read a live Exploration Server or replay a recording:

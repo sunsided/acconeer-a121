@@ -129,7 +129,8 @@ antennas forward, with a measured spacing (for example 0.10 m between the sensor
 - [ ] Dual source: `cargo run --release -p radar --bin radar-tui -- --port /dev/ttyUSB0
   --port /dev/ttyUSB2`. The status shows `dual live /dev/ttyUSB0 + live /dev/ttyUSB2`.
   The range-Doppler view shows sensor 1 (the first port). The frame rate is near the
-  preset rate, not half of it (no lost pairs).
+  preset rate, not half of it (no lost pairs). The waterfall panel is replaced by the
+  bilateration plane (see below).
 - [ ] Pairing: unplug the second board while streaming. The session ends with an error
   and does not hang. Note: the two sensors are not hardware-synchronized; the frames of a
   pair are up to 0.4 frame periods apart in host time.
@@ -137,13 +138,30 @@ antennas forward, with a measured spacing (for example 0.10 m between the sensor
   and has one group with sensors 1 and 2. The file size is about twice a single-sensor
   recording of the same length. Replay it with `--replay two.a121rec`.
 - [ ] Old recordings: replay a v3 `.a121rec` made before this change. It plays as before.
-- [ ] Bilateration: run the distance detector on each board (`--preset
-  distance-detector`, one session per board) and feed both results to
-  `a121_dsp::bilateration::Processor` through `TimeMatcher` (a small example or test
-  harness; not in the radar apps yet). Move a reflector (a hand, or a metal plate on a
-  stick) at about 0.5 m from the left board to the right board. `x` goes from negative to
-  positive, `y` stays near 0.5 m. A target seen by one board only shows as an object
-  without counterpart on that side. Record the spacing and the setup.
+- [ ] Bilateration in the apps: measure the spacing of the sensor centers and pass it:
+  `cargo run --release -p radar --bin radar-tui -- --port /dev/ttyUSB0 --port
+  /dev/ttyUSB2 --sensor-spacing 0.10` (and the same with `--bin radar-gui`). The first
+  port is sensor 1, on the left seen from behind the boards (facing the same way as the
+  antennas); the second port is sensor 2, on the right. The bilateration panel shows the
+  two sensors at `y` = 0, filled dots for objects that both sensors see, and arcs for
+  objects that one sensor sees (blue: sensor 1, magenta: sensor 2). Keep the default
+  `range-Doppler` preset (10 Hz, 0.15 m to 1.35 m). The apps feed the processor from the
+  clustered CFAR targets of each sensor, not from the distance detector (see
+  `apps/radar/src/pipeline/dual.rs`), so only moving objects count: wave a hand, or
+  press `s` (TUI) or set `min. speed` to 0 (GUI) to include static reflectors.
+  - [ ] Move a waving hand (or a metal plate on a stick, moved back and forth) at about
+    0.5 m from the left board to the right board. `x` goes from negative to positive, `y`
+    stays near 0.5 m. A dot appears after about 1.2 s (12 frames of Kalman start-up).
+  - [ ] Cover one board with a hand at 0.3 m: the object shows as an arc of that sensor.
+  - [ ] Swap the ports: `x` changes sign.
+  - [ ] Replay `two.a121rec` (from the recording check) with `--replay two.a121rec
+    --sensor-spacing 0.10`: the same bilateration panel, without boards. The recording
+    does not store the spacing; pass the same value.
+  - Record the spacing, the setup and a screenshot.
+- [ ] Bilateration with the distance detector (exptool's input): not in the apps. The
+  dual source refuses `--preset distance-detector`, as its calibration belongs to one
+  board. Run the detector on each board in its own session and feed both results to
+  `a121_dsp::bilateration::Processor` through `TimeMatcher` (a small test harness).
 - [ ] I²C variant: put a second XM125 with the I²C distance app on the MKR bus. Tie its
   `I2C_ADDR` pin so that it answers at 0x51 or 0x53 (the first module stays at 0x52), and
   drive it with `xm125::Xm125::with_address`. Both modules give distances. Pair the
