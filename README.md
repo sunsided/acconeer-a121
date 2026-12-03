@@ -38,6 +38,8 @@ The presets `distance-detector` and `speed` run the distance and speed detectors
 the current, largest and per-depth speed. The distance detector calibrates (offset and
 noise) before it starts, so keep the scene still. Recordings store the detector config
 and calibration, so a replay needs no sensor. They store the first sensor of each group.
+The `loopback` preset records the close range layout of the distance detector (a loopback
+point before the profile 1 subsweep) for the compensation checks of `radar-characterize`.
 
 ![radar-gui with a person walking in front of an XE125: range profile, waterfall and range-Doppler map](docs/images/radar-gui.jpg)
 
