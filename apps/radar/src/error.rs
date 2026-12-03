@@ -26,6 +26,13 @@ pub enum Error {
     /// The speed detector failed.
     #[error("speed detector: {0}")]
     Speed(#[from] a121_dsp::speed::SpeedError),
+    /// The bilateration processor of a two-sensor session failed.
+    #[error("bilateration: {0}")]
+    Bilateration(#[from] a121_dsp::bilateration::BilaterationError),
+    /// A part of the source stopped, for example the reader thread of one board of a
+    /// [`DualSource`](crate::DualSource).
+    #[error("source stopped: {0}")]
+    Stopped(String),
     /// The HDF5 library failed to read an exptool recording.
     #[cfg(feature = "h5")]
     #[error("HDF5: {0}")]

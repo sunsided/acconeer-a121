@@ -12,7 +12,9 @@
 //! follows the ticks of sensor 1 (the left board), see [`ReplaySource`].
 //!
 //! An error of one board ends the session: its reader thread sends the error, and
-//! [`DualSource::next_measurement`] returns it, while the other board still streams.
+//! [`DualSource::next_measurement`] returns it, while the other board still streams. A
+//! panic in a reader thread ends the session the same way: a drop guard sends
+//! [`Error::Stopped`] while the thread unwinds.
 //!
 //! [`ReplaySource`]: crate::ReplaySource
 //!
@@ -138,7 +140,7 @@ impl Source for DualSource {
             let (side, time_s, frame) = self
                 .frames
                 .recv()
-                .map_err(|_| Error::Format("both boards of the dual source stopped".into()))??;
+                .map_err(|_| Error::Stopped("both boards of the dual source".into()))??;
 
             if let Some((left, right)) = self.matcher.push(side, time_s, frame) {
                 return Ok(vec![vec![left, right]]);
@@ -163,6 +165,8 @@ fn read_frames(
     start: Instant,
     sender: &SyncSender<Message>,
 ) {
+    let _guard = PanicGuard { side, sender };
+
     loop {
         let message = source.next_frames().and_then(|frames| {
             let time_s = start.elapsed().as_secs_f64();
@@ -177,6 +181,30 @@ fn read_frames(
 
         if sender.send(message).is_err() || failed {
             return;
+        }
+    }
+}
+
+/// Sends [`Error::Stopped`] if its reader thread panics, so that the session does not wait
+/// for frames that never come. The other reader keeps the channel open, so the receiver
+/// sees no disconnect.
+struct PanicGuard<'a> {
+    /// The side of the reader.
+    side: Side,
+    /// The channel of the reader.
+    sender: &'a SyncSender<Message>,
+}
+
+impl Drop for PanicGuard<'_> {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            let side = format!("{:?}", self.side).to_lowercase();
+            // A send error only means the session is gone.
+            self.sender
+                .send(Err(Error::Stopped(format!(
+                    "the reader of the {side} board panicked"
+                ))))
+                .ok();
         }
     }
 }
@@ -276,6 +304,8 @@ mod tests {
         /// Number of frames before the board fails, as an unplugged board. `None` never
         /// fails.
         fail_after: Option<u32>,
+        /// Panics instead of returning an error when the board fails.
+        panics: bool,
     }
 
     impl Source for FakeBoard {
@@ -285,6 +315,7 @@ mod tests {
 
         fn next_measurement(&mut self) -> Result<SessionFrames, Error> {
             if self.fail_after == Some(self.tick) {
+                assert!(!self.panics, "the fake board panics");
                 return Err(Error::Unsupported("unplugged board"));
             }
 
@@ -362,6 +393,7 @@ mod tests {
             tick: 0,
             marker,
             fail_after,
+            panics: false,
         })
     }
 
@@ -378,6 +410,25 @@ mod tests {
             matches!(error, Error::Unsupported("unplugged board")),
             "{error}"
         );
+    }
+
+    #[test]
+    fn one_panicking_board_ends_the_session() {
+        let panicking = Box::new(FakeBoard {
+            setup: setup(),
+            tick: 0,
+            marker: 2,
+            fail_after: Some(3),
+            panics: true,
+        });
+        let mut source = DualSource::new(board(1, None), panicking).unwrap();
+        source.matcher = TimeMatcher::new(10.0, MAX_PENDING).unwrap();
+        // Without the guard, the live board keeps the channel open and this blocks forever.
+        let error = (0..1000)
+            .find_map(|_| source.next_measurement().err())
+            .expect("the panic of the reader ends the session");
+
+        assert!(matches!(error, Error::Stopped(_)), "{error}");
     }
 
     #[test]
