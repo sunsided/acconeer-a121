@@ -178,6 +178,7 @@ median × threshold, interpolated).
 | Cargo: power-up values of the tuning registers | 4 | `example_cargo_reg_protocol` | 🟡 | not documented; `CargoConfig` writes tuning only when set |
 | Cargo: UART log commands | 4 | `example_cargo_reg_protocol` | 🟡 | enum only |
 | Door open detection | 5 | no header in SDK 1.14 | ❌ | blocked on documentation |
+| Kani proofs: register decoding, poll bounds of commands and restarts, result decoding | all | — | ✅ | `task kani`; bounded to `max_polls` ≤ 3 where the limits matter, see the roadmap (M12) |
 
 ## 9. Exploration Server protocol
 
@@ -275,3 +276,4 @@ config flags in section 1.
 | Algorithm config and context | ❌ | `.h5` `algo` group not read: an exptool recording replays through the range-Doppler pipeline |
 | Read exptool `.h5` recordings | 🟡 | M8, feature `h5` (`hdf5-metno`, bundled static libhdf5): session config, metadata, result info and frames of all groups and sensors; ticks stored modulo 2^32 |
 | Write exptool `.h5` recordings | ❌ | M8, only if needed |
+| Replay regression suite with golden outputs | ✅ | M12: synthetic format v4 recordings in `apps/radar/tests/replay/`, `task replay`, `task replay:bless` |
