@@ -318,3 +318,58 @@ impl Drop for Worker {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use a121::SensorEntry;
+
+    use super::*;
+    use crate::presets::Preset;
+
+    /// A source with sensors 1 and 2 in one group that never delivers a frame.
+    struct DualSetupSource {
+        /// The two-sensor setup.
+        setup: Setup,
+    }
+
+    impl Source for DualSetupSource {
+        fn setup(&self) -> &Setup {
+            &self.setup
+        }
+
+        fn next_measurement(&mut self) -> Result<SessionFrames, Error> {
+            Err(Error::EndOfRecording)
+        }
+
+        fn describe(&self) -> String {
+            "dual setup".into()
+        }
+    }
+
+    #[test]
+    fn invalid_bilateration_config_reaches_the_ui() {
+        let config = Preset::RangeDoppler.sensor_config().unwrap();
+        let mut setup = Setup::offline(config.clone(), 1000);
+        setup.session.groups[0]
+            .push(SensorEntry {
+                sensor_id: 2,
+                config,
+            })
+            .unwrap();
+        let mut pipeline = PipelineConfig::default();
+        pipeline.bilateration.sensor_spacing_m = 0.0;
+
+        let session = Session::spawn(Box::new(DualSetupSource { setup }), pipeline);
+        let event = session
+            .events
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap();
+
+        assert!(
+            matches!(&event, Event::Error(text) if text.contains("bilateration")),
+            "{event:?}"
+        );
+    }
+}
