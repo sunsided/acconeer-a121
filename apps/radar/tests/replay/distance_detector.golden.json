@@ -1,0 +1,90 @@
+[
+  {
+    "frame_index": 0,
+    "frame_rate_hz": 0.0,
+    "output": {
+      "calibration_needed": false,
+      "distances_m": [
+        1.4853356405282336,
+        2.3925854611547646
+      ],
+      "near_edge": false,
+      "profile": {
+        "envelope_sum": 14971.728001550831,
+        "points": 124,
+        "threshold_sum": 18591.940643510006
+      },
+      "strengths": [
+        24.243154024426197,
+        17.69954540546666
+      ],
+      "temperature": 25
+    }
+  },
+  {
+    "frame_index": 1,
+    "frame_rate_hz": 10.0,
+    "output": {
+      "calibration_needed": false,
+      "distances_m": [
+        1.4850750623480369,
+        2.392162735994488
+      ],
+      "near_edge": false,
+      "profile": {
+        "envelope_sum": 15063.782181576202,
+        "points": 124,
+        "threshold_sum": 18725.219442944137
+      },
+      "strengths": [
+        24.26600369434341,
+        17.721585618083218
+      ],
+      "temperature": 25
+    }
+  },
+  {
+    "frame_index": 2,
+    "frame_rate_hz": 10.0,
+    "output": {
+      "calibration_needed": false,
+      "distances_m": [
+        1.4851269132857936,
+        2.3920253746758
+      ],
+      "near_edge": false,
+      "profile": {
+        "envelope_sum": 14981.754318847692,
+        "points": 124,
+        "threshold_sum": 18651.660812794988
+      },
+      "strengths": [
+        24.308026244311044,
+        17.74114139021033
+      ],
+      "temperature": 25
+    }
+  },
+  {
+    "frame_index": 3,
+    "frame_rate_hz": 10.0,
+    "output": {
+      "calibration_needed": false,
+      "distances_m": [
+        1.484885022029696,
+        2.3907953076947956
+      ],
+      "near_edge": false,
+      "profile": {
+        "envelope_sum": 14991.10231365799,
+        "points": 124,
+        "threshold_sum": 18704.636301533978
+      },
+      "strengths": [
+        24.244897037983208,
+        17.801051683592995
+      ],
+      "temperature": 25
+    }
+  }
+]
