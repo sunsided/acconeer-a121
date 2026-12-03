@@ -1,8 +1,9 @@
 //! Hardware-in-the-loop characterization of the A121 (roadmap M9).
 //!
-//! Measures distance bias, phase noise, SNR, calibration repeatability or frame timing
-//! on a live Exploration Server or a recording, and writes a dated JSON report to
-//! `docs/characterization/`. The reports are for local use with our own implementation
+//! Measures distance bias, phase noise, SNR, calibration repeatability, frame timing or
+//! the compensation checks (leakage residual, coherent background, amplitude against
+//! temperature; roadmap M10) on a live Exploration Server or a recording, and writes a
+//! dated JSON report to `docs/characterization/`. The reports are for local use with our own implementation
 //! only; they are not committed or published.
 #![forbid(unsafe_code)]
 

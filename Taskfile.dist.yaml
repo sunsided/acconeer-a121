@@ -219,6 +219,9 @@ tasks:
         task characterize -- snr --distance-m 1.0
         task characterize -- calibration-repeatability --runs 10 --distance-m 1.0
         task characterize -- timing --frames 1000
+        task characterize -- --preset loopback --frames 300 leakage-residual
+        task characterize -- --preset loopback --frames 200 coherent-background --background-frames 1,10,50
+        task characterize -- --preset loopback --frames 9000 temperature-amplitude --distance-m 0.10
 
       The reports are references for our implementation, not benchmarks of Acconeer
       software. See docs/characterization/README.md.

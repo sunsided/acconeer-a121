@@ -272,7 +272,7 @@ pub fn clock_offsets(host_times: &[f64], sensor_times: &[f64]) -> Vec<f64> {
     clippy::cast_precision_loss,
     reason = "counts of frames and points stay far below 2^53, which is exact in f64"
 )]
-fn count_to_f64(n: usize) -> f64 {
+pub(super) fn count_to_f64(n: usize) -> f64 {
     n as f64
 }
 

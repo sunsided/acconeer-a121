@@ -260,22 +260,45 @@ calibrate again).
 
 ### Compensation techniques (M10)
 
-Firmware: stock Exploration Server on the XE125. No preset or tool drives these yet: each
-needs a recording (`--record`) of a session with a one-point loopback subsweep before a
-regular subsweep starting near 0 m (the close range layout of the distance detector), and
-an ignored-by-default test that replays it through `a121_dsp::compensation`. Record only
-our own values.
+Firmware: stock Exploration Server on the XE125 (`task flash APP=exploration-server`), or
+`firmware/xm125-fw`; pass the one in use with `--firmware`. The `loopback` preset is the
+close range group of the distance detector with leakage cancellation (exptool layout):
+subsweep 0 is a one-point loopback (profile 4), subsweep 1 measures with profile 1 from
+about -4 cm to 23 cm, and subsweep 2 repeats subsweep 1 with the transmitter off as the
+noise level; 10 sweeps per frame at 5 Hz. The checks run in `radar-characterize` on such
+frames, live or from a recording; record with `--record` in `radar-characterize`,
+`radar-tui` or `radar-gui` (`--preset loopback`). The reports stay local, like all
+characterization reports, and the file records only whether a check passes.
 
-- [ ] Loopback phase reference: with a still scene, the loopback phase changes between
-  frames; after `compensation::subtract_leakage` with the first frame as leakage, the
-  residual of the regular subsweep is near the tx-off noise level.
-- [ ] `CoherentBackground` over 1, 10 and 50 still frames: the residual power falls as
-  frames are added, and stays low after a sensor restart (new phase jitter).
+Still scene: nothing within about 1 m in front of the sensor, no people moving nearby.
+
+- [ ] Recording tests: record a still scene once, then run the ignored tests on it:
+  `task characterize -- --preset loopback --firmware exploration-server --frames 300 --record still.a121rec leakage-residual`,
+  then
+  `A121_LOOPBACK_RECORDING=still.a121rec cargo test -p radar --test compensation_recording -- --ignored --test-threads=1`
+  (add `A121_TEMPERATURE_RECORDING=warmup.a121rec A121_REFLECTOR_M=0.10` once the
+  temperature recording below exists).
+- [ ] Loopback phase reference, still scene:
+  `task characterize -- --preset loopback --firmware exploration-server --frames 300 leakage-residual`.
+  `loopback_phase_std_rad` shows that the loopback phase changes between frames;
+  `residual_rms` (first frame subtracted, rotated by the loopback phases) is near
+  `tx_off_rms` and below `residual_without_phases_rms` and `raw_rms`.
+- [ ] `CoherentBackground` over 1, 10 and 50 still frames:
+  `task characterize -- --preset loopback --firmware exploration-server --frames 200 coherent-background --background-frames 1,10,50`.
+  `residual_rms` falls from 1 to 50 frames. Then after a sensor restart (new setup and
+  calibration, new phase jitter):
+  `task characterize -- --preset loopback --firmware exploration-server --frames 100 coherent-background --background-frames 1,10,50 --restart`;
+  `residual_rms` stays low. `--restart` runs live only and does not record.
 - [ ] Close range: the native distance detector with `close_range_leakage_cancellation`
-  finds a reflector at 5 cm, 8 cm and 10 cm (tape).
-- [ ] Temperature factors: the mean amplitude of a fixed reflector at two sensor
-  temperatures (cold start, after 30 min) against `temperature_adjustment_factors`; feeds
-  the M9 tables.
+  finds a reflector at 5 cm, 8 cm and 10 cm (tape). No preset sets the flag yet.
+- [ ] Temperature factors: a fixed reflector (metal plate) at about 10 cm on a fixed
+  mount, module cold (unplugged for 30 min), then 30 min of streaming:
+  `task characterize -- --preset loopback --firmware exploration-server --frames 9000 --record warmup.a121rec --note "plate at 10 cm, cold start" temperature-amplitude --distance-m 0.10`.
+  Each bin holds the mean amplitude at one sensor temperature: `measured_ratio` against
+  the first frame (or `--reference-c`) next to `model_ratio`, the signal factor of
+  `temperature_adjustment_factors` for profile 1. Feeds the M9 tables. Replays of the
+  recording need no sensor:
+  `cargo run --release -p radar --bin radar-characterize -- --replay warmup.a121rec --frames 9000 temperature-amplitude --distance-m 0.10`.
 
 ### `xm125-fw` (#11)
 
