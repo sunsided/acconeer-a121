@@ -34,9 +34,9 @@ uart-log-warning = []
 
 [dependencies]
 a121 = { path = "../../crates/a121", default-features = false }
-heapless = { version = "0.8", features = ["serde"] }
+heapless = { version = "0.9", features = ["serde"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
-serde-json-core = "0.6"
+serde-json-core = "0.7"
 
 [target.'cfg(target_os = "none")'.dependencies]
 a121-rss = { path = "../../crates/a121-rss" }
