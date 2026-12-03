@@ -383,7 +383,7 @@ tasks:
       # `release-plz update` has no dry run, so it runs in a throwaway worktree of HEAD.
       - |
         dir="$(mktemp -d)"
-        git worktree add -q --detach "$dir" HEAD
+        git worktree add -q --detach "$dir" HEAD || { rm -rf "$dir"; exit 1; }
         (cd "$dir" && release-plz update && git --no-pager diff); status=$?
         git worktree remove --force "$dir"
         exit $status
