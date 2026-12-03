@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "a121"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "heapless",
  "num-complex",
@@ -16,7 +16,7 @@ dependencies = [
 
 [[package]]
 name = "a121-dsp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "a121",
  "libm",
@@ -5919,7 +5919,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xm125"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "defmt",
  "embedded-hal",

@@ -20,13 +20,13 @@ authors = ["Markus Mayer <widemeadows@gmail.com>"]
 repository = "https://github.com/sunsided/acconeer-a121"
 
 [workspace.dependencies]
-a121 = { version = "0.2.0", path = "crates/a121" }
+a121 = { version = "0.3.0", path = "crates/a121" }
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.30"
 eframe = "0.37"
 egui_plot = "0.38"
 minikalman = "0.9.1"
-a121-dsp = { version = "0.2.0", path = "crates/a121-dsp" }
+a121-dsp = { version = "0.3.0", path = "crates/a121-dsp" }
 heapless = "0.9.4"
 # HDF5 bindings (maintained fork of `hdf5`). `static` builds the bundled C library with
 # CMake, so no system libhdf5 is needed; `zlib` adds the gzip filter that exptool uses.
