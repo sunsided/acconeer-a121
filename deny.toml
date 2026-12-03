@@ -1,5 +1,7 @@
 # cargo-deny configuration. Regenerate the full commented reference with `cargo deny init`.
 # This covers the host workspace. The firmware crates under firmware/ are separate workspaces.
+# The host workspace uses only heapless 0.9.4, so no heapless advisory is ignored. The MKR
+# firmware still gets heapless 0.8 through atsamd-hal 0.23 (latest), outside this check.
 
 [graph]
 all-features = true
@@ -7,19 +9,6 @@ all-features = true
 [advisories]
 # Advisories (vulnerable, unmaintained, yanked) fail by default; ignore entries need a reason.
 ignore = [
-  # heapless 0.8: the fixes exist only in 0.9.4. The workspace uses only `heapless::Vec` and
-  # `heapless::String` with plain-data elements, so the affected functions (pools, Spsc,
-  # Deque, IndexMap, SortedLinkedList, a panicking element `Drop`) are not reachable.
-  # heapless types are part of the public a121 API, so the upgrade waits for a breaking release.
-  { id = "RUSTSEC-2026-0574", reason = "heapless 0.8: SortedLinkedList is not used; upgrade to 0.9.4 with the next breaking a121 release" },
-  { id = "RUSTSEC-2026-0575", reason = "heapless 0.8: Spsc is not used; upgrade to 0.9.4 with the next breaking a121 release" },
-  { id = "RUSTSEC-2026-0576", reason = "heapless 0.8: IndexMap is not used; upgrade to 0.9.4 with the next breaking a121 release" },
-  { id = "RUSTSEC-2026-0577", reason = "heapless 0.8: needs an element type whose Drop panics; Vec elements here are plain data; upgrade to 0.9.4 with the next breaking a121 release" },
-  { id = "RUSTSEC-2026-0578", reason = "heapless 0.8: SortedLinkedList is not used; upgrade to 0.9.4 with the next breaking a121 release" },
-  { id = "RUSTSEC-2026-0579", reason = "heapless 0.8: Deque is not used; upgrade to 0.9.4 with the next breaking a121 release" },
-  { id = "RUSTSEC-2026-0580", reason = "heapless 0.8: the pool types are not used; upgrade to 0.9.4 with the next breaking a121 release" },
-  { id = "RUSTSEC-2026-0581", reason = "heapless 0.8: Deque is not used; upgrade to 0.9.4 with the next breaking a121 release" },
-  { id = "RUSTSEC-2026-0582", reason = "heapless 0.8: IndexMap is not used; upgrade to 0.9.4 with the next breaking a121 release" },
   # Unmaintained crates that only the radar GUI pulls in through eframe; no maintained
   # release of eframe drops them yet.
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser comes in through eframe (radar GUI); no safe upgrade exists" },

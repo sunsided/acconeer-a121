@@ -127,6 +127,14 @@ tasks:
     cmds:
       - cargo hack check --rust-version --workspace --all-targets --ignore-private
 
+  semver:
+    desc: Check the published crates for semver breaks against their crates.io release
+    preconditions:
+      - sh: cargo semver-checks --version
+        msg: "cargo-semver-checks not found — cargo install --locked cargo-semver-checks"
+    cmds:
+      - cargo semver-checks --workspace --all-features
+
   check:
     desc: Run all static checks (format, lint, docs, no_std DSP)
     cmds:
@@ -142,6 +150,7 @@ tasks:
       - task: test
       - task: deny
       - task: msrv
+      - task: semver
       - task: lint:reuse
       - task: lint:actions
       - task: fw:check

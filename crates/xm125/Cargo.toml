@@ -16,7 +16,7 @@ repository.workspace = true
 readme = "README.md"
 
 [features]
-defmt = ["dep:defmt", "xm125-registers/defmt", "heapless/defmt-03"]
+defmt = ["dep:defmt", "xm125-registers/defmt", "heapless/defmt"]
 
 [dependencies]
 defmt = { workspace = true, optional = true }
