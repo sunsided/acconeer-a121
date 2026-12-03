@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.3.0 (2026-12-03)
+
+### Added
+
+- Add release-plz and crates.io trusted publishing ([#39](https://github.com/sunsided/acconeer-a121/pull/39))
+- Add compensation techniques to a121-dsp (M10) ([#36](https://github.com/sunsided/acconeer-a121/pull/36))
+- Add a CI baseline ([#33](https://github.com/sunsided/acconeer-a121/pull/33))
+
+### Changed
+
+- Upgrade heapless to 0.9.4 and check semver in CI ([#40](https://github.com/sunsided/acconeer-a121/pull/40))
+- Prepare for two sensors: bilateration and multi-sensor recording ([#34](https://github.com/sunsided/acconeer-a121/pull/34))
+
 ### Breaking
 
 - Built on the `a121` release that moves to `heapless` 0.9.4: the `a121` types in the public

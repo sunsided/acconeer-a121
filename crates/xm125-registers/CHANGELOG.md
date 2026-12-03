@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 (2026-12-03)
+
+### Changed
+
+- Prove the xm125 driver with Kani and add a replay regression suite (M12) ([#43](https://github.com/sunsided/acconeer-a121/pull/43))
+
 ## 0.1.2 (2026-12-02)
 
 Version 0.1.1 was not published; this release contains its changes (the presence detector
