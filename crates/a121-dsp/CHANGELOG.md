@@ -4,33 +4,22 @@
 
 ## 0.3.0 (2026-12-03)
 
-### Added
-
-- Add release-plz and crates.io trusted publishing ([#39](https://github.com/sunsided/acconeer-a121/pull/39))
-- Add compensation techniques to a121-dsp (M10) ([#36](https://github.com/sunsided/acconeer-a121/pull/36))
-- Add a CI baseline ([#33](https://github.com/sunsided/acconeer-a121/pull/33))
-
-### Changed
-
-- Upgrade heapless to 0.9.4 and check semver in CI ([#40](https://github.com/sunsided/acconeer-a121/pull/40))
-- Prepare for two sensors: bilateration and multi-sensor recording ([#34](https://github.com/sunsided/acconeer-a121/pull/34))
-
 ### Breaking
 
-- Built on the `a121` release that moves to `heapless` 0.9.4: the `a121` types in the public
-  API (`Metadata`, `SensorConfig`, `SessionConfig`) carry `heapless` 0.9 vectors.
+- Built on `a121` 0.3.0, which moves to `heapless` 0.9.4: the `a121` types in the public
+  API (`Metadata`, `SensorConfig`, `SessionConfig`) carry `heapless` 0.9 vectors (#40).
 
 ### Added
 
 - `compensation`: temperature factors, the loopback distance offset, the loopback phase
   reference, phase-jitter compensation of the direct leakage, and `CoherentBackground`, a
   coherent background estimator and subtractor for sweep-major frames. Ports of exptool
-  7.18.2, golden-tested against it. The distance processor and the vibration app use it.
+  7.18.2, golden-tested against it. The distance processor and the vibration app use it (#36).
 - `bilateration`: port of exptool's bilateration processor. Positions in the plane from the
   distance detector results of two sensors, with a Kalman filter per track and objects
-  without a counterpart. Golden-tested against exptool 7.18.2.
+  without a counterpart. Golden-tested against exptool 7.18.2 (#34).
 - `bilateration::TimeMatcher`: pairs the results of two independent sources (two
-  Exploration Servers, two XM125 I²C distance apps) by time within a tolerance.
+  Exploration Servers, two XM125 I²C distance apps) by time within a tolerance (#34).
 
 ## 0.2.0 (2026-12-02)
 

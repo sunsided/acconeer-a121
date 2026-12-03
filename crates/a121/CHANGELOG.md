@@ -4,21 +4,13 @@
 
 ## 0.3.0 (2026-12-03)
 
-### Added
-
-- Add release-plz and crates.io trusted publishing ([#39](https://github.com/sunsided/acconeer-a121/pull/39))
-
-### Changed
-
-- Upgrade heapless to 0.9.4 and check semver in CI ([#40](https://github.com/sunsided/acconeer-a121/pull/40))
-
 ### Breaking
 
 - Upgrade `heapless` from 0.8 to 0.9.4, which fixes RUSTSEC-2026-0574 to -0582. The bounded
   vectors in the public API (`SessionConfig::groups`, `SensorGroup`, `SensorConfig::subsweeps`,
   `SubsweepValues` in `Metadata`) are now `heapless` 0.9 types. Code that names them must use
   `heapless` 0.9; `Vec::from_slice` and `extend_from_slice` fail with
-  `heapless::CapacityError` instead of `()`. The minimum Rust version stays 1.88.
+  `heapless::CapacityError` instead of `()`. The minimum Rust version stays 1.88 (#40).
 
 ## 0.2.0 (2026-12-02)
 

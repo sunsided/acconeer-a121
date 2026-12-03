@@ -4,16 +4,16 @@
 
 ## 0.5.0 (2026-12-03)
 
-### Changed
-
-- Prove the xm125 driver with Kani and add a replay regression suite (M12) ([#43](https://github.com/sunsided/acconeer-a121/pull/43))
-- Upgrade heapless to 0.9.4 and check semver in CI ([#40](https://github.com/sunsided/acconeer-a121/pull/40))
-
 ### Breaking
 
 - Upgrade `heapless` from 0.8 to 0.9.4, which fixes RUSTSEC-2026-0574 to -0582.
   `distance::Measurement::peaks` is a `heapless` 0.9 `Vec`. The `defmt` feature enables
-  `heapless/defmt` (0.9's name for `defmt-03`).
+  `heapless/defmt` (0.9's name for `defmt-03`) (#40).
+
+### Changed
+
+- The driver state machines are proven with Kani (bounded polls, no panics on any bus
+  answer); no behavior change (#43).
 
 ## 0.4.0 (2026-12-02)
 
