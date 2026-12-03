@@ -18,16 +18,22 @@ pub enum Preset {
     DistanceDetector,
     /// The speed detector from 0.3 m to about 1.6 m, up to 3 m/s, at 10 Hz.
     Speed,
+    /// The close range group of the distance detector at 5 Hz, for the compensation bench
+    /// checks: subsweep 0 is a loopback point, subsweep 1 measures from about 0 m to
+    /// 0.2 m, and subsweep 2 repeats subsweep 1 with the transmitter off as a noise
+    /// reference.
+    Loopback,
 }
 
 impl Preset {
     /// All presets.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::RangeDoppler,
         Self::Presence,
         Self::Distance,
         Self::DistanceDetector,
         Self::Speed,
+        Self::Loopback,
     ];
 
     /// Returns a short display name.
@@ -39,6 +45,7 @@ impl Preset {
             Self::Distance => "distance",
             Self::DistanceDetector => "distance detector",
             Self::Speed => "speed",
+            Self::Loopback => "loopback",
         }
     }
 
@@ -58,7 +65,7 @@ impl Preset {
                 frame_rate: Some(10.0),
                 ..speed::DetectorConfig::default()
             }),
-            Self::RangeDoppler | Self::Presence | Self::Distance => {
+            Self::RangeDoppler | Self::Presence | Self::Distance | Self::Loopback => {
                 Mode::Sensor(self.sensor_config().unwrap_or_default())
             }
         }
@@ -70,6 +77,7 @@ impl Preset {
     pub fn sensor_config(self) -> Option<SensorConfig> {
         let config = match self {
             Self::DistanceDetector | Self::Speed => return None,
+            Self::Loopback => return loopback(),
             Self::RangeDoppler => single(
                 SubsweepConfig {
                     start_point: 60,
@@ -117,6 +125,27 @@ impl Preset {
     }
 }
 
+/// Returns the config of [`Preset::Loopback`]: the close range group of the distance
+/// detector with leakage cancellation (loopback subsweep, then profile 1 from about 0 m),
+/// plus the profile 1 subsweep again with the transmitter off.
+fn loopback() -> Option<SensorConfig> {
+    let detector = distance::DetectorConfig {
+        start_m: 0.0,
+        end_m: 0.2,
+        close_range_leakage_cancellation: true,
+        update_rate: None,
+        ..distance::DetectorConfig::default()
+    };
+    let session = distance::translation::session_config(&detector, &[1]).ok()?;
+    let mut config = session.first()?.config.clone();
+    let mut tx_off = *config.subsweeps.get(1)?;
+    tx_off.enable_tx = false;
+    config.subsweeps.push(tx_off).ok()?;
+    // 5 Hz keeps a 30 min temperature run under the frame limit of radar-characterize.
+    config.frame_rate = Some(5.0);
+    Some(config)
+}
+
 /// Builds a config with one subsweep.
 fn single(
     subsweep: SubsweepConfig,
@@ -156,5 +185,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn loopback_preset_has_the_close_range_layout() {
+        let config = Preset::Loopback.sensor_config().unwrap();
+        let [loopback, close, tx_off] = config.subsweeps.as_slice() else {
+            panic!("3 subsweeps: {:?}", config.subsweeps);
+        };
+        assert!(loopback.enable_loopback && loopback.num_points == 1);
+        assert!(!close.enable_loopback && close.enable_tx);
+        assert_eq!(close.profile, Profile::Profile1);
+        assert_eq!(
+            *tx_off,
+            SubsweepConfig {
+                enable_tx: false,
+                ..*close
+            }
+        );
+        assert!(config.frame_points() <= 4095, "{}", config.frame_points());
     }
 }
