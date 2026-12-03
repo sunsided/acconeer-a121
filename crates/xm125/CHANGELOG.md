@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- Upgrade `heapless` from 0.8 to 0.9.4, which fixes RUSTSEC-2026-0574 to -0582.
+  `distance::Measurement::peaks` is a `heapless` 0.9 `Vec`. The `defmt` feature enables
+  `heapless/defmt` (0.9's name for `defmt-03`).
+
 ## 0.4.0 (2026-12-02)
 
 Versions 0.3.0 and 0.3.1 were not published; this release contains their changes.
