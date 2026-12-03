@@ -266,7 +266,7 @@ fn metadata(dto: &MetadataDto, tick_period_us: u32) -> Result<Metadata, Error> {
 /// Moves a per-subsweep list into a bounded vector.
 fn bounded(values: &[u32]) -> Result<heapless::Vec<u32, MAX_SUBSWEEPS>, Error> {
     heapless::Vec::from_slice(values)
-        .map_err(|()| Error::Protocol(format!("more than {MAX_SUBSWEEPS} subsweeps")))
+        .map_err(|_| Error::Protocol(format!("more than {MAX_SUBSWEEPS} subsweeps")))
 }
 
 #[cfg(test)]

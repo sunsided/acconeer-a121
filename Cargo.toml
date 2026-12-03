@@ -26,7 +26,7 @@ eframe = "0.37"
 egui_plot = "0.38"
 minikalman = "0.9.1"
 a121-dsp = { version = "0.2.0", path = "crates/a121-dsp" }
-heapless = "0.8"
+heapless = "0.9.4"
 # HDF5 bindings (maintained fork of `hdf5`). `static` builds the bundled C library with
 # CMake, so no system libhdf5 is needed; `zlib` adds the gzip filter that exptool uses.
 hdf5 = { package = "hdf5-metno", version = "0.15.3", features = ["static", "zlib"] }

@@ -213,7 +213,7 @@ fn sensor_config(
     sensor
         .subsweeps
         .extend_from_slice(subsweeps)
-        .map_err(|()| DistanceError::SessionCapacity)?;
+        .map_err(|_| DistanceError::SessionCapacity)?;
 
     Ok(sensor)
 }
