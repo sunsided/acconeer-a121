@@ -85,7 +85,10 @@ impl DualSource {
     /// # Errors
     ///
     /// Returns [`Error::Unsupported`] if a source has more than one sensor, or runs the
-    /// distance detector (its calibration belongs to one board).
+    /// distance detector: the setup holds one calibration context, which belongs to one
+    /// board, and the detector session can have several groups. The session runs
+    /// bilateration on the range-Doppler targets instead, see
+    /// [`DualPipeline`](crate::pipeline::DualPipeline).
     ///
     /// # Panics
     ///

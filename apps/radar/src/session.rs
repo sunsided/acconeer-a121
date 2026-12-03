@@ -5,9 +5,10 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TryRecvError, TrySendE
 use std::thread::{self, JoinHandle};
 
 use crate::detector::{DetectorRunner, DetectorView, Mode};
+use crate::pipeline::DualPipeline;
 use crate::record::Recorder;
 use crate::source::first_sensors;
-use crate::{Error, Frames, Pipeline, PipelineConfig, Setup, Source, View};
+use crate::{Error, Pipeline, PipelineConfig, SessionFrames, Setup, Source, View};
 
 /// Number of views that can wait for the UI. Newer views are dropped while it is full.
 const VIEW_QUEUE: usize = 4;
@@ -32,7 +33,8 @@ pub enum Command {
 pub enum Event {
     /// The session (re)started with this setup.
     Started(Box<Setup>),
-    /// One frame, processed by the range-Doppler pipeline.
+    /// One frame, processed by the range-Doppler pipeline. A two-sensor session adds the
+    /// bilateration.
     View(Box<View>),
     /// One measurement, processed by the detector of the setup.
     Detector(Box<DetectorView>),
@@ -168,7 +170,8 @@ impl Worker {
 
     /// Reads, records and processes one measurement, then sends the view.
     ///
-    /// The recording holds all sensors; the processing gets the first sensor of each group.
+    /// The recording holds all sensors. The processing gets the first sensor of each
+    /// group, or both sensors for bilateration.
     fn step(&mut self) -> Result<(), Error> {
         let measurement = self.source.next_measurement()?;
 
@@ -180,9 +183,7 @@ impl Worker {
             return Ok(());
         };
 
-        let frames = first_sensors(measurement)?;
-
-        let event = processing.process(&frames)?;
+        let event = processing.process(measurement)?;
         // A full queue drops the view: the UI is slower than the sensor. A closed queue
         // ends the thread on the next command poll.
         match self.events.try_send(event) {
@@ -221,11 +222,15 @@ impl Worker {
         }
     }
 
-    /// Builds the pipeline or detector for the current setup and announces the setup.
+    /// Builds the pipeline or detector for the current setup and announces the setup. A
+    /// setup with two sensors in its first group gets the bilateration pipeline.
     fn restart_pipeline(&mut self) -> Result<(), Error> {
         let setup = self.source.setup().clone();
         self.processing = Some(match &setup.detector {
             Some(detector) => Processing::Detector(DetectorRunner::new(&setup, detector)?),
+            None if setup.session.groups.first().is_some_and(|g| g.len() == 2) => {
+                Processing::Dual(Box::new(DualPipeline::new(&setup, &self.pipeline_config)?))
+            }
             None => Processing::Pipeline(Box::new(Pipeline::new(
                 &setup,
                 self.pipeline_config.clone(),
@@ -268,19 +273,30 @@ enum Processing {
     Pipeline(Box<Pipeline>),
     /// The detector of the setup on all groups.
     Detector(DetectorRunner),
+    /// The range-Doppler pipeline per sensor and bilateration on a two-sensor group.
+    Dual(Box<DualPipeline>),
 }
 
 impl Processing {
     /// Processes one measurement and returns the view event.
-    fn process(&mut self, frames: &Frames) -> Result<Event, Error> {
+    fn process(&mut self, measurement: SessionFrames) -> Result<Event, Error> {
+        let missing = || Error::Format("measurement without frames".into());
+
         match self {
             Self::Pipeline(pipeline) => {
-                let (info, data) = frames
+                let (info, data) = measurement
                     .first()
-                    .ok_or_else(|| Error::Format("measurement without frames".into()))?;
+                    .and_then(|group| group.first())
+                    .ok_or_else(missing)?;
                 Ok(Event::View(Box::new(pipeline.process(*info, data)?)))
             }
-            Self::Detector(detector) => Ok(Event::Detector(Box::new(detector.process(frames)?))),
+            Self::Detector(detector) => Ok(Event::Detector(Box::new(
+                detector.process(&first_sensors(measurement)?)?,
+            ))),
+            Self::Dual(pipeline) => {
+                let group = measurement.first().ok_or_else(missing)?;
+                Ok(Event::View(Box::new(pipeline.process(group)?)))
+            }
         }
     }
 }

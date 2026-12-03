@@ -34,6 +34,10 @@ pub struct SourceArgs {
     /// Records all frames into this file.
     #[arg(long)]
     pub record: Option<PathBuf>,
+    /// Distance between the centers of the two sensors, in meters. A session with two
+    /// sensors (two ports, or the replay of their recording) shows their bilateration.
+    #[arg(long, default_value_t = 0.1)]
+    pub sensor_spacing: f64,
 }
 
 impl SourceArgs {
@@ -64,13 +68,22 @@ impl SourceArgs {
         }
     }
 
+    /// Returns the default pipeline parameters with the sensor spacing of the options.
+    #[must_use]
+    pub fn pipeline_config(&self) -> PipelineConfig {
+        let mut config = PipelineConfig::default();
+        config.bilateration.sensor_spacing_m = self.sensor_spacing;
+
+        config
+    }
+
     /// Opens the source and starts a session, with recording if requested.
     ///
     /// # Errors
     ///
     /// Returns the errors of [`SourceArgs::open`].
     pub fn spawn(&self) -> Result<Session, Error> {
-        let session = Session::spawn(self.open()?, PipelineConfig::default());
+        let session = Session::spawn(self.open()?, self.pipeline_config());
 
         if let Some(path) = &self.record {
             session.send(Command::StartRecording(path.clone()));
