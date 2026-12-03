@@ -12,6 +12,7 @@ before a merge.
 3. Optional tools: if a task needs a tool that is missing, the task tells you.
    [cargo-deny](https://github.com/EmbarkStudios/cargo-deny),
    [cargo-hack](https://github.com/taiki-e/cargo-hack),
+   [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks),
    [typos](https://github.com/crate-ci/typos) and [uv](https://docs.astral.sh/uv/) (for
    `reuse`, actionlint and zizmor).
 4. The Acconeer SDK is licensed. Never commit it, and never add it to CI. Only
