@@ -939,8 +939,13 @@ fn coherent_background(
     let largest = sizes.iter().copied().max().unwrap_or(0);
 
     if largest > frames.len() {
+        let fix = if restarted.is_some() {
+            "raise --frames or lower --background-frames"
+        } else {
+            "raise --frames"
+        };
         return Err(Error::Format(format!(
-            "a background of {largest} frames needs more frames: raise --frames"
+            "a background of {largest} frames needs more frames: {fix}"
         )));
     }
 
@@ -995,12 +1000,7 @@ fn temperature_amplitude(
 ) -> Result<Measurement, Error> {
     let profiles = Profiles::of(setup, samples)?;
     let measured = compensation::measured_points(setup.config(), &setup.metadata);
-    // Points that do not measure the scene get -1, below any amplitude.
-    let summed: Vec<f64> = summed_amplitudes(&profiles.profiles)?
-        .into_iter()
-        .zip(measured.iter().chain(core::iter::repeat(&false)))
-        .map(|(a, &m)| if m { a } else { -1.0 })
-        .collect();
+    let summed = mask_unmeasured(summed_amplitudes(&profiles.profiles)?, &measured)?;
     let index = analysis::peak_index(&summed, &profiles.distances_m, Some(distance_m), window_m)
         .filter(|&i| summed[i] >= 0.0)
         .ok_or_else(|| Error::Format("no measured point in the window".into()))?;
@@ -1020,6 +1020,27 @@ fn temperature_amplitude(
         temperature_c: temperatures(samples),
         bins: compensation::temperature_bins(&pairs, reference_c, profile),
     })
+}
+
+/// Sets the amplitude of each point that does not measure the scene to -1, below any
+/// amplitude, so a peak search skips it.
+///
+/// Returns [`Error::Format`] if `measured` (from the metadata) and `summed` (from the
+/// config) have different lengths.
+fn mask_unmeasured(summed: Vec<f64>, measured: &[bool]) -> Result<Vec<f64>, Error> {
+    if summed.len() != measured.len() {
+        return Err(Error::Format(format!(
+            "the metadata gives {} points per sweep, the config {}",
+            measured.len(),
+            summed.len()
+        )));
+    }
+
+    Ok(summed
+        .into_iter()
+        .zip(measured)
+        .map(|(a, &m)| if m { a } else { -1.0 })
+        .collect())
 }
 
 /// Calibrates `runs` times and measures the reflector after each calibration.
@@ -1294,6 +1315,22 @@ mod tests {
     }
 
     #[test]
+    fn mask_unmeasured_checks_lengths() {
+        assert_eq!(
+            mask_unmeasured(vec![1.0, 2.0, 3.0], &[false, true, false]).unwrap(),
+            [-1.0, 2.0, -1.0]
+        );
+        assert!(matches!(
+            mask_unmeasured(vec![1.0, 2.0], &[true, true, false]),
+            Err(Error::Format(_))
+        ));
+        assert!(matches!(
+            mask_unmeasured(vec![1.0, 2.0], &[true]),
+            Err(Error::Format(_))
+        ));
+    }
+
+    #[test]
     fn summed_amplitudes_reject_different_lengths() {
         let profile = |len| analysis::Profile {
             amplitudes: vec![1.0; len],
@@ -1424,6 +1461,25 @@ mod tests {
         let ratio = bins[1]["measured_ratio"].as_f64().unwrap();
         assert!((ratio - 0.8).abs() < 1e-3, "{ratio}");
         assert!(bins[1]["model_ratio"].as_f64().unwrap() < 1.0);
+    }
+
+    #[test]
+    fn temperature_amplitude_reports_the_distance_of_the_subsweep() {
+        let (setup, path) = loopback_recording("point.a121rec");
+        // The regular subsweep starts below 0 with a step above 1, so a whole-sweep axis
+        // of base steps would give another distance.
+        let subsweep = &setup.config().subsweeps[1];
+        assert!(
+            subsweep.start_point < 0 && subsweep.step_length > 1,
+            "{subsweep:?}"
+        );
+        let expected =
+            f64::from(a121_dsp::axes::subsweep_distances_m(subsweep, &setup.metadata)[5]);
+
+        let distance = format!("{expected:.4}");
+        let temperature = run_on(&path, &["temperature-amplitude", "--distance-m", &distance]);
+        let tracked = temperature["measurement"]["point_m"].as_f64().unwrap();
+        assert!((tracked - expected).abs() < 1e-6, "{tracked} {expected}");
     }
 
     #[test]
