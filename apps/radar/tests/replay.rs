@@ -291,7 +291,10 @@ fn compare(path: &str, actual: &Value, expected: &Value, differences: &mut Vec<S
                 a.as_f64().unwrap_or(f64::NAN),
                 e.as_f64().unwrap_or(f64::NAN),
             );
-            if (a - e).abs() > TOLERANCE * a.abs().max(e.abs()).max(1e-3) {
+            // NaN matches only NaN; a plain `>` check would accept any NaN.
+            let same = (a.is_nan() && e.is_nan())
+                || (a - e).abs() <= TOLERANCE * a.abs().max(e.abs()).max(1e-3);
+            if !same {
                 differences.push(format!("{path}: {a} != {e} (golden)"));
             }
         }

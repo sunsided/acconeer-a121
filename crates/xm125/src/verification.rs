@@ -90,7 +90,7 @@ struct ModelDelay {
 impl DelayNs for ModelDelay {
     fn delay_ns(&mut self, ns: u32) {
         self.calls += 1;
-        self.total_us += u64::from(ns / 1_000);
+        self.total_us += u64::from(ns.div_ceil(1_000));
     }
 
     fn delay_us(&mut self, us: u32) {
