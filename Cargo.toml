@@ -11,6 +11,7 @@ members = [
 ]
 
 [workspace.package]
+# Only the unpublished members (a121-rss, xm125-sim, radar) use it; published crates have own versions.
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"

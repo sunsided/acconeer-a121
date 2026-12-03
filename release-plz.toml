@@ -1,0 +1,72 @@
+# release-plz: release PRs, tags and GitHub Releases (CONTRIBUTING.md, Releases).
+# Published crates: a121, a121-dsp, xm125, xm125-registers, each with its own version and
+# `<crate>-vX.Y.Z` tags. The firmware workspaces (firmware/*) are separate workspaces and
+# not part of this one.
+
+[workspace]
+# Versions come from git tags; release-plz tags and creates GitHub Releases but never runs
+# cargo publish. publish-crates-io.yml publishes from the tag (tag-restricted `crates-io` environment).
+git_only = true
+# Release only when the release PR is merged, not on every push that bumps a version.
+release_always = false
+# Runs cargo-semver-checks on library crates; API breaks force a major bump.
+semver_check = true
+changelog_update = true
+git_release_enable = true
+# Versions are SemVer 2.0; pre-release versions (1.2.0-rc.1) become GitHub pre-releases.
+git_release_type = "auto"
+# pr_branch_prefix is left at release-plz's default (`release-plz-`): the release PR branch is
+# the bot's, not a feature branch.
+# Imperative PR title (the default is "chore: release v..."); squash merges use it as the subject,
+# and the changelog parser skips it via ^Release. {{ package }} is set only for one crate and
+# {{ version }} only for one crate or a shared version; unset variables fail the render.
+pr_name = "Release{% if package and version %} {{ package }} v{{ version }}{% elif version %} v{{ version }}{% endif %}"
+# Commits are imperative ("Add X", "Fix Y"), not Conventional Commits: map subject verbs to bumps.
+# Both regexes apply regardless of the version, so the right pair depends on the crate's major.
+# 0.x (Cargo's rule: 0.MINOR is the breaking position): additions and fixes are patch bumps,
+# breaking changes are minor. No custom_major_increment_regex in 0.x: it would jump to 1.0.0.
+custom_minor_increment_regex = "\\A(Break|Change|Rename|Replace|Remove|Drop|Delete)\\b|(?m:^BREAKING CHANGE:)"
+# From 1.0.0 on, replace the line above with these two (per [[package]] in a mixed workspace):
+# custom_minor_increment_regex = "\\A(Add|Introduce|Support|Allow|Implement|Expose)\\b"
+# custom_major_increment_regex = "\\ABreak\\b|(?m:^BREAKING CHANGE:)"
+
+[changelog]
+# Keep the existing CHANGELOG.md format: "## X.Y.Z (YYYY-MM-DD)" and "### Group" headings.
+# release-plz inserts the section below the header, which includes a "## Unreleased" heading;
+# merge hand-written Unreleased notes into the new section in the release PR.
+body = """
+
+## {{ version }} ({{ timestamp | date(format="%Y-%m-%d") }})
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | upper_first }}
+{% for commit in commits %}
+- {{ commit.message | split(pat="\n") | first | trim }}
+{%- endfor %}
+{% endfor %}
+"""
+commit_parsers = [
+  { message = "^(Merge|Release|Bump version)\\b", skip = true },
+  # Dependabot subjects carry an ecosystem prefix (.github/dependabot.yml).
+  { message = "^Actions: ", skip = true },
+  { message = "^(Add|Introduce|Support|Allow|Implement|Expose)\\b", group = "Added" },
+  { message = "^(Fix|Correct|Resolve|Prevent|Repair)\\b", group = "Fixed" },
+  { message = "^Deprecate\\b", group = "Deprecated" },
+  { message = "^(Remove|Drop|Delete)\\b", group = "Removed" },
+  { message = "^(Secure|Harden)\\b", group = "Security" },
+  { message = "^((Cargo|npm|Docker): )?Bump\\b", group = "Dependencies" },
+  { message = "^.*", group = "Changed" },
+]
+
+# Never released: publish = false in their Cargo.toml as well.
+# a121-rss links Acconeer's licensed RSS library and must never be published.
+[[package]]
+name = "a121-rss"
+release = false
+
+[[package]]
+name = "xm125-sim"
+release = false
+
+[[package]]
+name = "radar"
+release = false

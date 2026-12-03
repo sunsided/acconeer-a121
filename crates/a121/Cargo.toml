@@ -1,7 +1,8 @@
 [package]
 name = "a121"
 description = "no_std model of the Acconeer A121 radar SDK (configs, metadata, IQ frames) and an Exploration Server client"
-version.workspace = true
+# Own version: release-plz bumps each published crate independently.
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
