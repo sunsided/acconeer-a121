@@ -337,6 +337,32 @@ tasks:
     cmds:
       - cargo run --release
 
+  release:preview:
+    desc: Show the version bumps and changelogs the next release PR would contain (committed changes only)
+    preconditions:
+      - &release-plz
+        sh: command -v release-plz
+        msg: "release-plz not found — cargo install --locked release-plz"
+    env:
+      CARGO_TARGET_DIR: '{{.ROOT_DIR}}/target/release-plz'
+    cmds:
+      # `release-plz update` has no dry run, so it runs in a throwaway worktree of HEAD.
+      - |
+        dir="$(mktemp -d)"
+        git worktree add -q --detach "$dir" HEAD
+        (cd "$dir" && release-plz update && git --no-pager diff); status=$?
+        git worktree remove --force "$dir"
+        exit $status
+
+  release:dry:
+    desc: Dry-run `release-plz release` (tags and GitHub Releases; only acts on a release PR merge commit)
+    preconditions:
+      - *release-plz
+      - sh: command -v gh
+        msg: "gh not found — https://cli.github.com/"
+    cmds:
+      - GIT_TOKEN="$(gh auth token)" release-plz release --dry-run --forge github
+
   clean:
     desc: Remove build output
     status:

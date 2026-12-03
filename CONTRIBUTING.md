@@ -47,6 +47,30 @@ Write commit subjects in the **imperative mood**: "Add parser for pair lists", n
 "Added ..." or `feat: ...`. Keep the subject to 72 characters or fewer, without a final
 period. Explain *why* in the body.
 
+## Releases
+
+[release-plz](https://release-plz.dev/) does the releases (`release-plz.toml`). The
+published crates are `a121`, `a121-dsp`, `xm125` and `xm125-registers`. Each has its own
+version and `CHANGELOG.md`. `a121-rss`, `xm125-sim` and `radar` are never released, and
+`a121-rss` must never be published: it links Acconeer's licensed RSS library.
+
+1. Each merge to `main` updates a release PR (branch `release-plz-*`, title "Release ...").
+   It bumps the changed crates and adds a changelog section built from the commit subjects.
+2. Review that PR. Merge any hand-written notes under `## Unreleased` into the new section,
+   and edit the entries where needed.
+3. Merging it tags each released crate (`<crate>-vX.Y.Z`) and creates a GitHub Release. Each
+   tag starts `publish-crates-io.yml`, which publishes that crate through crates.io trusted
+   publishing, in the protected `crates-io` environment.
+
+Versions follow [Semantic Versioning 2.0](https://semver.org/spec/v2.0.0.html), as Cargo
+implements it. In `0.x`, a minor bump is a breaking change. A subject that starts with
+Break, Change, Rename, Replace, Remove, Drop or Delete, a `BREAKING CHANGE:` line in the
+body, or an API break that cargo-semver-checks finds makes a minor bump. Everything else is
+a patch bump. `task release:preview` shows what the next release PR would contain.
+
+If a publish fails, the tag stays. Fix the cause, then re-run the failed workflow job. Do
+not delete and recreate the tag.
+
 ## License
 
 If you contribute, you agree that your contributions are licensed under
