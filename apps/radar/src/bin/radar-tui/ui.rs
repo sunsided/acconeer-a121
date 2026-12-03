@@ -7,9 +7,13 @@
 //! │ range-Doppler + targets  │ targets, presence  │
 //! └───────────────────────────────────────────────┘
 //! ```
+//!
+//! A two-sensor session shows the bilateration plane instead of the waterfall.
 
 use a121::ResultInfo;
+use a121_dsp::bilateration::Side;
 use radar::View;
+use radar::pipeline::Bilateration;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style, Stylize};
@@ -55,7 +59,10 @@ pub fn draw(frame: &mut Frame, app: &App) {
     };
 
     draw_profile(frame, profile, view);
-    draw_waterfall(frame, waterfall, view);
+    match &view.bilateration {
+        Some(bilateration) => draw_bilateration(frame, waterfall, view, bilateration),
+        None => draw_waterfall(frame, waterfall, view),
+    }
     draw_range_doppler(frame, range_doppler, view, app);
     draw_side(frame, side, view);
 }
@@ -148,6 +155,81 @@ fn draw_waterfall(frame: &mut Frame, area: Rect, view: &View) {
 
     frame.render_widget(block, area);
     frame.render_widget(Heatmap::new(&view.waterfall, DYNAMIC_RANGE_DB), inner);
+}
+
+/// Draws the objects of a two-sensor session in the plane: points that both sensors see,
+/// and an arc for each object that one sensor sees. The sensors sit at `y` = 0.
+fn draw_bilateration(frame: &mut Frame, area: Rect, view: &View, bilateration: &Bilateration) {
+    let (_, range) = distance_bounds(view);
+    let result = &bilateration.result;
+    let sensors = [Side::Left, Side::Right].map(|side| (bilateration.sensor_x(side), 0.0));
+    let points: Vec<(f64, f64)> = result
+        .points
+        .iter()
+        .map(|p| (p.x_coord, p.y_coord))
+        .filter(|(x, y)| x.is_finite() && y.is_finite())
+        .collect();
+    let arcs: Vec<(Side, Vec<(f64, f64)>)> = result
+        .objects_without_counterpart
+        .iter()
+        .map(|object| {
+            let arc = bilateration.arc(object).into_iter().map(|[x, y]| (x, y));
+            (object.sensor_position, arc.collect())
+        })
+        .collect();
+
+    let mut datasets: Vec<Dataset<'_>> = arcs
+        .iter()
+        .map(|(side, arc)| {
+            let color = match side {
+                Side::Left => Color::Blue,
+                Side::Right => Color::Magenta,
+            };
+            dataset(arc, GraphType::Line, Marker::Braille, color)
+        })
+        .collect();
+    datasets.push(dataset(
+        &sensors,
+        GraphType::Scatter,
+        Marker::Block,
+        Color::White,
+    ));
+    datasets.push(dataset(
+        &points,
+        GraphType::Scatter,
+        Marker::Block,
+        Color::Red,
+    ));
+
+    let title = format!(
+        " bilateration · spacing {:.2} m · {} points · one sensor: {} ",
+        bilateration.sensor_spacing_m,
+        points.len(),
+        arcs.len()
+    );
+    let chart = Chart::new(datasets)
+        .block(Block::bordered().title(title))
+        .x_axis(Axis::default().bounds([-range, range]).labels([
+            format!("{:.1} m", -range),
+            "x".to_owned(),
+            format!("{range:.1} m"),
+        ]))
+        .y_axis(
+            Axis::default()
+                .bounds([0.0, range])
+                .labels(["0".to_owned(), format!("y {range:.1} m")]),
+        );
+
+    frame.render_widget(chart, area);
+}
+
+/// Returns a chart dataset of `data` in one color.
+fn dataset(data: &[(f64, f64)], kind: GraphType, marker: Marker, color: Color) -> Dataset<'_> {
+    Dataset::default()
+        .graph_type(kind)
+        .marker(marker)
+        .style(Style::new().fg(color))
+        .data(data)
 }
 
 /// Draws the range-Doppler map with CFAR targets. Away from the sensor is up.
