@@ -362,3 +362,12 @@ both run in the sensor software behind config flags. They were not implemented a
 derived from RSS. Golden data: `tests/fixtures/compensation.py` runs exptool on synthetic
 frames. No SDK header, library or PDF was used; no RSS output was compared; no hardware
 was used.
+
+### 2026-12-03: heapless 0.9 in the firmware
+
+`firmware/xm125-fw` and `crates/a121-rss` move from `heapless` 0.8 to 0.9.4, and xm125-fw
+from `serde-json-core` 0.6 to 0.7 (which uses `heapless` 0.9). The only code change is the
+error type of `heapless::Vec::extend_from_slice` (`CapacityError` instead of `()`). Sources:
+the `heapless` and `serde-json-core` crates on crates.io. No SDK header, library or
+documentation was read; the thumb build linked the RSS library unchanged from the local,
+untracked `vendor/acconeer-sdk/`. No hardware was used.
