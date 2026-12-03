@@ -35,7 +35,7 @@ libm.workspace = true
 libm.workspace = true
 
 [build-dependencies]
-bindgen = "0.72"
+bindgen = "0.73"
 
 # The workspace forbids unsafe code. This crate needs it for the C library, so it denies
 # unsafe code instead and allows it only in the `ffi` and `hal` modules.
