@@ -1,0 +1,43 @@
+# Kani proofs of the XM125 driver state machines and register decoding (`task kani`).
+# Reporting only: not a required status check, as a proof run takes several minutes.
+name: Kani
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - crates/xm125/**
+      - crates/xm125-registers/**
+      - Cargo.lock
+      - .github/workflows/kani.yml
+  pull_request:
+    paths:
+      - crates/xm125/**
+      - crates/xm125-registers/**
+      - Cargo.lock
+      - .github/workflows/kani.yml
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  kani:
+    name: kani
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: model-checking/kani-github-action@f838096619a707b0f6b2118cf435eaccfa33e51f # v1.1
+        with:
+          kani-version: 0.68.0
+          args: -p xm125-registers -p xm125 --output-format terse

@@ -1,0 +1,578 @@
+[
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1078.2130126953125,
+      "sum": 2326.3662754297256
+    },
+    "clusters": [],
+    "frame_index": 0,
+    "frame_rate_hz": 0.0,
+    "presence": {
+      "detected": false,
+      "distance_m": 0.0,
+      "inter_score": 0.0,
+      "intra_score": 0.2957474887371063
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1076.55419921875,
+        "sum": 8513.835252732038
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 1,
+      "values": {
+        "argmax": 33,
+        "max": 1078.2130126953125,
+        "sum": 2326.3662754297256
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1074.5279541015625,
+      "sum": 2296.313237309456
+    },
+    "clusters": [],
+    "frame_index": 1,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": false,
+      "distance_m": 0.0,
+      "inter_score": 0.2605310380458832,
+      "intra_score": 0.4830479621887207
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1075.0166015625,
+        "sum": 8808.149682998657
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 2,
+      "values": {
+        "argmax": 70,
+        "max": 1078.2130126953125,
+        "sum": 4622.6795127391815
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1071.3359375,
+      "sum": 2270.784603536129
+    },
+    "clusters": [],
+    "frame_index": 2,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": false,
+      "distance_m": 0.0,
+      "inter_score": 0.32928466796875,
+      "intra_score": 0.6427797079086304
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1074.700927734375,
+        "sum": 8835.842056035995
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 3,
+      "values": {
+        "argmax": 107,
+        "max": 1078.2130126953125,
+        "sum": 6893.4641162753105
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1078.8363037109375,
+      "sum": 2282.764657497406
+    },
+    "clusters": [],
+    "frame_index": 3,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": false,
+      "distance_m": 0.0,
+      "inter_score": 0.3824652135372162,
+      "intra_score": 0.7608640193939209
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1076.4150390625,
+        "sum": 8847.91574549675
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 4,
+      "values": {
+        "argmax": 33,
+        "max": 1078.8363037109375,
+        "sum": 9176.228773772717
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1077.7418212890625,
+      "sum": 2326.5638415813446
+    },
+    "clusters": [],
+    "frame_index": 4,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": false,
+      "distance_m": 0.0,
+      "inter_score": 0.3979232907295227,
+      "intra_score": 0.8774232864379883
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1075.9156494140625,
+        "sum": 8876.689274072647
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 5,
+      "values": {
+        "argmax": 70,
+        "max": 1078.8363037109375,
+        "sum": 11502.792615354061
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1080.348876953125,
+      "sum": 2336.688321352005
+    },
+    "clusters": [],
+    "frame_index": 5,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": false,
+      "distance_m": 0.0,
+      "inter_score": 0.4201480448246002,
+      "intra_score": 0.9473726153373718
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1077.187255859375,
+        "sum": 8903.815593957901
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 6,
+      "values": {
+        "argmax": 33,
+        "max": 1080.348876953125,
+        "sum": 13839.480936706066
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1077.80517578125,
+      "sum": 3354.187170088291
+    },
+    "clusters": [],
+    "frame_index": 6,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 3.0311403274536133,
+      "intra_score": 1.148716926574707
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1077.127685546875,
+        "sum": 10044.704736709595
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 7,
+      "values": {
+        "argmax": 70,
+        "max": 1080.348876953125,
+        "sum": 17193.668106794357
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1072.34423828125,
+      "sum": 3314.13870036602
+    },
+    "clusters": [],
+    "frame_index": 7,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 6.399558067321777,
+      "intra_score": 1.2827563285827637
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1076.20556640625,
+        "sum": 10450.336430549622
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 8,
+      "values": {
+        "argmax": 107,
+        "max": 1080.348876953125,
+        "sum": 20507.806807160378
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1082.6710205078125,
+      "sum": 3352.806292414665
+    },
+    "clusters": [],
+    "frame_index": 8,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 10.03853988647461,
+      "intra_score": 1.342197299003601
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1078.22412109375,
+        "sum": 10630.80768418312
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 9,
+      "values": {
+        "argmax": 33,
+        "max": 1082.6710205078125,
+        "sum": 23860.613099575043
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1070.404296875,
+      "sum": 3357.5116151571274
+    },
+    "clusters": [],
+    "frame_index": 9,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 13.585222244262695,
+      "intra_score": 1.3615150451660156
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1075.208984375,
+        "sum": 10777.454369068146
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 10,
+      "values": {
+        "argmax": 70,
+        "max": 1082.6710205078125,
+        "sum": 27218.12471473217
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1069.5633544921875,
+      "sum": 3325.376128077507
+    },
+    "clusters": [],
+    "frame_index": 10,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 16.83983612060547,
+      "intra_score": 1.445212960243225
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1073.948974609375,
+        "sum": 10827.138347148895
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 11,
+      "values": {
+        "argmax": 107,
+        "max": 1082.6710205078125,
+        "sum": 30543.500842809677
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1073.4161376953125,
+      "sum": 3335.486947774887
+    },
+    "clusters": [],
+    "frame_index": 11,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 19.602062225341797,
+      "intra_score": 1.65570068359375
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1074.026123046875,
+        "sum": 10889.727628707886
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 12,
+      "values": {
+        "argmax": 144,
+        "max": 1082.6710205078125,
+        "sum": 33878.987790584564
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1075.9188232421875,
+      "sum": 3302.9195744991302
+    },
+    "clusters": [],
+    "frame_index": 12,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 21.918506622314453,
+      "intra_score": 1.9957324266433716
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1074.166015625,
+        "sum": 10935.79348564148
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 13,
+      "values": {
+        "argmax": 181,
+        "max": 1082.6710205078125,
+        "sum": 37181.907365083694
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1075.943603515625,
+      "sum": 3297.1571954488754
+    },
+    "clusters": [],
+    "frame_index": 13,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 23.753284454345703,
+      "intra_score": 2.3868355751037598
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1074.623779296875,
+        "sum": 10962.639043331146
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 14,
+      "values": {
+        "argmax": 218,
+        "max": 1082.6710205078125,
+        "sum": 40479.06456053257
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1066.779541015625,
+      "sum": 3329.818372964859
+    },
+    "clusters": [],
+    "frame_index": 14,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 25.232074737548828,
+      "intra_score": 2.829761505126953
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1073.655517578125,
+        "sum": 11005.150364398956
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 15,
+      "values": {
+        "argmax": 255,
+        "max": 1082.6710205078125,
+        "sum": 43808.88293349743
+      }
+    }
+  },
+  {
+    "amplitudes": {
+      "argmax": 33,
+      "max": 1076.5927734375,
+      "sum": 3319.660945415497
+    },
+    "clusters": [],
+    "frame_index": 15,
+    "frame_rate_hz": 10.0,
+    "presence": {
+      "detected": true,
+      "distance_m": 1.1999999284744263,
+      "inter_score": 26.33609962463379,
+      "intra_score": 3.275300979614258
+    },
+    "range_doppler": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 329,
+        "max": 1074.5400390625,
+        "sum": 10983.70782995224
+      }
+    },
+    "targets": [],
+    "tracks": [],
+    "waterfall": {
+      "cols": 37,
+      "rows": 16,
+      "values": {
+        "argmax": 292,
+        "max": 1082.6710205078125,
+        "sum": 47128.543878912926
+      }
+    }
+  }
+]

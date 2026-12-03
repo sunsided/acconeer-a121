@@ -49,7 +49,7 @@ and a reference; native Rust algorithms are the core.
 | M9 | Hardware-in-the-loop characterization | tooling done (`radar-characterize`); measurements pending |
 | M10 | Compensation techniques in native DSP | public techniques and bench tooling done; bench runs and M9 tables open |
 | M11 | Native A121 backend | research track, gated |
-| M12 | Where a Rust ecosystem can lead | open |
+| M12 | Where a Rust ecosystem can lead | replay regression suite and Kani proofs of `xm125` done; rest open |
 
 ## M9: hardware-in-the-loop characterization
 
@@ -111,3 +111,27 @@ Treated as experimental electrical-engineering research, not a port.
 - Uncertainty estimates with every measurement.
 - A deterministic replay regression suite: recordings with golden outputs.
 - Formal verification of driver state machines (Kani on the `xm125` and `a121-rss` typestates).
+
+Status: the replay regression suite and the Kani proofs of the `xm125` driver are done.
+
+- **Replay suite** (`task replay`): `apps/radar/tests/replay.rs` replays five recording
+  format v4 files through the radar processing and compares every output with a golden
+  JSON file: the range-Doppler, presence and distance presets through the pipeline (CFAR,
+  clustering, tracker, presence), and the speed and distance detector presets through the
+  detector runner. The recordings are synthetic: `tests/replay/scenes.rs` generates them
+  deterministically (Gaussian echoes, hashed noise), and each test checks that the
+  committed file is exactly what its scene generates. Nothing in them is measured through
+  Acconeer software. After an intended change, `task replay:bless` regenerates the
+  recordings and golden files; review the diff of the golden files.
+- **Kani proofs** (`task kani`, about 5 minutes; non-blocking `Kani` workflow): the
+  harnesses in `crates/xm125-registers/src/verification.rs` prove for every 32-bit value
+  that the enum registers decode without panics and round-trip, that bitfield registers
+  keep all bits, and that no status is both configured and failed. The harnesses in
+  `crates/xm125/src/verification.rs` run the driver against a model bus with free
+  answers and bus errors, and prove that commands and restarts of all applications end
+  within their `PollLimits` (status reads and total wait bounded by `max_polls` and
+  `interval_us`, for `max_polls` up to 3), that block reads and the distance, presence,
+  breathing and cargo results decode any register values without panics, that a cargo
+  presence burst restores the poll limits for any limits, and that the unit conversions
+  accept every `f32`. The `a121-rss` typestates are not covered: that crate needs the
+  licensed SDK to build.

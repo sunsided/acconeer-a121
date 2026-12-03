@@ -111,6 +111,28 @@ tasks:
     cmds:
       - cargo clippy -p a121-dsp --no-default-features --target thumbv7em-none-eabihf -- -D warnings
 
+  kani:
+    desc: Prove the xm125 driver state machines and register decoding with Kani (takes about 5 minutes)
+    preconditions:
+      - sh: cargo kani --version
+        msg: "Kani not found — cargo install --locked kani-verifier && cargo kani setup"
+    cmds:
+      - cargo kani -p xm125-registers -p xm125 --output-format terse {{.CLI_ARGS}}
+
+  replay:
+    desc: Replay the synthetic recordings through the radar processing and compare with the golden outputs
+    preconditions: *cargo
+    cmds:
+      - cargo test -p radar --test replay
+
+  replay:bless:
+    desc: Regenerate the synthetic replay recordings and golden outputs (review the diff after)
+    preconditions: *cargo
+    env:
+      REPLAY_BLESS: '1'
+    cmds:
+      - cargo test -p radar --test replay
+
   deny:
     desc: Check advisories, licenses, bans and sources
     preconditions:
