@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.3.1 (2026-12-08)
+
+### Changed
+
+- Extract radar-dsp from a121-dsp ([#48](https://github.com/sunsided/acconeer-a121/pull/48))
+
 ### Changed
 
 - `fft`, `grid` (`Grid`), `cfar` and `integrate` moved into the new hardware-independent
