@@ -35,16 +35,18 @@
 //! - [`compensation`]: temperature and distance offset compensation, loopback phase
 //!   reference, phase jitter compensation and coherent subtraction of the direct leakage.
 //!
-//! The crate adds what the Python tool does not have:
+//! The crate adds what the Python tool does not have, re-exported from the
+//! hardware-independent `radar-dsp` crate:
 //!
 //! - [`cfar`]: two-dimensional order-statistic CFAR (map median) on a distance-velocity map.
 //! - [`integrate`]: non-coherent integration of maps over frames.
+//! - [`grid`]: the dense two-dimensional [`Grid`] that holds the maps.
 //!
 //! # Features
 //!
 //! The crate is `no_std` and needs `alloc`. The `std` feature (default) uses the float
-//! math of `std` and `rustfft`. Without `std`, the float math comes from `libm` and the FFT
-//! is a radix-2 FFT with Bluestein's algorithm for other lengths. The results agree to
+//! math of `std` and the `rustfft`-backed FFT from `radar-dsp`. Without `std`, the float
+//! math comes from `libm` and the FFT is a radix-2 FFT with Bluestein's algorithm for other lengths. The results agree to
 //! the rounding error of the float type. The `serde` feature adds (de)serialization of the
 //! configs and the calibration context.
 //!
@@ -69,13 +71,9 @@ pub mod axes;
 pub mod bilateration;
 pub mod breathing;
 pub mod cargo;
-pub mod cfar;
 pub mod compensation;
 pub mod distance;
-mod fft;
-pub mod grid;
 pub mod hand_motion;
-pub mod integrate;
 pub mod obstacle;
 pub mod parking;
 pub mod phase_tracking;
@@ -90,4 +88,7 @@ pub mod touchless_button;
 pub mod vibration;
 pub mod waste_level;
 
-pub use grid::Grid;
+pub use radar_dsp::Grid;
+/// The FFT that the detectors share, from `radar-dsp`.
+use radar_dsp::fft;
+pub use radar_dsp::{cfar, grid, integrate};

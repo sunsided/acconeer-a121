@@ -19,14 +19,14 @@ num-complex = { workspace = true, features = ["libm"] }
 libm.workspace = true
 minikalman.workspace = true
 num-traits = { workspace = true, features = ["libm"] }
-rustfft = { workspace = true, optional = true }
+radar-dsp = { workspace = true, default-features = false }
 serde = { workspace = true, optional = true, features = ["alloc"] }
 
 [features]
 default = ["std"]
-## Use the standard library: `std` float math and `rustfft`. Without it, the crate needs
+## Use the standard library: `std` float math and the `rustfft`-backed FFT from `radar-dsp`. Without it, the crate needs
 ## only `alloc`, does float math with `libm` and uses its own FFT.
-std = ["dep:rustfft", "num-complex/std", "num-traits/std"]
+std = ["radar-dsp/std", "num-complex/std", "num-traits/std"]
 ## Serialize and deserialize configs and the detector calibration context.
 serde = ["dep:serde", "a121/serde", "num-complex/serde"]
 

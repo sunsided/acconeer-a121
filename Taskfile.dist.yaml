@@ -102,14 +102,14 @@ tasks:
       - cargo doc --workspace --no-deps --document-private-items --open
 
   dsp:nostd:
-    desc: Lint a121-dsp without std on a Cortex-M4F target, warnings are errors
+    desc: Lint a121-dsp and radar-dsp without std on a Cortex-M4F target, warnings are errors
     preconditions:
       - sh: command -v cargo
         msg: "cargo not found — install Rust from https://rustup.rs/"
       - sh: rustup target list --installed | grep -qx thumbv7em-none-eabihf
         msg: "target missing — run: rustup target add thumbv7em-none-eabihf"
     cmds:
-      - cargo clippy -p a121-dsp --no-default-features --target thumbv7em-none-eabihf -- -D warnings
+      - cargo clippy -p a121-dsp -p radar-dsp --no-default-features --target thumbv7em-none-eabihf -- -D warnings
 
   kani:
     desc: Prove the xm125 driver state machines and register decoding with Kani (takes about 5 minutes)
@@ -155,7 +155,8 @@ tasks:
       - sh: cargo semver-checks --version
         msg: "cargo-semver-checks not found — cargo install --locked cargo-semver-checks"
     cmds:
-      - cargo semver-checks --workspace --all-features
+      # Excludes a121-dsp until its next release (see the semver job in ci.yml).
+      - cargo semver-checks --workspace --all-features --exclude a121-dsp
 
   check:
     desc: Run all static checks (format, lint, docs, no_std DSP)
