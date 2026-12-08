@@ -155,8 +155,7 @@ tasks:
       - sh: cargo semver-checks --version
         msg: "cargo-semver-checks not found — cargo install --locked cargo-semver-checks"
     cmds:
-      # Excludes a121-dsp until its next release (see the semver job in ci.yml).
-      - cargo semver-checks --workspace --all-features --exclude a121-dsp
+      - cargo semver-checks --workspace --all-features
 
   check:
     desc: Run all static checks (format, lint, docs, no_std DSP)
