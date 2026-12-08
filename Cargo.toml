@@ -28,7 +28,7 @@ eframe = "0.37"
 egui_plot = "0.38"
 minikalman = "0.9.1"
 a121-dsp = { version = "0.3.0", path = "crates/a121-dsp" }
-radar-dsp = { version = "0.1.0", path = "crates/radar-dsp" }
+radar-dsp = { version = "0.1.0", path = "crates/radar-dsp", default-features = false }
 heapless = "0.9.4"
 # HDF5 bindings (maintained fork of `hdf5`). `static` builds the bundled C library with
 # CMake, so no system libhdf5 is needed; `zlib` adds the gzip filter that exptool uses.

@@ -9,6 +9,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
+# LICENSES links to the workspace folder; the Clear BSD text covers a121-dsp ports, not this crate.
+exclude = ["LICENSES/BSD-3-Clause-Clear.txt"]
 keywords = ["radar", "dsp", "fft", "cfar", "no-std"]
 categories = ["science", "embedded", "no-std"]
 
