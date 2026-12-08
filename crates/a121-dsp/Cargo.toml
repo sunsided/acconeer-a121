@@ -2,7 +2,7 @@
 name = "a121-dsp"
 description = "Signal processing for Acconeer A121 IQ frames: range-Doppler maps, CFAR, presence detection"
 # Own version: release-plz bumps each published crate independently.
-version = "0.3.0"
+version = "0.3.1"
 edition.workspace = true
 rust-version.workspace = true
 # Ports of Clear BSD code from the Acconeer Python Exploration Tool, see README.
