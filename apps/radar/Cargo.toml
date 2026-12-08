@@ -3,7 +3,8 @@ name = "radar"
 description = "Radar views for the Acconeer A121: shared core, terminal app (radar-tui) and desktop app (radar-gui)"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# eframe and egui_plot 0.38+ need Rust 1.95; the library crates keep the workspace MSRV.
+rust-version = "1.95"
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
