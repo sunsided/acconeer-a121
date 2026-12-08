@@ -70,10 +70,3 @@ release = false
 [[package]]
 name = "radar"
 release = false
-
-# Temporarily, for the next a121-dsp release only: a121-dsp re-exports cfar, grid, integrate and Grid from radar-dsp; cargo-semver-checks
-# does not see items re-exported from another crate and reports them as removed.
-# Remove this entry once that release is out.
-[[package]]
-name = "a121-dsp"
-semver_check = false
