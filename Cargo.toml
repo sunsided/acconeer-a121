@@ -23,8 +23,8 @@ repository = "https://github.com/sunsided/acconeer-a121"
 a121 = { version = "0.3.0", path = "crates/a121" }
 clap = { version = "4", features = ["derive"] }
 ratatui = "0.30"
-eframe = "0.37"
-egui_plot = "0.38"
+eframe = "0.38"
+egui_plot = "0.39"
 minikalman = "0.9.1"
 a121-dsp = { version = "0.3.0", path = "crates/a121-dsp" }
 heapless = "0.9.4"
