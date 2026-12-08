@@ -1,5 +1,5 @@
-# Publishes a crate when release-plz pushes its <crate>-vX.Y.Z tag (a121, a121-dsp, xm125,
-# xm125-registers). Runs in the `crates-io` environment, which only allows *-v*.*.* tags.
+# Publishes a crate when release-plz pushes its <crate>-vX.Y.Z tag (a121, a121-dsp, radar-dsp,
+# xm125, xm125-registers). Runs in the `crates-io` environment, which only allows *-v*.*.* tags.
 # crates.io trusted publishing is bound to this file name and environment: do not rename either.
 # Crates with `publish = false` (a121-rss, xm125-sim, radar) are never tagged, and cargo publish
 # refuses them.

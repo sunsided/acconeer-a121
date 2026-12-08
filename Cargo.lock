@@ -23,7 +23,7 @@ dependencies = [
  "minikalman",
  "num-complex",
  "num-traits",
- "rustfft",
+ "radar-dsp",
  "serde",
  "serde_json",
 ]
@@ -3801,6 +3801,16 @@ dependencies = [
  "serde_json",
  "serialport",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "radar-dsp"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "num-complex",
+ "num-traits",
+ "rustfft",
 ]
 
 [[package]]

@@ -12,8 +12,16 @@ use num_complex::Complex;
 use num_traits::Float;
 
 use super::Sample;
-use crate::algo::count_to_f64;
 use crate::prelude::*;
+
+/// Converts a count or an index to `f64`.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "FFT lengths and indexes stay far below 2^53, which is exact in f64"
+)]
+const fn count_to_f64(n: usize) -> f64 {
+    n as f64
+}
 
 /// A planned forward FFT of a fixed length.
 #[derive(Clone)]

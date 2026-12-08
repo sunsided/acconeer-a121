@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- `fft`, `grid` (`Grid`), `cfar` and `integrate` moved into the new hardware-independent
+  `radar-dsp` crate. `a121-dsp` re-exports `cfar`, `grid`, `integrate` and `Grid`, so the
+  public API is unchanged.
+
 ## 0.3.0 (2026-12-03)
 
 ### Breaking

@@ -1,0 +1,28 @@
+[package]
+name = "radar-dsp"
+description = "Hardware-independent no_std radar signal processing: FFT, range-Doppler maps, CFAR, non-coherent integration"
+# Own version: release-plz bumps each published crate independently.
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["radar", "dsp", "fft", "cfar", "no-std"]
+categories = ["science", "embedded", "no-std"]
+
+[dependencies]
+num-complex = { workspace = true, features = ["libm"] }
+libm.workspace = true
+num-traits = { workspace = true, features = ["libm"] }
+rustfft = { workspace = true, optional = true }
+
+[features]
+default = ["std"]
+## Use the standard library: `std` float math and `rustfft`. Without it, the crate needs
+## only `alloc`, does float math with `libm` and uses its own FFT.
+std = ["dep:rustfft", "num-complex/std", "num-traits/std"]
+
+[lints]
+workspace = true

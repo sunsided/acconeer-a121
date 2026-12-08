@@ -52,7 +52,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
   nostd:
-    name: no_std (a121-dsp)
+    name: no_std (a121-dsp, radar-dsp)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -66,7 +66,7 @@ jobs:
           components: clippy
           targets: thumbv7em-none-eabihf
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo clippy -p a121-dsp --no-default-features --target thumbv7em-none-eabihf -- -D warnings
+      - run: cargo clippy -p a121-dsp -p radar-dsp --no-default-features --target thumbv7em-none-eabihf -- -D warnings
 
   style:
     name: style (separators, typos, REUSE)
@@ -164,7 +164,8 @@ jobs:
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-semver-checks
-      # Compares a121, a121-dsp, xm125 and xm125-registers (the crates without publish = false)
+      # Compares a121, a121-dsp, radar-dsp, xm125 and xm125-registers (the crates without
+      # publish = false)
       # with their latest crates.io release. A breaking change needs the version bump in the
       # same PR. It does not see type changes from a dependency's major upgrade (such as
       # heapless 0.8 to 0.9 in a121's public types); those need the bump by hand.

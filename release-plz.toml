@@ -1,5 +1,5 @@
 # release-plz: release PRs, tags and GitHub Releases (CONTRIBUTING.md, Releases).
-# Published crates: a121, a121-dsp, xm125, xm125-registers, each with its own version and
+# Published crates: a121, a121-dsp, radar-dsp, xm125, xm125-registers, each with its own version and
 # `<crate>-vX.Y.Z` tags. The firmware workspaces (firmware/*) are separate workspaces and
 # not part of this one.
 
