@@ -45,8 +45,8 @@
 //! # Features
 //!
 //! The crate is `no_std` and needs `alloc`. The `std` feature (default) uses the float
-//! math of `std` and `rustfft`. Without `std`, the float math comes from `libm` and the FFT
-//! is a radix-2 FFT with Bluestein's algorithm for other lengths. The results agree to
+//! math of `std` and the `rustfft`-backed FFT from `radar-dsp`. Without `std`, the float
+//! math comes from `libm` and the FFT is a radix-2 FFT with Bluestein's algorithm for other lengths. The results agree to
 //! the rounding error of the float type. The `serde` feature adds (de)serialization of the
 //! configs and the calibration context.
 //!

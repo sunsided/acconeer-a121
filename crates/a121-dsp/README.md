@@ -30,8 +30,8 @@ Exploration Tool on the same frames.
 
 The crate is `no_std` and needs `alloc`, so it also runs on microcontrollers.
 
-- `std` (default): float math from `std` and the FFT from `rustfft`. Without `std`, the
-  float math comes from `libm`, and the FFT is a radix-2 FFT with Bluestein's algorithm for
+- `std` (default): float math from `std` and the `rustfft`-backed FFT from `radar-dsp`.
+  Without `std`, the float math comes from `libm`, and the FFT is a radix-2 FFT with Bluestein's algorithm for
   other lengths. All modules are available in both builds.
 - `serde`: (de)serialization of the configs and the detector calibration context.
 
