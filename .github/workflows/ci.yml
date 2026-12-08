@@ -169,7 +169,11 @@ jobs:
       # with their latest crates.io release. A breaking change needs the version bump in the
       # same PR. It does not see type changes from a dependency's major upgrade (such as
       # heapless 0.8 to 0.9 in a121's public types); those need the bump by hand.
-      - run: cargo semver-checks --workspace --all-features
+      # Temporarily excludes a121-dsp until its next release: a121-dsp re-exports cfar, grid, integrate and Grid from radar-dsp; cargo-semver-checks
+      # does not see items re-exported from another crate and reports them as removed.
+      # Remove the --exclude after a121-dsp 0.3.1 or later is on crates.io (tests/reexports.rs
+      # covers the old paths meanwhile).
+      - run: cargo semver-checks --workspace --all-features --exclude a121-dsp
 
   firmware-mkr:
     name: firmware (mkr-xm125)
