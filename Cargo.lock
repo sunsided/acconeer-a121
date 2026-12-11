@@ -1557,9 +1557,9 @@ dependencies = [
 
 [[package]]
 name = "fake-bus"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5408a3d2eb43d2cc17cc14944644f52ad528bf57466506085d2bba8e9be09feb"
+checksum = "a9da4611ceee916ac8ad9fa6754546fbbccf173ec6dcf4d3e5c24de4df907029"
 dependencies = [
  "embedded-hal",
  "embedded-hal-async",
